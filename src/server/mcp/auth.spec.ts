@@ -27,7 +27,7 @@ const auth0Config: McpAuthConfig = {
       kind: 'auth0',
       issuer: AUTH0_ISSUER,
       issuerBaseURL: AUTH0_ISSUER,
-      audience: 'https://ahb-tabellen.stage.hochfrequenz.de/mcp',
+      audiences: ['https://ahb-tabellen.stage.hochfrequenz.de/mcp'],
     },
   ],
 };
@@ -36,7 +36,12 @@ const dualConfig: McpAuthConfig = {
   resource: 'https://ahb-tabellen.stage.hochfrequenz.de/mcp',
   providers: [
     ...auth0Config.providers,
-    { kind: 'entra', issuer: ENTRA_ISSUER, issuerBaseURL: ENTRA_ISSUER, audience: 'api://ahb-mcp' },
+    {
+      kind: 'entra',
+      issuer: ENTRA_ISSUER,
+      issuerBaseURL: ENTRA_ISSUER,
+      audiences: ['api://ahb-mcp'],
+    },
   ],
 };
 
@@ -89,7 +94,7 @@ describe('mcp/auth', () => {
             kind: 'auth0',
             issuer: AUTH0_ISSUER,
             issuerBaseURL: AUTH0_ISSUER,
-            audience: 'https://host/mcp',
+            audiences: ['https://host/mcp'],
           },
         ],
       });
@@ -109,7 +114,7 @@ describe('mcp/auth', () => {
             kind: 'entra',
             issuer: ENTRA_ISSUER,
             issuerBaseURL: ENTRA_ISSUER,
-            audience: 'api://ahb-mcp',
+            audiences: ['api://ahb-mcp'],
           },
         ],
       });
@@ -168,6 +173,85 @@ describe('mcp/auth', () => {
           MCP_RESOURCE: 'https://host/mcp',
         })?.resource
       ).toBe('https://host/mcp');
+    });
+
+    it('wraps a single audience in a one-element list (behaviour before this was a list)', () => {
+      expect(
+        loadMcpAuthConfig({
+          MCP_AUTH0_ISSUER_BASE_URL: AUTH0_ISSUER,
+          MCP_AUTH0_AUDIENCE: 'https://host/mcp',
+        })?.providers[0].audiences
+      ).toEqual(['https://host/mcp']);
+    });
+
+    it('parses a comma-separated audience list, trimming whitespace', () => {
+      expect(
+        loadMcpAuthConfig({
+          MCP_AUTH0_ISSUER_BASE_URL: AUTH0_ISSUER,
+          MCP_AUTH0_AUDIENCE: 'https://new/mcp , https://old/mcp',
+          MCP_RESOURCE: 'https://new/mcp',
+        })?.providers[0].audiences
+      ).toEqual(['https://new/mcp', 'https://old/mcp']);
+    });
+
+    it('drops duplicate audiences while keeping order', () => {
+      expect(
+        loadMcpAuthConfig({
+          MCP_AUTH0_ISSUER_BASE_URL: AUTH0_ISSUER,
+          MCP_AUTH0_AUDIENCE: 'https://new/mcp,https://old/mcp,https://new/mcp',
+          MCP_RESOURCE: 'https://new/mcp',
+        })?.providers[0].audiences
+      ).toEqual(['https://new/mcp', 'https://old/mcp']);
+    });
+
+    it('treats a blank or comma-only audience as partial config rather than no audience', () => {
+      expect(() =>
+        loadMcpAuthConfig({ MCP_AUTH0_ISSUER_BASE_URL: AUTH0_ISSUER, MCP_AUTH0_AUDIENCE: '  ' })
+      ).toThrow(/partially configured/);
+      expect(() =>
+        loadMcpAuthConfig({ MCP_AUTH0_ISSUER_BASE_URL: AUTH0_ISSUER, MCP_AUTH0_AUDIENCE: ' , ' })
+      ).toThrow(/partially configured/);
+    });
+
+    it('refuses to guess the canonical resource when several audiences are accepted', () => {
+      // Both entries are http(s) URLs, so "first http(s) audience wins" would silently pick
+      // whichever was typed first - during a migration, usually the retired hostname.
+      expect(() =>
+        loadMcpAuthConfig({
+          MCP_AUTH0_ISSUER_BASE_URL: AUTH0_ISSUER,
+          MCP_AUTH0_AUDIENCE: 'https://old/mcp,https://new/mcp',
+        })
+      ).toThrow(/MCP_RESOURCE must be set explicitly/);
+    });
+
+    it('accepts several audiences once MCP_RESOURCE names the canonical one', () => {
+      expect(
+        loadMcpAuthConfig({
+          MCP_AUTH0_ISSUER_BASE_URL: AUTH0_ISSUER,
+          MCP_AUTH0_AUDIENCE: 'https://old/mcp,https://new/mcp',
+          MCP_RESOURCE: 'https://new/mcp',
+        })
+      ).toEqual({
+        resource: 'https://new/mcp',
+        providers: [
+          {
+            kind: 'auth0',
+            issuer: AUTH0_ISSUER,
+            issuerBaseURL: AUTH0_ISSUER,
+            audiences: ['https://old/mcp', 'https://new/mcp'],
+          },
+        ],
+      });
+    });
+
+    it('allows an Entra provider to accept several audiences too', () => {
+      expect(
+        loadMcpAuthConfig({
+          MCP_ENTRA_TENANT_ID: 'tenant-guid',
+          MCP_ENTRA_AUDIENCE: 'api://new,api://old',
+          MCP_RESOURCE: 'https://host/mcp',
+        })?.providers[0].audiences
+      ).toEqual(['api://new', 'api://old']);
     });
   });
 

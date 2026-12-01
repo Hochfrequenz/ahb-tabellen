@@ -39,7 +39,7 @@ const authConfig: McpAuthConfig = {
       kind: 'auth0',
       issuer: 'https://auth.hochfrequenz.de/',
       issuerBaseURL: 'https://auth.hochfrequenz.de/',
-      audience: 'https://host/mcp',
+      audiences: ['https://host/mcp'],
     },
   ],
 };

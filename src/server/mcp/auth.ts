@@ -18,8 +18,16 @@ export interface McpAuthProvider {
   issuer: string;
   /** Value handed to `express-oauth2-jwt-bearer` (`issuerBaseURL`); usually === `issuer`. */
   issuerBaseURL: string;
-  /** Expected token audience (the API identifier for this provider). */
-  audience: string;
+  /**
+   * Accepted token audiences (API identifiers) for this provider. A token is accepted when its
+   * `aud` claim matches ANY entry.
+   *
+   * A list rather than a single value because a hostname migration cannot be done with one: an
+   * audience is an OAuth resource identifier, not a URL a client follows, so no HTTP redirect can
+   * move a client off the old one. Register the new audience alongside the old, let clients move
+   * at their own pace, then drop the old entry on an announced date. Always at least one element.
+   */
+  audiences: string[];
 }
 
 /**
@@ -28,10 +36,27 @@ export interface McpAuthProvider {
  * accepted if it is valid for any one of them.
  */
 export interface McpAuthConfig {
-  /** RFC 9728 `resource` value (canonical MCP URI). Defaults to the first provider's audience. */
+  /** RFC 9728 `resource` value (canonical MCP URI). Defaults to the first http(s) audience. */
   resource: string;
   /** Trusted authorization servers, in advertisement order (Auth0 first for back-compat). */
   providers: McpAuthProvider[];
+}
+
+/**
+ * Split an audience env var into the accepted audiences. Comma-separated, so a value with no
+ * comma stays exactly what it was before this became a list. Blank entries are dropped and
+ * duplicates collapsed, with the first occurrence keeping its position — order matters, because
+ * the first http(s) entry is the default RFC 9728 `resource`.
+ */
+function parseAudiences(raw: string | undefined): string[] {
+  return [
+    ...new Set(
+      (raw ?? '')
+        .split(',')
+        .map(a => a.trim())
+        .filter(Boolean)
+    ),
+  ];
 }
 
 /**
@@ -40,6 +65,10 @@ export interface McpAuthConfig {
  * - Auth0: `MCP_AUTH0_ISSUER_BASE_URL` + `MCP_AUTH0_AUDIENCE`.
  * - Entra: `MCP_ENTRA_TENANT_ID` (→ `https://login.microsoftonline.com/{tenant}/v2.0`) or an
  *   explicit `MCP_ENTRA_ISSUER` override, plus `MCP_ENTRA_AUDIENCE`.
+ *
+ * Either audience variable takes a COMMA-SEPARATED list, so one deployment can accept an old and
+ * a new audience at the same time during a migration. A value with no comma behaves exactly as it
+ * did before this was a list.
  *
  * For each provider, setting exactly one of its vars throws: a partial config almost certainly
  * means a misconfigured deployment, and silently exposing the endpoint would be worse. When no
@@ -52,17 +81,18 @@ export function loadMcpAuthConfig(env: NodeJS.ProcessEnv = process.env): McpAuth
   const auth0Issuer = env['MCP_AUTH0_ISSUER_BASE_URL'];
   const auth0Audience = env['MCP_AUTH0_AUDIENCE'];
   if (auth0Issuer || auth0Audience) {
-    if (!auth0Issuer || !auth0Audience) {
+    const audiences = parseAudiences(auth0Audience);
+    if (!auth0Issuer || audiences.length === 0) {
       throw new Error(
         'MCP Auth0 auth is partially configured: set BOTH MCP_AUTH0_ISSUER_BASE_URL and ' +
-          'MCP_AUTH0_AUDIENCE (or neither).'
+          'MCP_AUTH0_AUDIENCE to non-empty values (or neither).'
       );
     }
     providers.push({
       kind: 'auth0',
       issuer: auth0Issuer,
       issuerBaseURL: auth0Issuer,
-      audience: auth0Audience,
+      audiences,
     });
   }
 
@@ -73,17 +103,18 @@ export function loadMcpAuthConfig(env: NodeJS.ProcessEnv = process.env): McpAuth
     env['MCP_ENTRA_ISSUER'] ??
     (entraTenant ? `https://login.microsoftonline.com/${entraTenant}/v2.0` : undefined);
   if (entraIssuer || entraAudience || entraTenant) {
-    if (!entraIssuer || !entraAudience) {
+    const audiences = parseAudiences(entraAudience);
+    if (!entraIssuer || audiences.length === 0) {
       throw new Error(
         'MCP Entra auth is partially configured: set MCP_ENTRA_TENANT_ID (or MCP_ENTRA_ISSUER) ' +
-          'AND MCP_ENTRA_AUDIENCE (or none).'
+          'AND MCP_ENTRA_AUDIENCE to non-empty values (or none).'
       );
     }
     providers.push({
       kind: 'entra',
       issuer: entraIssuer,
       issuerBaseURL: entraIssuer,
-      audience: entraAudience,
+      audiences,
     });
   }
 
@@ -94,10 +125,25 @@ export function loadMcpAuthConfig(env: NodeJS.ProcessEnv = process.env): McpAuth
   // The RFC 9728 `resource` must be the endpoint's canonical http(s) URL (it drives the
   // `.well-known/oauth-protected-resource` and `WWW-Authenticate` pointers). An Auth0 audience
   // already is that URL, but an Entra audience is an `api://…` Application ID URI, which is not
-  // fetchable — so default to the first provider whose audience is an http(s) URL, and require
-  // an explicit MCP_RESOURCE when none is (e.g. an Entra-only deployment).
+  // fetchable — so default to the first http(s) audience, and require an explicit MCP_RESOURCE
+  // when none is (e.g. an Entra-only deployment).
+  //
+  // When any provider accepts SEVERAL audiences, that default is refused rather than guessed.
+  // Mid-migration both the old and the new URL are valid audiences, but only one of them is
+  // CANONICAL, and that is a deployment decision. Inferring it from list order would mean the
+  // most natural edit — appending the new hostname after the existing one — silently keeps
+  // advertising the retired hostname to every client that discovers this endpoint, which is the
+  // exact failure the overlap exists to avoid.
+  if (providers.some(p => p.audiences.length > 1) && !env['MCP_RESOURCE']) {
+    throw new Error(
+      'MCP_RESOURCE must be set explicitly when a provider accepts more than one audience: ' +
+        'which audience is the canonical resource URL cannot be inferred from the order of ' +
+        'MCP_AUTH0_AUDIENCE / MCP_ENTRA_AUDIENCE.'
+    );
+  }
+
   const resource =
-    env['MCP_RESOURCE'] ?? providers.find(p => /^https?:\/\//i.test(p.audience))?.audience;
+    env['MCP_RESOURCE'] ?? providers.flatMap(p => p.audiences).find(a => /^https?:\/\//i.test(a));
   if (!resource) {
     throw new Error(
       'MCP_RESOURCE must be set to the canonical https URL of the MCP endpoint when no ' +
@@ -162,12 +208,18 @@ export function unverifiedIssuer(token: string): string | undefined {
   }
 }
 
-/** Build one `express-oauth2-jwt-bearer` validator per provider, keyed by exact `iss`. */
+/**
+ * Build one `express-oauth2-jwt-bearer` validator per provider, keyed by exact `iss`.
+ *
+ * `audience` is handed the whole list: the library normalises a string to a one-element array and
+ * accepts the token when its `aud` claim — string or array — intersects that list, so several
+ * accepted audiences need no special handling here.
+ */
 export function buildValidators(config: McpAuthConfig): Map<string, RequestHandler> {
   return new Map(
     config.providers.map(p => [
       p.issuer,
-      auth({ issuerBaseURL: p.issuerBaseURL, audience: p.audience }),
+      auth({ issuerBaseURL: p.issuerBaseURL, audience: p.audiences }),
     ])
   );
 }
