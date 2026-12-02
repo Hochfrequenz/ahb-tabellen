@@ -75,7 +75,7 @@
     "@angular-eslint/template-parser": "^22.8.0",
     "@angular/cli": "^22.3.0",
     "@angular/compiler-cli": "^22.3.0",
-    "@tailwindcss/postcss": "^4.1.18",
+    "@tailwindcss/postcss": "^4.3.5",
     "@types/diff": "^8.0.0",
     "@types/express": "^5.0.1",
     "@types/jest": "^30.0.0",
