@@ -70,10 +70,10 @@ path-shaped deep links, so it is the honest test.)
 >
 > - `ahb-tabellen` — lands back on the deep link. ✅ Gate passed; Option A goes ahead.
 > - `ebd` — lands on the landing page. ❌ An app bug, not a redirect problem: the auth guard in
->   `src/routes/+layout.svelte` does `goto(\`${base}/\`)` for unauthenticated users and throws away
->   path and query, `loginWithRedirect()` passes no `appState`, and the callback strips the URL
->   back to `pathname`. `fristenkalender-frontend` has the same code. `AHahnB` (bedingungsbaum)
->   already round-trips `appState.targetUrl`.
+>   `src/routes/+layout.svelte` does `goto(\`${base}/\`)`for unauthenticated users and throws away
+path and query,`loginWithRedirect()`passes no`appState`, and the callback strips the URL
+back to `pathname`. `fristenkalender-frontend`has the same code.`AHahnB`(bedingungsbaum)
+already round-trips`appState.targetUrl`.
 > - Consequence: the redirect keeps the URL intact on all hosts; for ebd and fristenkalender
 >   that only pays off once their deep-link restoration is fixed. Fix those before their cutover.
 
@@ -445,6 +445,7 @@ its custom domain binding until the soak below has passed.
   >   fristenkalender-frontend#574) were **not yet deployed** at cutover. That costs nothing new:
   >   `.de` had the same bug, and the redirect keeps path and query, so once the fixes ship the
   >   deep links work end to end.
+
 - `ahb-tabellen` goes **last**, and the dual-audience change for `/mcp` ships **before** its
   redirect, not with it.
 - Only once all four are quiet: remove the `.de` custom domains from Azure, delete the Static Web
