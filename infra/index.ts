@@ -54,6 +54,13 @@ const db7zArchivePassword = config.requireSecret("db_7z_archive_password");
 // (the Auth0 API identifier). Setting only one is a misconfiguration the server rejects.
 const mcpAuth0IssuerBaseUrl = config.get("mcpAuth0IssuerBaseUrl");
 const mcpAuth0Audience = config.get("mcpAuth0Audience");
+// The RFC 9728 resource the /mcp endpoint advertises (MCP_RESOURCE): the canonical https URL of
+// the endpoint on the host clients currently connect to. Optional while mcpAuth0Audience holds a
+// single URL (the server then defaults to it), REQUIRED once it lists several audiences during a
+// hostname migration - the server refuses to start rather than guess which one is canonical. It
+// lives here, not in the portal, because appSettings below is the full list and a hand-set value
+// is wiped on the next `pulumi up`.
+const mcpResource = config.get("mcpResource");
 
 // App Service Plan SKU configuration (see https://azure.microsoft.com/pricing/details/app-service/)
 // Common SKUs: B1/B2/B3 (Basic), S1/S2/S3 (Standard), P1v2/P2v2/P3v2 (PremiumV2)
@@ -113,6 +120,9 @@ if (mcpAuth0IssuerBaseUrl && mcpAuth0Audience) {
         { name: "MCP_AUTH0_ISSUER_BASE_URL", value: mcpAuth0IssuerBaseUrl },
         { name: "MCP_AUTH0_AUDIENCE", value: mcpAuth0Audience },
     );
+}
+if (mcpResource) {
+    appSettings.push({ name: "MCP_RESOURCE", value: mcpResource });
 }
 
 // --- Microsoft Entra ID app registrations (optional; gated on config). ---

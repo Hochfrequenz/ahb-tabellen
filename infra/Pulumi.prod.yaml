@@ -14,6 +14,7 @@ config:
   ahb-tabellen:imageTag: v1.4.0
   ahb-tabellen:mcpAuth0Audience: https://ahb-tabellen.hochfrequenz.de/mcp
   ahb-tabellen:mcpAuth0IssuerBaseUrl: https://auth.hochfrequenz.de/
+  ahb-tabellen:mcpResource: https://ahb-tabellen.hochfrequenz.de/mcp
   ahb-tabellen:ohDearHealthCheckSecret:
     secure: AAABANrflh/RuuKGiZEPld6MZksWHZZsRfivLLSXEW7gMaC0k+omHcGtixSle5ok
   ahb-tabellen:websitesContainerStartTimeLimit: "300"

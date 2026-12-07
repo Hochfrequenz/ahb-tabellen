@@ -36,7 +36,10 @@ export interface McpAuthProvider {
  * accepted if it is valid for any one of them.
  */
 export interface McpAuthConfig {
-  /** RFC 9728 `resource` value (canonical MCP URI). Defaults to the first http(s) audience. */
+  /**
+   * RFC 9728 `resource` value (canonical MCP URI). `MCP_RESOURCE`, or the first http(s) audience
+   * when every provider lists exactly one.
+   */
   resource: string;
   /** Trusted authorization servers, in advertisement order (Auth0 first for back-compat). */
   providers: McpAuthProvider[];
@@ -152,7 +155,34 @@ export function loadMcpAuthConfig(env: NodeJS.ProcessEnv = process.env): McpAuth
     );
   }
 
+  // Checked here rather than per request: an unparsable value would otherwise only surface as a
+  // 500 from every /mcp response, and MCP_RESOURCE is hand-typed once several audiences are listed.
+  if (!isHttpUrl(resource)) {
+    throw new Error(`MCP_RESOURCE must be an absolute http(s) URL, got "${resource}".`);
+  }
+
+  // Clients request a token for the advertised resource (RFC 8707) and Auth0 issues it with that
+  // value as `aud`. If it matches none of the accepted Auth0 audiences — a typo, a trailing slash —
+  // every newly authorised client gets a token this server then rejects. Warn rather than throw:
+  // the mismatch breaks /mcp only, and refusing to start would take the whole app down with it.
+  const auth0 = providers.find(p => p.kind === 'auth0');
+  if (auth0 && !auth0.audiences.includes(resource)) {
+    console.warn(
+      `[mcp] MCP_RESOURCE "${resource}" is not one of the accepted Auth0 audiences ` +
+        `(${auth0.audiences.join(', ')}). Clients will request tokens for it that are then rejected.`
+    );
+  }
+
   return { resource, providers };
+}
+
+function isHttpUrl(value: string): boolean {
+  try {
+    const { protocol } = new URL(value);
+    return protocol === 'https:' || protocol === 'http:';
+  } catch {
+    return false;
+  }
 }
 
 /** RFC 9728 Protected Resource Metadata document. */
