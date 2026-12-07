@@ -203,7 +203,7 @@ MCP_ENTRA_AUDIENCE=<entra-mcp-app-client-id-guid>             # token `aud`: the
 
 Either audience variable takes a **comma-separated list**; a token is accepted when its `aud` matches any entry. That is how a hostname migration works: an audience is an OAuth resource identifier, not a URL clients follow, so no HTTP redirect moves a client off the old one. Accept the old and the new audience together, announce a retirement date, then drop the old entry.
 
-`MCP_RESOURCE` is the RFC 9728 resource the endpoint advertises. It defaults to the first http(s) provider audience, but must be set explicitly for an Entra-only deployment and whenever a provider lists more than one audience; the server refuses to start rather than guess which one is canonical. Set it to the URL clients connect to (MCP clients reject resource metadata from another origin) and to one of the Auth0 audiences (the server warns otherwise). The deployed stacks set it through the Pulumi config `mcpResource`.
+`MCP_RESOURCE` is the RFC 9728 resource the endpoint advertises. It defaults to the first http(s) provider audience, but must be set explicitly for an Entra-only deployment and whenever a provider lists more than one audience; the server refuses to start rather than guess which one is canonical. Set it to the URL clients connect to (MCP clients reject resource metadata from another origin) and to one of the Auth0 audiences (the server warns otherwise). The deployed Compose stacks set it in their `.env` (Hochfrequenz/hf-apps-collection).
 
 If no provider is set, the MCP endpoint runs **unauthenticated** (useful for local development).
 

@@ -60,6 +60,9 @@ function tokenWithIssuer(iss: string): string {
 }
 
 describe('mcp/auth', () => {
+  // Restore console.warn spies even when an assertion fails before the end of a test.
+  afterEach(() => jest.restoreAllMocks());
+
   describe('loadMcpAuthConfig', () => {
     it('returns undefined when no auth env vars are set (auth intentionally disabled)', () => {
       expect(loadMcpAuthConfig({})).toBeUndefined();
@@ -179,7 +182,6 @@ describe('mcp/auth', () => {
       ).toBe('https://host/mcp');
       // Not one of the Auth0 audiences, so it is honoured but flagged.
       expect(warn).toHaveBeenCalledTimes(1);
-      warn.mockRestore();
     });
 
     it('wraps a single audience in a one-element list (behaviour before this was a list)', () => {
@@ -293,7 +295,6 @@ describe('mcp/auth', () => {
         MCP_RESOURCE: 'https://new/mcp/',
       });
       expect(warn).toHaveBeenCalledWith(expect.stringContaining('not one of the accepted Auth0'));
-      warn.mockRestore();
     });
 
     it('does not warn when MCP_RESOURCE is one of the Auth0 audiences, or for Entra only', () => {
@@ -309,7 +310,6 @@ describe('mcp/auth', () => {
         MCP_RESOURCE: 'https://host/mcp',
       });
       expect(warn).not.toHaveBeenCalled();
-      warn.mockRestore();
     });
 
     it('allows an Entra provider to accept several audiences too', () => {
