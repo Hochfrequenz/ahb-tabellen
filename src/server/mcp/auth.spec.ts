@@ -274,6 +274,15 @@ describe('mcp/auth', () => {
       ).toThrow(/MCP_RESOURCE must be set explicitly/);
     });
 
+    it('treats an empty MCP_RESOURCE as unset with a single audience', () => {
+      const cfg = loadMcpAuthConfig({
+        MCP_AUTH0_ISSUER_BASE_URL: AUTH0_ISSUER,
+        MCP_AUTH0_AUDIENCE: 'https://host/mcp',
+        MCP_RESOURCE: '',
+      });
+      expect(cfg?.resource).toBe('https://host/mcp');
+    });
+
     it.each(['not a url', 'api://ahb-mcp', 'ahb-tabellen.hochfrequenz.app/mcp'])(
       'rejects an MCP_RESOURCE that is not an absolute http(s) URL: %s',
       resource => {

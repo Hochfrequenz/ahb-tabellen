@@ -145,8 +145,9 @@ export function loadMcpAuthConfig(env: NodeJS.ProcessEnv = process.env): McpAuth
     );
   }
 
+  // `||`, not `??`: an empty MCP_RESOURCE counts as unset, as in the check above.
   const resource =
-    env['MCP_RESOURCE'] ?? providers.flatMap(p => p.audiences).find(a => /^https?:\/\//i.test(a));
+    env['MCP_RESOURCE'] || providers.flatMap(p => p.audiences).find(a => /^https?:\/\//i.test(a));
   if (!resource) {
     throw new Error(
       'MCP_RESOURCE must be set to the canonical https URL of the MCP endpoint when no ' +
