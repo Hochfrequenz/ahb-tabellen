@@ -448,6 +448,16 @@ its custom domain binding until the soak below has passed.
 
 - `ahb-tabellen` goes **last**, and the dual-audience change for `/mcp` ships **before** its
   redirect, not with it.
+  - The change is Hochfrequenz/ahb-tabellen#1110. Its PR body has the full rollout. In short:
+    accept both Auth0 audiences first (only Auth0's is tied to the hostname; the Entra audience is
+    a client-id GUID), keep the Pulumi config `mcpResource` on the `.de` URL until the cutover,
+    and switch it to `.app` **in the same change as** the CNAME. MCP clients reject resource
+    metadata whose origin differs from the URL they connect to, so switching it earlier breaks
+    every `.de` client that needs a fresh token.
+  - Don't count on the `/mcp` 308 to carry MCP sessions across. Fetch drops the `Authorization`
+    header on a cross-origin redirect, so a `.de` client arrives at `.app` without its token and
+    then fails the same origin check. Announce the `.app` URL and ask clients to reconfigure. Test
+    the Copilot 365 agent before the cutover.
 - Only once all four are quiet: remove the `.de` custom domains from Azure, delete the Static Web
   Apps, and drop the `.de` origins from Auth0.
 
