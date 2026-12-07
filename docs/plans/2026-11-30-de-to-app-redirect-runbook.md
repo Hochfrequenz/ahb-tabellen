@@ -448,16 +448,27 @@ its custom domain binding until the soak below has passed.
 
 - `ahb-tabellen` goes **last**, and the dual-audience change for `/mcp` ships **before** its
   redirect, not with it.
-  - The change is Hochfrequenz/ahb-tabellen#1110. Its PR body has the full rollout. In short:
-    accept both Auth0 audiences first (only Auth0's is tied to the hostname; the Entra audience is
-    a client-id GUID), keep the Pulumi config `mcpResource` on the `.de` URL until the cutover,
-    and switch it to `.app` **in the same change as** the CNAME. MCP clients reject resource
-    metadata whose origin differs from the URL they connect to, so switching it earlier breaks
-    every `.de` client that needs a fresh token.
-  - Don't count on the `/mcp` 308 to carry MCP sessions across. Fetch drops the `Authorization`
-    header on a cross-origin redirect, so a `.de` client arrives at `.app` without its token and
-    then fails the same origin check. Announce the `.app` URL and ask clients to reconfigure. Test
-    the Copilot 365 agent before the cutover.
+  - Unlike the static apps, `.de` and `.app` are **separate deployments** here: `.de` is the
+    frozen Azure App Service, and `.app` is the Compose stack in `hf-apps-collection`
+    (`stacks/ahb-tabellen`, and `stacks/ahb-tabellen-stage` for `ahb-tabellen-stage.hochfrequenz.app`).
+    That allows a real overlap: clients move to `.app` first, and `.de` is redirected afterwards.
+  - The change is Hochfrequenz/ahb-tabellen#1110; its PR body has the full rollout. In short:
+    1. Prod Compose moves to a release that includes #1110. It is pinned to `v1.9.1` today, which
+       predates the database-volume layout and can't parse an audience list.
+    2. Register `https://ahb-tabellen.hochfrequenz.app/mcp` in Auth0.
+    3. In the Compose `.env`, accept both audiences
+       (`MCP_AUTH0_AUDIENCE=…de/mcp,…app/mcp`) and advertise `MCP_RESOURCE=…app/mcp`.
+    4. Leave Azure `.de` untouched; never give it an audience list.
+    5. Announce the `.app` URL and let clients reconfigure. Test the Copilot 365 agent.
+    6. Then redirect `.de` with Phases 1, 2, 4 and 5 above, and add two `de_to_app` entries (a
+       `301` for the host and a `308` for `/mcp`).
+    7. Later, drop the `.de` audience.
+
+    Only the Auth0 audience is tied to the hostname; the Entra audience is a client-id GUID.
+
+  - Don't count on the `/mcp` redirect to carry MCP sessions across. Fetch drops the
+    `Authorization` header on a cross-origin redirect, so a client still configured with `.de`
+    arrives at `.app` without its token. Clients have to be reconfigured before the redirect.
 - Only once all four are quiet: remove the `.de` custom domains from Azure, delete the Static Web
   Apps, and drop the `.de` origins from Auth0.
 
