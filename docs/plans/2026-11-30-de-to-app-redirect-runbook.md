@@ -491,6 +491,26 @@ its custom domain binding until the soak below has passed.
   - Don't count on the `/mcp` redirect to carry MCP sessions across. Fetch drops the
     `Authorization` header on a cross-origin redirect, so a client still configured with `.de`
     arrives at `.app` without its token. Clients have to be reconfigured before the redirect.
+
+  > **Result, 2026-12-07 — website moved, `/mcp` kept on Azure (Phase 3b instead of 3a).**
+  >
+  > - Both Compose stacks run `v2.1.0` (Hochfrequenz/hf-apps-collection#21; prod also seeds DB
+  >   `v2026.11.19.1`). Their `.env` is unchanged, so MCP auth on `.app` is as before.
+  > - Custom hostname `ahb-tabellen.hochfrequenz.de` on `hochfrequenz.app`, TXT validation at
+  >   INWX (`_acme-challenge.ahb-tabellen` ×2, `_cf-custom-hostname.ahb-tabellen`), SSL.com
+  >   certificate valid until 2027-03-07.
+  > - **Not** in the `de_to_app` list: Bulk Redirects run before Workers and would catch `/mcp`.
+  >   Instead Worker `ahb-tabellen-de-redirect` on route `ahb-tabellen.hochfrequenz.de/*` (zone
+  >   `hochfrequenz.app`, fail closed): `/mcp`, `/mcp/*` and
+  >   `/.well-known/oauth-protected-resource[/*]` are proxied to
+  >   `ahb-tabellen20188ac4.azurewebsites.net`; every other path gets a `301` to `.app` with path
+  >   and query. Exact match, because the SPA has a `/mcp-integration` page.
+  > - CNAME `ahb-tabellen` → `de-redirect.hochfrequenz.app`, TTL 300. Rollback: set it back to
+  >   `ahb-tabellen20188ac4.azurewebsites.net` (the App Service is untouched).
+  > - Still open: the #1110 rollout (Auth0 API for `.app`, `.env` list and `MCP_RESOURCE`,
+  >   announcement), then swap the Worker for two `de_to_app` entries. `ahb-tabellen.stage.…de`
+  >   is not moved yet.
+
 - Only once all four are quiet: remove the `.de` custom domains from Azure, delete the Static Web
   Apps and the ahb-tabellen App Services, and drop the `.de` origins from Auth0.
 
