@@ -452,25 +452,47 @@ its custom domain binding until the soak below has passed.
     frozen Azure App Service, and `.app` is the Compose stack in `hf-apps-collection`
     (`stacks/ahb-tabellen`, and `stacks/ahb-tabellen-stage` for `ahb-tabellen-stage.hochfrequenz.app`).
     That allows a real overlap: clients move to `.app` first, and `.de` is redirected afterwards.
+  - Live on 2026-12-07: `.de` runs `v1.9.2` and `.stage.de` runs `v1.9.2-rc00` (both Azure),
+    prod Compose runs `v2.0.0` and stage Compose runs `v2.0.0-rc02`. **None of them can parse an
+    audience list**: each treats `a,b` as one audience and rejects every token.
   - The change is Hochfrequenz/ahb-tabellen#1110; its PR body has the full rollout. In short:
-    1. Prod Compose moves to a release that includes #1110. It is pinned to `v1.9.1` today, which
-       predates the database-volume layout and can't parse an audience list.
-    2. Register `https://ahb-tabellen.hochfrequenz.app/mcp` in Auth0.
-    3. In the Compose `.env`, accept both audiences
-       (`MCP_AUTH0_AUDIENCE=…de/mcp,…app/mcp`) and advertise `MCP_RESOURCE=…app/mcp`.
-    4. Leave Azure `.de` untouched; never give it an audience list.
-    5. Announce the `.app` URL and let clients reconfigure. Test the Copilot 365 agent.
-    6. Then redirect `.de` with Phases 1, 2, 4 and 5 above, and add two `de_to_app` entries (a
-       `301` for the host and a `308` for `/mcp`).
-    7. Later, drop the `.de` audience.
+    1. Release #1110.
+    2. Stage: bump `stacks/ahb-tabellen-stage` to an rc containing #1110 and deploy. Register
+       `https://ahb-tabellen-stage.hochfrequenz.app/mcp` in Auth0. In its `.env`, set
+       `MCP_AUTH0_AUDIENCE=…hochfrequenz.de/mcp,…-stage.hochfrequenz.app/mcp` and
+       `MCP_RESOURCE=…-stage.hochfrequenz.app/mcp`, deploy, test a client.
+    3. Prod: bump `stacks/ahb-tabellen` to the first release containing #1110 and deploy. Register
+       `https://ahb-tabellen.hochfrequenz.app/mcp` in Auth0, copying the `.de` API's settings
+       (offline access, consent, client access) instead of taking the defaults. In its `.env`,
+       set `MCP_AUTH0_AUDIENCE=…de/mcp,…app/mcp` and `MCP_RESOURCE=…app/mcp`, deploy, log in once
+       end to end.
+    4. Leave Azure `.de` and `.stage.de` untouched; never give them an audience list.
+    5. Announce the `.app` URLs and let Auth0 clients reconfigure.
+    6. Then redirect both `.de` hosts with Phases 1, 2, 4 and 5 above, with these differences:
+       - In Phase 4.2 the "from" values are the App Service targets,
+         `ahb-tabellen20188ac4.azurewebsites.net` (prod) and
+         `ahb-tabellen1c6d8f3e.azurewebsites.net` (stage), not `…azurestaticapps.net`.
+       - In Phase 4.3 keep the **App Service** and its custom-domain binding as the rollback.
+       - Add four `de_to_app` entries, a `301` for the host and a `308` for `/mcp` each:
+         `ahb-tabellen.hochfrequenz.de` → `ahb-tabellen.hochfrequenz.app`, and
+         `ahb-tabellen.stage.hochfrequenz.de` → `ahb-tabellen-stage.hochfrequenz.app`. The
+         stage one is not a TLD swap: `.stage.` becomes `-stage.`.
+    7. Later, drop the `.de` audience from both `.env` files.
 
-    Only the Auth0 audience is tied to the hostname; the Entra audience is a client-id GUID.
+    A Compose `.env` change only takes effect after a Dockhand deploy (merging hf-apps-collection
+    doesn't deploy, see its ADR-0002). After each deploy, check that
+    `/.well-known/oauth-protected-resource/mcp` advertises the expected `resource`.
+
+    Only the Auth0 audience is tied to the hostname. The **Copilot 365 agent (Entra) is out of
+    scope**: Entra MCP auth isn't live anywhere today, and the compose files don't pass
+    `MCP_ENTRA_*` to the container. Moving it to `.app` is its own change (compose wiring, the
+    two env vars, and the Copilot Studio Server URL).
 
   - Don't count on the `/mcp` redirect to carry MCP sessions across. Fetch drops the
     `Authorization` header on a cross-origin redirect, so a client still configured with `.de`
     arrives at `.app` without its token. Clients have to be reconfigured before the redirect.
 - Only once all four are quiet: remove the `.de` custom domains from Azure, delete the Static Web
-  Apps, and drop the `.de` origins from Auth0.
+  Apps and the ahb-tabellen App Services, and drop the `.de` origins from Auth0.
 
 ## What this does not fix
 
