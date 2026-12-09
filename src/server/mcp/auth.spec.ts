@@ -4,8 +4,10 @@ import { Request, Response } from 'express';
 // test environment cannot parse. `buildValidators` (used by requireBearer's default) calls
 // auth() per provider, so mock it away — we never exercise real JWT validation here.
 jest.mock('express-oauth2-jwt-bearer', () => ({
-  auth: () => (_req: unknown, _res: unknown, next: () => void) => next(),
+  auth: jest.fn(() => (_req: unknown, _res: unknown, next: () => void) => next()),
 }));
+
+import { auth } from 'express-oauth2-jwt-bearer';
 
 import {
   loadMcpAuthConfig,
@@ -14,6 +16,7 @@ import {
   wwwAuthenticateHeader,
   requireBearer,
   unverifiedIssuer,
+  buildValidators,
   McpAuthConfig,
 } from './auth';
 
@@ -27,7 +30,7 @@ const auth0Config: McpAuthConfig = {
       kind: 'auth0',
       issuer: AUTH0_ISSUER,
       issuerBaseURL: AUTH0_ISSUER,
-      audience: 'https://ahb-tabellen.stage.hochfrequenz.de/mcp',
+      audiences: ['https://ahb-tabellen.stage.hochfrequenz.de/mcp'],
     },
   ],
 };
@@ -36,7 +39,12 @@ const dualConfig: McpAuthConfig = {
   resource: 'https://ahb-tabellen.stage.hochfrequenz.de/mcp',
   providers: [
     ...auth0Config.providers,
-    { kind: 'entra', issuer: ENTRA_ISSUER, issuerBaseURL: ENTRA_ISSUER, audience: 'api://ahb-mcp' },
+    {
+      kind: 'entra',
+      issuer: ENTRA_ISSUER,
+      issuerBaseURL: ENTRA_ISSUER,
+      audiences: ['api://ahb-mcp'],
+    },
   ],
 };
 
@@ -52,6 +60,9 @@ function tokenWithIssuer(iss: string): string {
 }
 
 describe('mcp/auth', () => {
+  // Restore console.warn spies even when an assertion fails before the end of a test.
+  afterEach(() => jest.restoreAllMocks());
+
   describe('loadMcpAuthConfig', () => {
     it('returns undefined when no auth env vars are set (auth intentionally disabled)', () => {
       expect(loadMcpAuthConfig({})).toBeUndefined();
@@ -89,7 +100,7 @@ describe('mcp/auth', () => {
             kind: 'auth0',
             issuer: AUTH0_ISSUER,
             issuerBaseURL: AUTH0_ISSUER,
-            audience: 'https://host/mcp',
+            audiences: ['https://host/mcp'],
           },
         ],
       });
@@ -109,7 +120,7 @@ describe('mcp/auth', () => {
             kind: 'entra',
             issuer: ENTRA_ISSUER,
             issuerBaseURL: ENTRA_ISSUER,
-            audience: 'api://ahb-mcp',
+            audiences: ['api://ahb-mcp'],
           },
         ],
       });
@@ -161,6 +172,7 @@ describe('mcp/auth', () => {
     });
 
     it('honors an explicit MCP_RESOURCE override', () => {
+      const warn = jest.spyOn(console, 'warn').mockImplementation(() => undefined);
       expect(
         loadMcpAuthConfig({
           MCP_AUTH0_ISSUER_BASE_URL: AUTH0_ISSUER,
@@ -168,6 +180,180 @@ describe('mcp/auth', () => {
           MCP_RESOURCE: 'https://host/mcp',
         })?.resource
       ).toBe('https://host/mcp');
+      // Not one of the Auth0 audiences, so it is honoured but flagged.
+      expect(warn).toHaveBeenCalledTimes(1);
+    });
+
+    it('wraps a single audience in a one-element list (behaviour before this was a list)', () => {
+      expect(
+        loadMcpAuthConfig({
+          MCP_AUTH0_ISSUER_BASE_URL: AUTH0_ISSUER,
+          MCP_AUTH0_AUDIENCE: 'https://host/mcp',
+        })?.providers[0].audiences
+      ).toEqual(['https://host/mcp']);
+    });
+
+    it('parses a comma-separated audience list, trimming whitespace', () => {
+      expect(
+        loadMcpAuthConfig({
+          MCP_AUTH0_ISSUER_BASE_URL: AUTH0_ISSUER,
+          MCP_AUTH0_AUDIENCE: 'https://new/mcp , https://old/mcp',
+          MCP_RESOURCE: 'https://new/mcp',
+        })?.providers[0].audiences
+      ).toEqual(['https://new/mcp', 'https://old/mcp']);
+    });
+
+    it('drops duplicate audiences while keeping order', () => {
+      expect(
+        loadMcpAuthConfig({
+          MCP_AUTH0_ISSUER_BASE_URL: AUTH0_ISSUER,
+          MCP_AUTH0_AUDIENCE: 'https://new/mcp,https://old/mcp,https://new/mcp',
+          MCP_RESOURCE: 'https://new/mcp',
+        })?.providers[0].audiences
+      ).toEqual(['https://new/mcp', 'https://old/mcp']);
+    });
+
+    it('treats a blank or comma-only audience as partial config rather than no audience', () => {
+      expect(() =>
+        loadMcpAuthConfig({ MCP_AUTH0_ISSUER_BASE_URL: AUTH0_ISSUER, MCP_AUTH0_AUDIENCE: '  ' })
+      ).toThrow(/partially configured/);
+      expect(() =>
+        loadMcpAuthConfig({ MCP_AUTH0_ISSUER_BASE_URL: AUTH0_ISSUER, MCP_AUTH0_AUDIENCE: ' , ' })
+      ).toThrow(/partially configured/);
+    });
+
+    it('refuses to guess the canonical resource when several audiences are accepted', () => {
+      // Both entries are http(s) URLs, so "first http(s) audience wins" would silently pick
+      // whichever was typed first - during a migration, usually the retired hostname.
+      expect(() =>
+        loadMcpAuthConfig({
+          MCP_AUTH0_ISSUER_BASE_URL: AUTH0_ISSUER,
+          MCP_AUTH0_AUDIENCE: 'https://old/mcp,https://new/mcp',
+        })
+      ).toThrow(/MCP_RESOURCE must be set explicitly/);
+    });
+
+    it('accepts several audiences once MCP_RESOURCE names the canonical one', () => {
+      expect(
+        loadMcpAuthConfig({
+          MCP_AUTH0_ISSUER_BASE_URL: AUTH0_ISSUER,
+          MCP_AUTH0_AUDIENCE: 'https://old/mcp,https://new/mcp',
+          MCP_RESOURCE: 'https://new/mcp',
+        })
+      ).toEqual({
+        resource: 'https://new/mcp',
+        providers: [
+          {
+            kind: 'auth0',
+            issuer: AUTH0_ISSUER,
+            issuerBaseURL: AUTH0_ISSUER,
+            audiences: ['https://old/mcp', 'https://new/mcp'],
+          },
+        ],
+      });
+    });
+
+    it('refuses to guess when only the Entra provider lists several audiences', () => {
+      expect(() =>
+        loadMcpAuthConfig({
+          MCP_AUTH0_ISSUER_BASE_URL: AUTH0_ISSUER,
+          MCP_AUTH0_AUDIENCE: 'https://host/mcp',
+          MCP_ENTRA_TENANT_ID: 'tenant-guid',
+          MCP_ENTRA_AUDIENCE: 'api://new,api://old',
+        })
+      ).toThrow(/MCP_RESOURCE must be set explicitly/);
+    });
+
+    it('treats an empty MCP_RESOURCE as unset when several audiences are accepted', () => {
+      expect(() =>
+        loadMcpAuthConfig({
+          MCP_AUTH0_ISSUER_BASE_URL: AUTH0_ISSUER,
+          MCP_AUTH0_AUDIENCE: 'https://old/mcp,https://new/mcp',
+          MCP_RESOURCE: '',
+        })
+      ).toThrow(/MCP_RESOURCE must be set explicitly/);
+    });
+
+    it('treats an empty MCP_RESOURCE as unset with a single audience', () => {
+      const cfg = loadMcpAuthConfig({
+        MCP_AUTH0_ISSUER_BASE_URL: AUTH0_ISSUER,
+        MCP_AUTH0_AUDIENCE: 'https://host/mcp',
+        MCP_RESOURCE: '',
+      });
+      expect(cfg?.resource).toBe('https://host/mcp');
+    });
+
+    it.each(['not a url', 'api://ahb-mcp', 'ahb-tabellen.hochfrequenz.app/mcp'])(
+      'rejects an MCP_RESOURCE that is not an absolute http(s) URL: %s',
+      resource => {
+        expect(() =>
+          loadMcpAuthConfig({
+            MCP_AUTH0_ISSUER_BASE_URL: AUTH0_ISSUER,
+            MCP_AUTH0_AUDIENCE: 'https://old/mcp,https://new/mcp',
+            MCP_RESOURCE: resource,
+          })
+        ).toThrow(/absolute http\(s\) URL/);
+      }
+    );
+
+    it('warns when MCP_RESOURCE matches none of the Auth0 audiences (e.g. a trailing slash)', () => {
+      const warn = jest.spyOn(console, 'warn').mockImplementation(() => undefined);
+      loadMcpAuthConfig({
+        MCP_AUTH0_ISSUER_BASE_URL: AUTH0_ISSUER,
+        MCP_AUTH0_AUDIENCE: 'https://old/mcp,https://new/mcp',
+        MCP_RESOURCE: 'https://new/mcp/',
+      });
+      expect(warn).toHaveBeenCalledWith(expect.stringContaining('not one of the accepted Auth0'));
+    });
+
+    it('does not warn when MCP_RESOURCE is one of the Auth0 audiences, or for Entra only', () => {
+      const warn = jest.spyOn(console, 'warn').mockImplementation(() => undefined);
+      loadMcpAuthConfig({
+        MCP_AUTH0_ISSUER_BASE_URL: AUTH0_ISSUER,
+        MCP_AUTH0_AUDIENCE: 'https://old/mcp,https://new/mcp',
+        MCP_RESOURCE: 'https://old/mcp',
+      });
+      loadMcpAuthConfig({
+        MCP_ENTRA_TENANT_ID: 'tenant-guid',
+        MCP_ENTRA_AUDIENCE: 'api://ahb-mcp',
+        MCP_RESOURCE: 'https://host/mcp',
+      });
+      expect(warn).not.toHaveBeenCalled();
+    });
+
+    it('allows an Entra provider to accept several audiences too', () => {
+      expect(
+        loadMcpAuthConfig({
+          MCP_ENTRA_TENANT_ID: 'tenant-guid',
+          MCP_ENTRA_AUDIENCE: 'api://new,api://old',
+          MCP_RESOURCE: 'https://host/mcp',
+        })?.providers[0].audiences
+      ).toEqual(['api://new', 'api://old']);
+    });
+  });
+
+  describe('buildValidators', () => {
+    it('hands each provider its full audience list, keyed by issuer', () => {
+      const mockedAuth = auth as jest.Mock;
+      mockedAuth.mockClear();
+      const validators = buildValidators({
+        resource: 'https://new/mcp',
+        providers: [
+          {
+            kind: 'auth0',
+            issuer: AUTH0_ISSUER,
+            issuerBaseURL: AUTH0_ISSUER,
+            audiences: ['https://old/mcp', 'https://new/mcp'],
+          },
+          { kind: 'entra', issuer: ENTRA_ISSUER, issuerBaseURL: ENTRA_ISSUER, audiences: ['guid'] },
+        ],
+      });
+      expect([...validators.keys()]).toEqual([AUTH0_ISSUER, ENTRA_ISSUER]);
+      expect(mockedAuth).toHaveBeenCalledWith({
+        issuerBaseURL: AUTH0_ISSUER,
+        audience: ['https://old/mcp', 'https://new/mcp'],
+      });
+      expect(mockedAuth).toHaveBeenCalledWith({ issuerBaseURL: ENTRA_ISSUER, audience: ['guid'] });
     });
   });
 
