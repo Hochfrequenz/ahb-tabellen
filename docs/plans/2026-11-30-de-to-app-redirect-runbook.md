@@ -142,6 +142,7 @@ four `.app` hosts. The ahb-tabellen `.de` site, including its application health
 | 2026-11-30 | Zone move to Cloudflare ruled out; Option A (Cloudflare for SaaS) chosen.                                                                                                                                                |
 | 2026-12-07 | bedingungsbaum, ebd and fristenkalender cut over and verified. ahb-tabellen v2.1.0 (#1110, dual audience) released and deployed to both stacks. ahb-tabellen website cut over with the Worker.                           |
 | 2026-12-08 | Auth0 API for `ahb-tabellen.hochfrequenz.app/mcp` created. Prod `.env` set to both audiences plus `MCP_RESOURCE`, deployed and verified. Oh Dear `.de` site deleted. Internal announcement sent, with the shutdown date. |
+| 2026-12-10 | Stage MCP fixed: Auth0 API for `ahb-tabellen-stage.hochfrequenz.app/mcp` created, stage `.env` set to it, deployed and verified (hf-apps-collection#24).                                                                 |
 | 2027-01-11 | Scheduled reminder (Kevin's Claude app): drafts a final reminder to the company and to-dos for Kevin.                                                                                                                    |
 | 2027-01-13 | **Shutdown:** `.de` MCP endpoint and old stage hosts go away. Scheduled reminder with the checklist below.                                                                                                               |
 
@@ -297,11 +298,12 @@ domain binding. Workers Free covers the traffic: about 1.7k requests on the firs
 
 ### Auth0 and the server config
 
-| Auth0 API                                 | Identifier                                       | Notes                                                                                                                                                                                                                                                                                                                                                                                                                     |
-| ----------------------------------------- | ------------------------------------------------ | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| AHB-Tabellen MCP (Prod)                   | `https://ahb-tabellen.hochfrequenz.de/mcp`       | Used by `.de` clients (Azure) and still accepted by `.app`                                                                                                                                                                                                                                                                                                                                                                |
-| AHB-Tabellen MCP (prod, hochfrequenz.app) | `https://ahb-tabellen.hochfrequenz.app/mcp`      | Created 2026-12-08 as a copy of the `.de` settings: RS256, access-token TTL 86400/7200, offline access on, skip consent on, RBAC off, user and client policy `require_client_grant`, third-party default grants (user and client) authorized, so Claude and other dynamically registered clients get tokens. "EddiAI - EGT" has a user-delegated grant, as on `.de`. Auth0 auto-created a "(Test Application)" M2M client |
-| AHB Tabellen MCP (Stage)                  | `https://ahb-tabellen.stage.hochfrequenz.de/mcp` | Old stage                                                                                                                                                                                                                                                                                                                                                                                                                 |
+| Auth0 API                                  | Identifier                                        | Notes                                                                                                                                                                                                                                                                                                                                                                                                                     |
+| ------------------------------------------ | ------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| AHB-Tabellen MCP (Prod)                    | `https://ahb-tabellen.hochfrequenz.de/mcp`        | Used by `.de` clients (Azure) and still accepted by `.app`                                                                                                                                                                                                                                                                                                                                                                |
+| AHB-Tabellen MCP (prod, hochfrequenz.app)  | `https://ahb-tabellen.hochfrequenz.app/mcp`       | Created 2026-12-08 as a copy of the `.de` settings: RS256, access-token TTL 86400/7200, offline access on, skip consent on, RBAC off, user and client policy `require_client_grant`, third-party default grants (user and client) authorized, so Claude and other dynamically registered clients get tokens. "EddiAI - EGT" has a user-delegated grant, as on `.de`. Auth0 auto-created a "(Test Application)" M2M client |
+| AHB-Tabellen MCP (stage, hochfrequenz.app) | `https://ahb-tabellen-stage.hochfrequenz.app/mcp` | Created 2026-12-10 (id `6b18507612ec69ac606dec4c`) with the same settings as the old stage API: offline access on, skip consent on, RBAC off, `require_client_grant`, third-party default grants (user and client) authorized. No test application was auto-created                                                                                                                                                       |
+| AHB Tabellen MCP (Stage)                   | `https://ahb-tabellen.stage.hochfrequenz.de/mcp`  | Old stage                                                                                                                                                                                                                                                                                                                                                                                                                 |
 
 An API identifier can't be changed after creation.
 
@@ -315,6 +317,18 @@ Prod `.env` in `stacks/ahb-tabellen` (set and deployed 2026-12-08):
 MCP_AUTH0_AUDIENCE=https://ahb-tabellen.hochfrequenz.de/mcp,https://ahb-tabellen.hochfrequenz.app/mcp
 MCP_RESOURCE=https://ahb-tabellen.hochfrequenz.app/mcp
 ```
+
+Stage `.env` in `stacks/ahb-tabellen-stage` (set and deployed 2026-12-10). Stage only serves
+`.app`, so it needs one audience. `MCP_RESOURCE` is set explicitly anyway. Before 2026-12-10, stage
+advertised the prod `.de` resource, because its `.env` had been copied from prod:
+
+```
+MCP_AUTH0_AUDIENCE=https://ahb-tabellen-stage.hochfrequenz.app/mcp
+MCP_RESOURCE=https://ahb-tabellen-stage.hochfrequenz.app/mcp
+```
+
+Verified 2026-12-10: the stage metadata returns the `-stage.app` resource, and a POST to `/mcp`
+without a token returns 401 with `resource_metadata` on `-stage.app`.
 
 `MCP_RESOURCE` is required as soon as there is more than one audience. A `.env` change takes effect
 only after a Dockhand deploy; merging hf-apps-collection doesn't deploy (its ADR-0002).
@@ -395,7 +409,7 @@ Either way, the Azure stage resources are removed afterwards:
 
 2. **Delete the Worker** `ahb-tabellen-de-redirect` and its route.
 3. **Prod `.env`:** set `MCP_AUTH0_AUDIENCE=https://ahb-tabellen.hochfrequenz.app/mcp` and deploy
-   via Dockhand. `MCP_RESOURCE` can stay. Update the `.env.example` files in both stacks.
+   via Dockhand. `MCP_RESOURCE` can stay. Update `stacks/ahb-tabellen/.env.example`; stage already has only the `.app` audience.
 4. **Stop** App Service `ahb-tabellen20188ac4`, but don't delete it. If someone complains, it's back
    in minutes.
 5. **Stage hosts:** redirect or delete them ([Stage hosts](#stage-hosts)).
@@ -427,14 +441,6 @@ These keep old links and bookmarks working and let the certificates renew:
 Deleting any of them breaks the redirect for that host.
 
 ## Open points
-
-- **ahb-tabellen stage on `.app` advertises the prod `.de` resource.**
-  `https://ahb-tabellen-stage.hochfrequenz.app/.well-known/oauth-protected-resource/mcp` returns
-  `"resource":"https://ahb-tabellen.hochfrequenz.de/mcp"` (checked 2026-12-08). MCP clients
-  connecting to the stage URL will reject that, because the origin differs.
-
-  Fix: register `https://ahb-tabellen-stage.hochfrequenz.app/mcp` in Auth0. Then set
-  `MCP_AUTH0_AUDIENCE` and `MCP_RESOURCE` in `stacks/ahb-tabellen-stage` to it, and deploy.
 
 - **Entra / Copilot 365 agent: out of scope.** Entra MCP auth isn't live anywhere, and the compose
   files don't pass `MCP_ENTRA_*`. Moving it to `.app` is its own change: compose wiring, two env
