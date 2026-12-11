@@ -137,14 +137,15 @@ four `.app` hosts. The ahb-tabellen `.de` site, including its application health
 
 ## Timeline
 
-| Date       | What                                                                                                                                                                                                                     |
-| ---------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
-| 2026-11-30 | Zone move to Cloudflare ruled out; Option A (Cloudflare for SaaS) chosen.                                                                                                                                                |
-| 2026-12-07 | bedingungsbaum, ebd and fristenkalender cut over and verified. ahb-tabellen v2.1.0 (#1110, dual audience) released and deployed to both stacks. ahb-tabellen website cut over with the Worker.                           |
-| 2026-12-08 | Auth0 API for `ahb-tabellen.hochfrequenz.app/mcp` created. Prod `.env` set to both audiences plus `MCP_RESOURCE`, deployed and verified. Oh Dear `.de` site deleted. Internal announcement sent, with the shutdown date. |
-| 2026-12-10 | Stage MCP fixed: Auth0 API for `ahb-tabellen-stage.hochfrequenz.app/mcp` created, stage `.env` set to it, deployed and verified (hf-apps-collection#24).                                                                 |
-| 2027-01-11 | Scheduled reminder (Kevin's Claude app): drafts a final reminder to the company and to-dos for Kevin.                                                                                                                    |
-| 2027-01-13 | **Shutdown:** `.de` MCP endpoint and old stage hosts go away. Scheduled reminder with the checklist below.                                                                                                               |
+| Date       | What                                                                                                                                                                                                                                                                                                                                          |
+| ---------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| 2026-11-30 | Zone move to Cloudflare ruled out; Option A (Cloudflare for SaaS) chosen.                                                                                                                                                                                                                                                                     |
+| 2026-12-07 | bedingungsbaum, ebd and fristenkalender cut over and verified. ahb-tabellen v2.1.0 (#1110, dual audience) released and deployed to both stacks. ahb-tabellen website cut over with the Worker.                                                                                                                                                |
+| 2026-12-08 | Auth0 API for `ahb-tabellen.hochfrequenz.app/mcp` created. Prod `.env` set to both audiences plus `MCP_RESOURCE`, deployed and verified. Oh Dear `.de` site deleted. Internal announcement sent, with the shutdown date.                                                                                                                      |
+| 2026-12-10 | Stage MCP fixed: Auth0 API for `ahb-tabellen-stage.hochfrequenz.app/mcp` created, stage `.env` set to it, deployed and verified (hf-apps-collection#24).                                                                                                                                                                                      |
+| 2026-12-11 | MCP logins failed with `Unknown client` since 2026-12-10 (#1117): the Auth0 cleanup (ahbicht-functions#814) had deleted the CIMD clients. Re-imported Claude, Claude Code, VS Code and opencode, and newly imported Codex and ChatGPT per MCP server (ahbicht-functions#874). Pulumi Cloud PR previews for `ahb-tabellen/stage` switched off. |
+| 2027-01-11 | Scheduled reminder (Kevin's Claude app): drafts a final reminder to the company and to-dos for Kevin.                                                                                                                                                                                                                                         |
+| 2027-01-13 | **Shutdown:** `.de` MCP endpoint and old stage hosts go away. Scheduled reminder with the checklist below.                                                                                                                                                                                                                                    |
 
 ## Procedure: move one host
 
@@ -416,6 +417,28 @@ Either way, the Azure stage resources are removed afterwards:
 6. **A few weeks later:** delete the stopped App Service and the prod Static Web Apps
    (`white-cliff-0741d7b03`, `purple-pebble-028724203`, `icy-stone-001be1b03`), using the infra
    Pulumi program, not by hand. Delete the Auth0 API `https://ahb-tabellen.hochfrequenz.de/mcp`.
+7. **Retire the Pulumi side** in its own PR, after step 6: remove `infra/` and the disabled
+   `deploy-stage` / `deploy-production` jobs from `.github/workflows/deploy.yml`, then delete the
+   stacks `ahb-tabellen/stage` and `ahb-tabellen/prod` in Pulumi Cloud. The ahb-tabellen stack also
+   holds the Entra app registrations (#1095): move or delete those deliberately, not as a side effect
+   of `pulumi destroy`.
+
+### Pulumi state until then
+
+Nothing deploys to Azure any more:
+
+- **GitHub Actions:** `deploy-stage` and `deploy-production` in `.github/workflows/deploy.yml` have
+  `if: false` since the move to the Compose stacks.
+- **Pulumi Cloud:** the stack `Hochfrequenz/ahb-tabellen/stage` was connected to GitHub and ran a
+  `pulumi preview` on every PR (checks "ahb-tabellen/stage - Update (preview)" and "… preview
+  deployment"). These previews had all failed since at least 2026-12-07; none of the stage
+  deployments was a push deploy. "Run previews for pull requests" was switched off on 2026-12-11
+  (Stack → Settings → Deploy; API field `gitHub.previewPullRequests`). Repo link, installation and
+  stack config are unchanged, so it can be switched back on. No other stack in the Pulumi org
+  `Hochfrequenz` (25 stacks) has a GitHub integration.
+- The Pulumi checks were never required on `main` (only `test` is), so red ones on older PRs don't
+  block a merge.
+- The rollback below is unaffected: `pulumi up` by hand still works.
 
 ## Rollback
 
