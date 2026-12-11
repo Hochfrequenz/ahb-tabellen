@@ -34,5 +34,8 @@ describe('McpInfoComponent', () => {
     expect(html).toContain('modelcontextprotocol.io/docs/tutorials/use-remote-mcp-server');
     expect(html).toContain('code.visualstudio.com/docs/copilot/chat/mcp-servers');
     expect(html).toContain('opencode.ai/docs/mcp-servers');
+    expect(html).toContain('help.openai.com/en/articles/12584461');
+    expect(html).toContain('developers.openai.com/codex/mcp');
+    expect(html).toContain(`codex mcp add ahb-tabellen --url ${window.location.origin}/mcp`);
   });
 });
