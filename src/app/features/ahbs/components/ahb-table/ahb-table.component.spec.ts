@@ -211,6 +211,38 @@ describe('AhbTableComponent', () => {
       expect(table.markElements()[1]).toBe(current);
     });
 
+    it('moves to the next visible hit and marks it when the current one is folded away', async () => {
+      const withGroupC = [
+        ...lines,
+        { ...lines[2], guid: 'sg8c', index: 5, id_path: 'SG4>SG8+Z01>', section_name: 'Kopf C' },
+        { ...lines[3], guid: 'c1', index: 6, id_path: 'SG4>SG8+Z01>SEQ>' },
+      ];
+      const fixture = MockRender(AhbTableComponent, {
+        lines: withGroupC,
+        formatVersion: 'FV2610',
+        pruefi: '55001',
+        highlight: 'Treffer',
+      });
+      await fixture.whenStable();
+      const table = fixture.point.componentInstance;
+      const scrolled = jest.fn();
+      table.scrollToElement.subscribe(scrolled);
+      expect(table.markElements()).toHaveLength(4); // a1, b1, b2, c1
+      table.nextResult(); // b1
+      const c1 = table.markElements()[3];
+      scrolled.mockClear();
+
+      // Fold the second SG8: b1 and b2 go, c1 is the next hit still visible.
+      ngMocks.click(ngMocks.findAll('button[aria-label^="Einklappen"]')[1]);
+      fixture.detectChanges();
+      await fixture.whenStable();
+
+      expect(table.markElements()).toHaveLength(2);
+      expect(table.markElements()[table.markIndex()]).toBe(c1);
+      expect(c1.classList).toContain('bg-orange-500');
+      expect(scrolled).toHaveBeenCalledWith(expect.objectContaining({ element: c1 }));
+    });
+
     it('does not recount the hits when a condition text is expanded', async () => {
       const fixture = await render();
       const table = fixture.point.componentInstance;

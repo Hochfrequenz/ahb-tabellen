@@ -331,22 +331,28 @@ export class AhbTableComponent {
 
   /**
    * Folding adds or removes rows and their search hits: once they are rendered, count the hits
-   * again and keep the current one (it may have moved), falling back to the first only if it
-   * was folded away. Nothing to do without a search.
+   * again. The current hit stays current (its index may have moved). If it was folded away, the
+   * next hit after it that is still visible becomes current, else the first, and is marked and
+   * scrolled to. Nothing to do without a search.
    */
   private afterRowsChanged(): void {
     if (!this.highlight()) return;
-    const current = this.markElements()[this.markIndex()];
+    const before = this.markElements();
+    const current = before[this.markIndex()];
+    const following = before.slice(this.markIndex() + 1);
     afterNextRender(
       () => {
         this.rowsRendered.update(n => n + 1);
         const marks = this.markElements();
-        const kept = current ? marks.indexOf(current) : -1;
+        if (!current || marks.length === 0) return;
+        const kept = marks.indexOf(current);
         if (kept >= 0) {
           this.markIndex.set(kept);
-        } else if (this.markIndex() >= marks.length) {
-          this.markIndex.set(0);
+          return;
         }
+        const next = following.find(m => marks.includes(m));
+        this.markIndex.set(next ? marks.indexOf(next) : 0);
+        this.applyCurrentMark();
       },
       { injector: this.injector }
     );
