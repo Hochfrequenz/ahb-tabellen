@@ -209,14 +209,14 @@ If no provider is set, the MCP endpoint runs **unauthenticated** (useful for loc
 
 ### Connecting a client
 
-The endpoint URL is `https://ahb-tabellen.hochfrequenz.de/mcp` (production) or `https://ahb-tabellen.stage.hochfrequenz.de/mcp` (stage). When auth is enabled the client will open a browser for the Auth0 login on first connect.
+The endpoint URL is `https://ahb-tabellen.hochfrequenz.app/mcp` (production) or `https://ahb-tabellen-stage.hochfrequenz.app/mcp` (stage). The old `.hochfrequenz.de` endpoint is shut down on 2027-01-13. When auth is enabled the client will open a browser for the Auth0 login on first connect.
 
-Client registration: the Auth0 tenant uses OAuth **Client ID Metadata Documents** (CIMD). Claude (claude.ai / Desktop), Claude Code (v2.1.81 or newer), VS Code (GitHub Copilot) and opencode identify themselves with their published metadata URL and need no registration. Dynamic Client Registration is **disabled** on the tenant (it created one Auth0 application per install and ran into the tenant's application limit), so a client without CIMD support fails with "does not support dynamic client registration": update it, or ask us for a pre-registered client id (`claude mcp add … --client-id`). A CIMD client that is not set up on the tenant fails with `Unknown client`; ask us to register it. The tenant setup is documented in the private repo ahbicht-functions (`docs/auth0-mcp-client-registration.md`).
+Client registration: the Auth0 tenant uses OAuth **Client ID Metadata Documents** (CIMD). Claude (claude.ai / Desktop), Claude Code (v2.1.81 or newer), VS Code (GitHub Copilot) and opencode identify themselves with their published metadata URL and need no registration. Codex and ChatGPT derive their metadata URL from the server URL, so each `/mcp` URL has its own imported client; they are imported for the prod and stage `.app` endpoints. Dynamic Client Registration is **disabled** on the tenant (it created one Auth0 application per install and ran into the tenant's application limit), so a client without CIMD support fails with "does not support dynamic client registration": update it, or ask us for a pre-registered client id (`claude mcp add … --client-id`). A CIMD client that is not set up on the tenant fails with `Unknown client`; ask us to register it. The tenant setup is documented in the private repo ahbicht-functions (`docs/auth0-mcp-client-registration.md`).
 
 **Claude (Claude Code / Claude Desktop)** — add a remote MCP server:
 
 ```bash
-claude mcp add --transport http ahb-tabellen https://ahb-tabellen.hochfrequenz.de/mcp
+claude mcp add --transport http ahb-tabellen https://ahb-tabellen.hochfrequenz.app/mcp
 ```
 
 Or in the Claude Desktop / `claude.ai` connectors UI, add a custom connector with the same URL. (Equivalent `claude_desktop_config.json` / `.mcp.json` entry:)
@@ -226,7 +226,7 @@ Or in the Claude Desktop / `claude.ai` connectors UI, add a custom connector wit
   "mcpServers": {
     "ahb-tabellen": {
       "type": "http",
-      "url": "https://ahb-tabellen.hochfrequenz.de/mcp",
+      "url": "https://ahb-tabellen.hochfrequenz.app/mcp",
     },
   },
 }
@@ -239,13 +239,22 @@ Or in the Claude Desktop / `claude.ai` connectors UI, add a custom connector wit
   "servers": {
     "ahb-tabellen": {
       "type": "http",
-      "url": "https://ahb-tabellen.hochfrequenz.de/mcp",
+      "url": "https://ahb-tabellen.hochfrequenz.app/mcp",
     },
   },
 }
 ```
 
 Then enable the server in the Copilot Chat **Agent mode** tool picker.
+
+**Codex** — add the server and log in once (use the URL exactly as shown, without a trailing slash: Codex derives its client id from it):
+
+```bash
+codex mcp add ahb-tabellen --url https://ahb-tabellen.hochfrequenz.app/mcp
+codex mcp login ahb-tabellen
+```
+
+**ChatGPT** — add a custom MCP connector with the same URL and OAuth authentication (depending on the plan/workspace, custom MCP connectors may have to be enabled first).
 
 **opencode** — add to `opencode.json`:
 
@@ -255,7 +264,7 @@ Then enable the server in the Copilot Chat **Agent mode** tool picker.
   "mcp": {
     "ahb-tabellen": {
       "type": "remote",
-      "url": "https://ahb-tabellen.hochfrequenz.de/mcp",
+      "url": "https://ahb-tabellen.hochfrequenz.app/mcp",
       "enabled": true,
     },
   },
