@@ -41,11 +41,25 @@ const searchFilterCondition = z.object({
     .describe(
       'Case-insensitive match. Without * this is a substring match. A * makes the match prefix-anchored: text before the first * must be at the start of the field, * matches any text between segments, and text after the final segment may follow (for example, Änderung*TR matches values that start with Änderung and contain TR afterwards). * is treated as a literal character by the other operators (eq/neq/startsWith/endsWith/in).'
     ),
-  startsWith: z.string().optional().describe('Value starts with this string.'),
-  endsWith: z.string().optional().describe('Value ends with this string.'),
+  startsWith: z
+    .string()
+    .optional()
+    .describe('Value starts with this string. Case-insensitive, unlike eq.'),
+  endsWith: z
+    .string()
+    .optional()
+    .describe('Value ends with this string. Case-insensitive, unlike eq.'),
   in: z.array(z.string()).optional().describe('Value equals any of these strings.'),
-  isNull: z.boolean().optional().describe('true matches lines where the field is empty.'),
-  isNotNull: z.boolean().optional().describe('true matches lines where the field has a value.'),
+  isNull: z
+    .boolean()
+    .optional()
+    .describe('true matches lines where the field is missing (NULL); an empty string is not NULL.'),
+  isNotNull: z
+    .boolean()
+    .optional()
+    .describe(
+      'true matches lines where the field is not NULL (an empty string counts as a value).'
+    ),
 });
 
 const searchFilters = z
@@ -63,9 +77,11 @@ const searchFilters = z
     ),
     line_name: searchFilterCondition.describe('Filter on the line name.'),
     bedingung: searchFilterCondition.describe('Filter on the Bedingung of the line.'),
-    sender: searchFilterCondition.describe('Filter on the sender role (virtual direction field).'),
+    sender: searchFilterCondition.describe(
+      'Filter on the sender role (virtual direction field). Only `in` is supported here; values from list_directions.'
+    ),
     empfaenger: searchFilterCondition.describe(
-      'Filter on the receiver role (virtual direction field).'
+      'Filter on the receiver role (virtual direction field). Only `in` is supported here; values from list_directions.'
     ),
   })
   .partial();
