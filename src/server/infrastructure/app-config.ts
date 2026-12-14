@@ -104,6 +104,16 @@ export function buildRuntimeConfig(env: NodeJS.ProcessEnv = process.env): Runtim
 }
 
 /**
+ * Whether the server offers the MIG view's data: the `/api/migs`, `/api/mig/…` and
+ * `/api/ahb-mig/…` routes and the AHB lines' `id_path`. Follows `APP_ENABLE_MIG_VIEW` like the
+ * bundle does; unset, it matches the bundle's compiled default: off in the production image
+ * (`NODE_ENV=production`), on for local development.
+ */
+export function isMigViewEnabled(env: NodeJS.ProcessEnv = process.env): boolean {
+  return readBoolean(env, ENV_VARS.enableMigView) ?? env['NODE_ENV'] !== 'production';
+}
+
+/**
  * Render the configuration as the script served at `/config.js`.
  *
  * `<` is escaped even though this is served as a standalone script rather than inlined into
