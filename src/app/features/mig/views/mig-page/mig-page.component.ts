@@ -75,7 +75,12 @@ export class MigPageComponent {
     return node ? this.index().get(node) : undefined;
   });
 
-  private loadedTreeKey = '';
+  /** The MIG shown (or being loaded), normalised: what pick() and navigate() put into the URL. */
+  private loadedTree: { formatVersion: string; format: string; version: string } | null = null;
+  /** Key of the latest tree request; answers for any other key are stale. */
+  private treeRequest = '';
+  /** Node of the latest route, selected once the tree is there. */
+  private requestedNode = '';
   private loadedListFormatVersion = '';
 
   constructor() {
@@ -101,16 +106,33 @@ export class MigPageComponent {
       });
   }
 
+  /**
+   * Whether the route names the MIG already shown. A route without version means the MIG's
+   * default version, i.e. the one loaded for it: a deep link without `version` must not reload
+   * the tree once a click has added the version to the URL.
+   */
+  private isLoaded(formatVersion: string, format: string, version: string): boolean {
+    const t = this.loadedTree;
+    return (
+      t !== null &&
+      t.formatVersion === formatVersion &&
+      t.format === format &&
+      (version === '' || version === t.version)
+    );
+  }
+
   private onRoute(p: {
     formatVersion: string;
     format: string;
     version: string;
     node: string;
   }): void {
-    const formatVersion = p.formatVersion || getCurrentEdifactFormatVersion();
+    const formatVersion = p.formatVersion.toUpperCase() || getCurrentEdifactFormatVersion();
+    const format = p.format.toUpperCase();
     this.formatVersion.set(formatVersion);
-    this.format.set(p.format.toUpperCase());
+    this.format.set(format);
     this.version.set(p.version);
+    this.requestedNode = p.node;
     this.formatVersionControl.setValue(formatVersion, { emitEvent: false });
 
     if (this.loadedListFormatVersion !== formatVersion) {
@@ -132,16 +154,21 @@ export class MigPageComponent {
         });
     }
 
-    if (!p.format) {
+    if (!format) {
+      this.loadedTree = null;
+      this.treeRequest = '';
       this.tree.set(null);
       return;
     }
-    const treeKey = `${formatVersion}|${p.format}|${p.version}`;
-    if (treeKey === this.loadedTreeKey) {
+    const treeKey = `${formatVersion}|${format}|${p.version}`;
+    if (this.isLoaded(formatVersion, format, p.version)) {
+      this.version.set(this.loadedTree!.version);
       this.selectByPath(p.node);
       return;
     }
-    this.loadedTreeKey = treeKey;
+    if (this.loading() && treeKey === this.treeRequest) return; // same MIG on its way
+    this.treeRequest = treeKey;
+    this.loadedTree = null;
     this.loading.set(true);
     this.error.set('');
     this.tree.set(null);
@@ -150,14 +177,16 @@ export class MigPageComponent {
     this.migService
       .getMigTree({
         'format-version': formatVersion,
-        format: p.format,
+        format,
         ...(p.version ? { version: p.version } : {}),
       })
       .pipe(takeUntilDestroyed(this.destroyRef))
       .subscribe({
         next: tree => {
           // Ignore a late answer for a MIG the user has already switched away from.
-          if (this.loadedTreeKey !== treeKey) return;
+          if (this.treeRequest !== treeKey) return;
+          // Keyed as navigate() writes the URL: the upper-cased format and the loaded version.
+          this.loadedTree = { formatVersion, format, version: tree.meta.versionsnummer };
           this.tree.set(tree);
           this.loading.set(false);
           this.version.set(tree.meta.versionsnummer);
@@ -166,10 +195,11 @@ export class MigPageComponent {
           );
           // Top level open: the message's outline is visible at once.
           this.state.setExpanded(tree.nodes.filter(n => n.type === 'segment_group'));
-          this.selectByPath(p.node);
+          this.selectByPath(this.requestedNode);
         },
         error: err => {
-          if (this.loadedTreeKey !== treeKey) return;
+          if (this.treeRequest !== treeKey) return;
+          this.treeRequest = '';
           this.loading.set(false);
           this.error.set(err?.error?.message ?? 'Die MIG konnte nicht geladen werden.');
         },
