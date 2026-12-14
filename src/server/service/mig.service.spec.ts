@@ -9,14 +9,11 @@ function row(over: Partial<MigHierarchyRow>): MigHierarchyRow {
     sort_path: '00000-',
     id_path: null,
     line_name: 'Name',
-    line_status_std: 'M',
     line_status_specification: 'M',
     segmentgroup_id: null,
-    segmentgroup_max_rep_std: null,
     segmentgroup_max_rep_specification: null,
     segment_id: null,
     segment_number: null,
-    segment_max_rep_std: null,
     segment_max_rep_specification: null,
     segment_description: null,
     segment_example: null,
@@ -24,7 +21,6 @@ function row(over: Partial<MigHierarchyRow>): MigHierarchyRow {
     dataelementgroup_description: null,
     dataelement_id: null,
     dataelement_description: null,
-    dataelement_format_std: null,
     dataelement_format_specification: null,
     code_value: null,
     code_description: null,
@@ -49,7 +45,6 @@ describe('buildMigTree', () => {
         sort_path: '00000-',
         segment_id: 'UNH',
         segment_number: '00001',
-        segment_max_rep_std: 1,
         segment_max_rep_specification: 1,
         segment_example: "UNH+1'",
       }),
@@ -58,10 +53,8 @@ describe('buildMigTree', () => {
         depth: 0,
         sort_path: '00001-',
         line_name: 'Referenz',
-        line_status_std: 'C',
         line_status_specification: 'R',
         segmentgroup_id: 'SG1',
-        segmentgroup_max_rep_std: 9,
         segmentgroup_max_rep_specification: 1,
       }),
       row({ type: 'segment', depth: 1, sort_path: '00001-00000-', segment_id: 'RFF' }),
@@ -76,7 +69,6 @@ describe('buildMigTree', () => {
         depth: 3,
         sort_path: '00001-00000-00000-00000-',
         dataelement_id: 'D_1153',
-        dataelement_format_std: 'an..3',
         dataelement_format_specification: 'an..3',
       }),
       row({
@@ -94,9 +86,7 @@ describe('buildMigTree', () => {
       type: 'segment',
       key: 'UNH',
       name: 'Name',
-      statusStd: 'M',
       statusSpecification: 'M',
-      maxRepStd: 1,
       maxRepSpecification: 1,
       number: '00001',
       example: "UNH+1'",
@@ -107,13 +97,11 @@ describe('buildMigTree', () => {
       type: 'segment_group',
       key: 'SG1',
       name: 'Referenz',
-      statusStd: 'C',
       statusSpecification: 'R',
-      maxRepStd: 9,
       maxRepSpecification: 1,
     });
     const de = sg1.children[0].children[0].children[0];
-    expect(de).toMatchObject({ type: 'dataelement', key: 'D_1153', formatStd: 'an..3' });
+    expect(de).toMatchObject({ type: 'dataelement', key: 'D_1153', formatSpecification: 'an..3' });
     expect(de.children).toEqual([
       expect.objectContaining({ type: 'code', key: 'AAV', name: 'Nummer der Anfrage' }),
     ]);
@@ -122,7 +110,7 @@ describe('buildMigTree', () => {
   it('omits empty optional fields', () => {
     const [code] = buildMigTree([row({ type: 'code', depth: 0, code_value: 'Z01' })]);
     expect(Object.keys(code).sort()).toEqual(
-      ['children', 'key', 'name', 'statusSpecification', 'statusStd', 'type'].sort()
+      ['children', 'key', 'name', 'statusSpecification', 'type'].sort()
     );
   });
 

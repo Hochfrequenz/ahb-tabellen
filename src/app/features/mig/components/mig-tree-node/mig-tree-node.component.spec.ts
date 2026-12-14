@@ -7,14 +7,12 @@ const node: MigNode = {
   type: 'segment_group',
   key: 'SG4',
   name: 'Vorgang',
-  statusStd: 'M',
   statusSpecification: 'M',
   children: [
     {
       type: 'segment',
       key: 'IDE',
       name: 'Vorgang',
-      statusStd: 'M',
       statusSpecification: 'M',
       children: [],
     },

@@ -7,14 +7,12 @@ export interface MigNode {
   description?: string;
   example?: string;
   formatSpecification?: string;
-  formatStd?: string;
 
   /**
    * SG4, RFF, C_C506, D_1153 or a code value like AAV
    */
   key: string;
   maxRepSpecification?: number;
-  maxRepStd?: number;
   name: string;
   number?: string;
 
@@ -22,10 +20,5 @@ export interface MigNode {
    * Status in the BDEW specification (M, C, R, D, O, N)
    */
   statusSpecification: string;
-
-  /**
-   * Status in the EDIFACT standard (M, C, R, D, O, N)
-   */
-  statusStd: string;
   type: 'segment_group' | 'segment' | 'dataelementgroup' | 'dataelement' | 'code';
 }

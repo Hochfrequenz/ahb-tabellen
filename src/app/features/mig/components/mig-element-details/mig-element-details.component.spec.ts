@@ -19,7 +19,6 @@ const link: AhbMigLink = {
     type: 'dataelement',
     key: 'D_1153',
     name: 'Referenz, Qualifier',
-    statusStd: 'M',
     statusSpecification: 'R',
     formatSpecification: 'an..3',
   },

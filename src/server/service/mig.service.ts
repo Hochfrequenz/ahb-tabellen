@@ -17,16 +17,12 @@ export interface MigNode {
   /** Segment group (`SG4`), segment (`RFF`), data element group (`C_C506`), data element (`D_1153`) or code value (`AAV`). */
   key: string;
   name: string;
-  /** Status in the EDIFACT standard (M, C, R, D, O, N). */
-  statusStd: string;
   /** Status in the BDEW specification (M, C, R, D, O, N). */
   statusSpecification: string;
-  maxRepStd?: number;
   maxRepSpecification?: number;
   /** Segment number as printed in the MIG. */
   number?: string;
-  /** Data element format in the standard and in the BDEW specification, e.g. `an..35`. */
-  formatStd?: string;
+  /** Data element format in the BDEW specification, e.g. `an..35`. */
   formatSpecification?: string;
   description?: string;
   example?: string;
@@ -78,7 +74,6 @@ function nodeOf(row: MigHierarchyRow): MigNode {
     type: row.type as MigNodeType,
     key: '',
     name: row.line_name ?? '',
-    statusStd: row.line_status_std ?? '',
     statusSpecification: row.line_status_specification ?? '',
     children: [],
   };
@@ -90,12 +85,10 @@ function nodeOf(row: MigHierarchyRow): MigNode {
   switch (row.type) {
     case 'segment_group':
       node.key = row.segmentgroup_id ?? '';
-      set('maxRepStd', row.segmentgroup_max_rep_std);
       set('maxRepSpecification', row.segmentgroup_max_rep_specification);
       break;
     case 'segment':
       node.key = row.segment_id ?? '';
-      set('maxRepStd', row.segment_max_rep_std);
       set('maxRepSpecification', row.segment_max_rep_specification);
       set('number', row.segment_number);
       set('description', row.segment_description);
@@ -107,7 +100,6 @@ function nodeOf(row: MigHierarchyRow): MigNode {
       break;
     case 'dataelement':
       node.key = row.dataelement_id ?? '';
-      set('formatStd', row.dataelement_format_std);
       set('formatSpecification', row.dataelement_format_specification);
       set('description', row.dataelement_description);
       break;

@@ -14,7 +14,6 @@ const leaf = (key: string): MigNode => ({
   type: 'segment',
   key,
   name: key,
-  statusStd: 'M',
   statusSpecification: 'M',
   children: [],
 });

@@ -6,7 +6,6 @@ const node = (key: string, children: MigNode[] = []): MigNode => ({
   type: children.length ? 'segment_group' : 'segment',
   key,
   name: key,
-  statusStd: 'M',
   statusSpecification: 'M',
   children,
 });

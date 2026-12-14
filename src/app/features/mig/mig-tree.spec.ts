@@ -12,7 +12,6 @@ function node(
     type,
     key,
     name,
-    statusStd: 'M',
     statusSpecification: 'M',
     children,
     ...(example ? { example } : {}),

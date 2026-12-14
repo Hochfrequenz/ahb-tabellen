@@ -968,7 +968,7 @@ components:
             $ref: '#/components/schemas/MigNode'
     MigNode:
       type: object
-      required: [type, key, name, statusStd, statusSpecification, children]
+      required: [type, key, name, statusSpecification, children]
       properties:
         type:
           type: string
@@ -978,19 +978,12 @@ components:
           description: SG4, RFF, C_C506, D_1153 or a code value like AAV
         name:
           type: string
-        statusStd:
-          type: string
-          description: Status in the EDIFACT standard (M, C, R, D, O, N)
         statusSpecification:
           type: string
           description: Status in the BDEW specification (M, C, R, D, O, N)
-        maxRepStd:
-          type: integer
         maxRepSpecification:
           type: integer
         number:
-          type: string
-        formatStd:
           type: string
         formatSpecification:
           type: string
@@ -1005,7 +998,7 @@ components:
     MigElement:
       type: object
       description: A MIG node without its subtree
-      required: [type, key, name, statusStd, statusSpecification]
+      required: [type, key, name, statusSpecification]
       properties:
         type:
           type: string
@@ -1014,17 +1007,11 @@ components:
           type: string
         name:
           type: string
-        statusStd:
-          type: string
         statusSpecification:
           type: string
-        maxRepStd:
-          type: integer
         maxRepSpecification:
           type: integer
         number:
-          type: string
-        formatStd:
           type: string
         formatSpecification:
           type: string

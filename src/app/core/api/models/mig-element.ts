@@ -10,13 +10,10 @@ export interface MigElement {
   description?: string;
   example?: string;
   formatSpecification?: string;
-  formatStd?: string;
   key: string;
   maxRepSpecification?: number;
-  maxRepStd?: number;
   name: string;
   number?: string;
   statusSpecification: string;
-  statusStd: string;
   type: 'segment_group' | 'segment' | 'dataelementgroup' | 'dataelement' | 'code';
 }

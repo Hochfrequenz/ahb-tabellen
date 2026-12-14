@@ -36,7 +36,6 @@ const migLinks: AhbMigLinks = {
         type: 'segment',
         key: 'UNH',
         name: 'Nachrichten-Kopfsegment',
-        statusStd: 'M',
         statusSpecification: 'M',
       },
     },

@@ -28,14 +28,11 @@ export interface MigHierarchyRow {
   /** e.g. `SG4+24>DTM+137>`; null for a few empty code rows. */
   id_path: string | null;
   line_name: string | null;
-  line_status_std: string | null;
   line_status_specification: string | null;
   segmentgroup_id: string | null;
-  segmentgroup_max_rep_std: number | null;
   segmentgroup_max_rep_specification: number | null;
   segment_id: string | null;
   segment_number: string | null;
-  segment_max_rep_std: number | null;
   segment_max_rep_specification: number | null;
   segment_description: string | null;
   segment_example: string | null;
@@ -43,7 +40,6 @@ export interface MigHierarchyRow {
   dataelementgroup_description: string | null;
   dataelement_id: string | null;
   dataelement_description: string | null;
-  dataelement_format_std: string | null;
   dataelement_format_specification: string | null;
   code_value: string | null;
   code_description: string | null;
@@ -92,13 +88,13 @@ export default class MigRepository {
   public async getHierarchy(migPrimaryKey: string): Promise<MigHierarchyRow[]> {
     await ensureInitialized();
     return AppDataSource.query(
-      `SELECT type, depth, sort_path, id_path, line_name, line_status_std, line_status_specification,
-              segmentgroup_id, segmentgroup_max_rep_std, segmentgroup_max_rep_specification,
-              segment_id, segment_number, segment_max_rep_std, segment_max_rep_specification,
+      `SELECT type, depth, sort_path, id_path, line_name, line_status_specification,
+              segmentgroup_id, segmentgroup_max_rep_specification,
+              segment_id, segment_number, segment_max_rep_specification,
               segment_description, segment_example,
               dataelementgroup_id, dataelementgroup_description,
               dataelement_id, dataelement_description,
-              dataelement_format_std, dataelement_format_specification,
+              dataelement_format_specification,
               code_value, code_description
          FROM mig_hierarchy_materialized
         WHERE mig_pk = ?
