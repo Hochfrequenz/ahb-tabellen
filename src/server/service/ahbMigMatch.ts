@@ -19,8 +19,14 @@
  * A segment group that repeats without qualifier carries `#n` on its header only (`SG29>#1`,
  * `SG29>#2`; the rows inside are `SG29>LIN>…`). Each such repeat becomes a group of its own in
  * the AHB tree, with the rows that follow it (the same rule as the segment group brackets in
- * the AHB table), so each repeat finds its own MIG variant.
+ * the AHB table, see `segment-group-paths`), so each repeat finds its own MIG variant.
  */
+
+import {
+  closeGroups,
+  isRepeatHeader,
+  memberPrefix,
+} from '../../app/shared/utils/segment-group-paths';
 
 export interface PathStep {
   key: string;
@@ -123,9 +129,6 @@ interface AhbPrefix {
   children: AhbPrefix[];
 }
 
-/** A `SG29>#2` header's rows start with `SG29>`. */
-const memberPrefix = (idPath: string): string => idPath.replace(/#\d+$/, '');
-
 /** An open group that repeats without qualifier: its rows' paths start with `prefix`. */
 interface RepeatGroup {
   prefix: string;
@@ -142,19 +145,12 @@ function buildAhbTree(lines: AhbLinePath[]): AhbPrefix[] {
   lines.forEach((line, lineIndex) => {
     const idPath = line.idPath;
     if (!idPath) return;
-    const isRepeatHeader = !!line.isSegmentGroup && /#\d+$/.test(idPath);
-    const top = () => open[open.length - 1];
+    const repeatHeader = !!line.isSegmentGroup && isRepeatHeader(idPath);
     // A row leaves every repeat its path does not start with; a repeat header also closes
     // the previous repeat of the same group (SG29>#1 → SG29>#2).
-    while (
-      open.length > 0 &&
-      (!idPath.startsWith(top().prefix) ||
-        (isRepeatHeader && memberPrefix(idPath) === top().prefix))
-    ) {
-      open.pop();
-    }
+    closeGroups(open, g => g.prefix, idPath, repeatHeader);
     let steps = parseIdPath(idPath);
-    if (isRepeatHeader) {
+    if (repeatHeader) {
       const prefix = memberPrefix(idPath);
       open.push({ prefix, depth: parseIdPath(prefix).length, id: nextRepeatId++ });
       // The #n numbers the repeat; the repeat's own prefix tells it apart from now on.

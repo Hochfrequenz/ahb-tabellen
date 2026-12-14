@@ -5,12 +5,11 @@
  * bracket further in. Segments, data elements and codes draw no lines of their own.
  *
  * A group is identified by its header's `id_path`, which carries the qualifier that makes it a
- * group of its own: `SG4>SG8+Z79>` and `SG4>SG8+ZH0>` are two SG8. A row belongs to the
- * innermost open group whose path its own `id_path` starts with (`SG4>SG8+Z79>SEQ>…`).
- * A group that repeats without a qualifier has `#n` on its header only (`SG29>#1`, `SG29>#2`;
- * the rows inside are `SG29>LIN>…`), so the `#n` is ignored for membership, and a new header
- * with the same path closes the previous group.
+ * group of its own: `SG4>SG8+Z79>` and `SG4>SG8+ZH0>` are two SG8. Which rows belong to which
+ * group follows the rules in `segment-group-paths` (shared with the AHB↔MIG matcher).
  */
+
+import { closeGroups, memberPrefix } from '../../shared/utils/segment-group-paths';
 
 /** How a row meets the bracket of one enclosing segment group. */
 export type BracketPart = 'start' | 'middle' | 'end' | 'single';
@@ -28,9 +27,6 @@ export interface GuideLine {
   isSegmentGroup: boolean;
 }
 
-/** `SG29>#2` → `SG29>`: the prefix the rows of a group start with. */
-const memberPrefix = (idPath: string): string => idPath.replace(/#\d+$/, '');
-
 /** The brackets each row draws, in row order; null for a row without `id_path`. */
 export function treeGuides(lines: GuideLine[]): (RowGuide | null)[] {
   const enclosing: number[][] = lines.map(() => []); // per row: the group rows it lies in
@@ -41,17 +37,9 @@ export function treeGuides(lines: GuideLine[]): (RowGuide | null)[] {
   lines.forEach((line, row) => {
     const path = line.idPath;
     if (!path) return;
-    const top = () => stack[stack.length - 1];
-    if (line.isSegmentGroup) {
-      // A header closes every group it is not inside, and a same-path sibling (SG29>#1 → #2).
-      const own = memberPrefix(path);
-      while (stack.length > 0 && (!path.startsWith(prefixOf(top())) || own === prefixOf(top()))) {
-        stack.pop();
-      }
-      stack.push(row);
-    } else {
-      while (stack.length > 0 && !path.startsWith(prefixOf(top()))) stack.pop();
-    }
+    // A header also closes a same-path sibling (SG29>#1 → #2).
+    closeGroups(stack, prefixOf, path, line.isSegmentGroup);
+    if (line.isSegmentGroup) stack.push(row);
     enclosing[row] = [...stack];
     for (const group of stack) lastRow.set(group, row);
   });
