@@ -52,6 +52,24 @@ describe('buildRuntimeConfig', () => {
     ).toEqual({ auth0Audience: 'https://host/mcp', entraApiScope: 'api://abc/access_as_user' });
   });
 
+  it('trims values, so the SPA gets what the startup checks compare', () => {
+    expect(
+      buildRuntimeConfig({
+        APP_AUTH0_AUDIENCE: ' https://host/mcp \t',
+        APP_ENTRA_API_SCOPE: 'api://abc/access_as_user ',
+        APP_ALLOW_SEARCH_INDEXING: ' true ',
+      })
+    ).toEqual({
+      auth0Audience: 'https://host/mcp',
+      entraApiScope: 'api://abc/access_as_user',
+      allowSearchIndexing: true,
+    });
+  });
+
+  it('treats a whitespace-only value as unset', () => {
+    expect(buildRuntimeConfig({ APP_AUTH0_AUDIENCE: '   ', APP_API_URL: ' ' })).toEqual({});
+  });
+
   it('leaves the API token audience and scope out when empty', () => {
     expect(buildRuntimeConfig({ APP_AUTH0_AUDIENCE: '', APP_ENTRA_API_SCOPE: '' })).toEqual({});
   });

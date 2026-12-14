@@ -42,9 +42,14 @@ function setIfPresent<K extends keyof RuntimeConfig>(
   if (value !== undefined) config[key] = value;
 }
 
-/** An unset variable and an empty one both mean "keep the value compiled into the bundle". */
+/**
+ * An unset variable and an empty (or whitespace-only) one both mean "keep the value compiled into
+ * the bundle". Trimmed, so the SPA gets exactly the value the server-side startup checks compare
+ * (e.g. `APP_AUTH0_AUDIENCE` against `MCP_AUTH0_AUDIENCE` in api-auth.ts): a stray space in a
+ * `.env` would otherwise pass the check and still yield tokens the API rejects.
+ */
 function readString(env: NodeJS.ProcessEnv, name: string): string | undefined {
-  const value = env[name];
+  const value = env[name]?.trim();
   return value === undefined || value === '' ? undefined : value;
 }
 
