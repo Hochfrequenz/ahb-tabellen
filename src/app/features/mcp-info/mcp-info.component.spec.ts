@@ -1,12 +1,16 @@
 import { ComponentFixture, TestBed } from '@angular/core/testing';
-import { provideRouter } from '@angular/router';
+import { provideRouter, Router } from '@angular/router';
+import { RouterTestingHarness } from '@angular/router/testing';
 import { provideHttpClient } from '@angular/common/http';
 import { provideHttpClientTesting } from '@angular/common/http/testing';
 import { McpInfoComponent } from './mcp-info.component';
+import { routes } from '../../app.routes';
+import { MCP_FAMILY, OWN_SLUG } from '../../shared/mcp-family';
 
 describe('McpInfoComponent', () => {
   let component: McpInfoComponent;
   let fixture: ComponentFixture<McpInfoComponent>;
+  let el: HTMLElement;
 
   beforeEach(async () => {
     await TestBed.configureTestingModule({
@@ -18,6 +22,7 @@ describe('McpInfoComponent', () => {
     fixture = TestBed.createComponent(McpInfoComponent);
     component = fixture.componentInstance;
     fixture.detectChanges();
+    el = fixture.nativeElement as HTMLElement;
   });
 
   it('should create', () => {
@@ -26,16 +31,135 @@ describe('McpInfoComponent', () => {
 
   it('derives the MCP endpoint URL from the current origin', () => {
     expect(component.mcpUrl).toBe(`${window.location.origin}/mcp`);
+    expect(el.textContent).toContain(`${window.location.origin}/mcp`);
   });
 
-  it('renders the endpoint URL and links to the tool manuals', () => {
-    const html = (fixture.nativeElement as HTMLElement).innerHTML;
-    expect(html).toContain(`${window.location.origin}/mcp`);
-    expect(html).toContain('modelcontextprotocol.io/docs/tutorials/use-remote-mcp-server');
-    expect(html).toContain('code.visualstudio.com/docs/copilot/chat/mcp-servers');
-    expect(html).toContain('opencode.ai/docs/mcp-servers');
-    expect(html).toContain('help.openai.com/en/articles/12584461');
-    expect(html).toContain('developers.openai.com/codex/mcp');
-    expect(html).toContain(`codex mcp add ahb-tabellen --url ${window.location.origin}/mcp`);
+  it('shows the login line once and the headings in order', () => {
+    const text = el.textContent ?? '';
+    expect(text).toContain(
+      'Beim ersten Verbinden öffnet sich eine Anmeldung mit deinem Konto für diese App.'
+    );
+    const headings = Array.from(el.querySelectorAll('h2')).map(h => h.textContent?.trim());
+    expect(headings).toEqual(['Server-Adresse', 'Alle fünf', 'Einrichtung']);
+  });
+
+  it('contains neither ChatGPT, Codex nor registration', () => {
+    const html = el.innerHTML;
+    expect(html).not.toMatch(/ChatGPT/i);
+    expect(html).not.toMatch(/Codex/i);
+    expect(html).not.toMatch(/registration/i);
+  });
+
+  it('renders the family row from MCP_FAMILY with the own entry as aria-current', () => {
+    const row = el.querySelector('[data-testid="mcp-family-row"]') as HTMLElement;
+    const labels = Array.from(row.querySelectorAll('a, span[aria-current]')).map(n =>
+      n.textContent?.trim()
+    );
+    expect(labels).toEqual(MCP_FAMILY.map(e => e.label));
+
+    const current = row.querySelectorAll('[aria-current="page"]');
+    expect(current.length).toBe(1);
+    expect(current[0].tagName).toBe('SPAN');
+    const own = MCP_FAMILY.find(e => e.slug === OWN_SLUG)!;
+    expect(current[0].textContent?.trim()).toBe(own.label);
+
+    const links = Array.from(row.querySelectorAll('a'));
+    expect(links.length).toBe(MCP_FAMILY.length - 1);
+    for (const a of links) {
+      const entry = MCP_FAMILY.find(e => e.infoUrl === a.getAttribute('href'));
+      expect(entry).toBeDefined();
+      expect(a.getAttribute('target')).toBe('_blank');
+      expect(a.getAttribute('rel')).toBe('noopener noreferrer');
+    }
+    expect(row.textContent).not.toContain('Einrichten');
+  });
+
+  it('generates the "Alle fünf" blocks from MCP_FAMILY', () => {
+    const switchTab = (i: number) => {
+      const tab = el.querySelectorAll('[role="tablist"]')[0].querySelectorAll('[role="tab"]')[i];
+      (tab as HTMLElement).click();
+      fixture.detectChanges();
+      return el.querySelectorAll('[role="tabpanel"]')[0].textContent ?? '';
+    };
+    const claude = switchTab(0);
+    const code = switchTab(1);
+    const vscode = switchTab(2);
+    const opencode = switchTab(3);
+    for (const e of MCP_FAMILY) {
+      expect(claude).toContain(`${e.displayName}: ${e.mcpUrl}`);
+      expect(code).toContain(`claude mcp add --transport http ${e.slug} ${e.mcpUrl}`);
+      expect(vscode).toContain(e.mcpUrl);
+      expect(opencode).toContain(e.mcpUrl);
+    }
+    expect(JSON.parse(vscode).servers['ebd']).toEqual({
+      type: 'http',
+      url: 'https://ebd.hochfrequenz.app/mcp',
+    });
+    expect(JSON.parse(opencode)).toMatchObject({
+      $schema: 'https://opencode.ai/config.json',
+      mcp: { ebd: { type: 'remote', enabled: true } },
+    });
+  });
+
+  it('lists only the four verified clients and links the manuals in the setup tabs', () => {
+    const tabs = Array.from(el.querySelectorAll('[role="tab"]')).map(t => t.textContent?.trim());
+    expect(tabs).toEqual([
+      'Alle fünf: Claude',
+      'Alle fünf: Claude Code',
+      'Alle fünf: VS Code',
+      'Alle fünf: opencode',
+      'Dieser Server: Claude',
+      'Dieser Server: Claude Code',
+      'Dieser Server: VS Code',
+      'Dieser Server: opencode',
+    ]);
+    const panelHtml = (i: number) => {
+      const tab = el.querySelectorAll('[role="tablist"]')[1].querySelectorAll('[role="tab"]')[i];
+      (tab as HTMLElement).click();
+      fixture.detectChanges();
+      return el.querySelectorAll('[role="tabpanel"]')[1].innerHTML;
+    };
+    expect(panelHtml(0)).toContain('modelcontextprotocol.io/docs/tutorials/use-remote-mcp-server');
+    expect(panelHtml(1)).toContain(
+      `claude mcp add --transport http ahb-tabellen ${window.location.origin}/mcp`
+    );
+    expect(panelHtml(2)).toContain('code.visualstudio.com/docs/copilot/chat/mcp-servers');
+    expect(panelHtml(3)).toContain('opencode mcp auth ahb-tabellen');
+  });
+
+  it('switches tabs with the arrow, Home and End keys', () => {
+    const tabs = Array.from(
+      el.querySelectorAll('[role="tablist"]')[0].querySelectorAll('[role="tab"]')
+    ) as HTMLElement[];
+    const press = (i: number, key: string) => {
+      tabs[i].dispatchEvent(new KeyboardEvent('keydown', { key, bubbles: true }));
+      fixture.detectChanges();
+    };
+    press(0, 'ArrowRight');
+    expect(tabs[1].getAttribute('aria-selected')).toBe('true');
+    press(1, 'End');
+    expect(tabs[3].getAttribute('aria-selected')).toBe('true');
+    press(3, 'ArrowRight');
+    expect(tabs[0].getAttribute('aria-selected')).toBe('true');
+    press(0, 'ArrowLeft');
+    expect(tabs[3].getAttribute('aria-selected')).toBe('true');
+    press(3, 'Home');
+    expect(tabs[0].getAttribute('aria-selected')).toBe('true');
+  });
+});
+
+describe('mcp routes', () => {
+  it('redirects /mcp-integration to /mcp-info, both public', async () => {
+    TestBed.configureTestingModule({
+      providers: [provideRouter(routes), provideHttpClient(), provideHttpClientTesting()],
+    });
+    const harness = await RouterTestingHarness.create();
+    await harness.navigateByUrl('/mcp-integration');
+    expect(TestBed.inject(Router).url).toBe('/mcp-info');
+    expect(harness.routeDebugElement?.componentInstance).toBeInstanceOf(McpInfoComponent);
+    const info = routes.find(r => r.path === 'mcp-info');
+    const old = routes.find(r => r.path === 'mcp-integration');
+    expect(info?.canActivate).toBeUndefined();
+    expect(old?.canActivate).toBeUndefined();
   });
 });

@@ -1,22 +1,39 @@
-import { Component, OnInit, ChangeDetectionStrategy, inject } from '@angular/core';
+import { Component, OnInit, ChangeDetectionStrategy, inject, signal } from '@angular/core';
 import { RouterLink } from '@angular/router';
 import { Title } from '@angular/platform-browser';
 import { FooterComponent } from '../../shared/components/footer/footer.component';
+import { CopyButtonComponent } from '../../shared/components/copy-button/copy-button.component';
+import { TabsComponent } from '../../shared/components/tabs/tabs.component';
+import { MCP_FAMILY, OWN_SLUG } from '../../shared/mcp-family';
 
 /**
- * End-user facing German instructions for connecting the AHB-Tabellen MCP server to an
- * AI assistant. Intentionally links out to each tool's official manual and only documents
- * the specifics of *our* server (the endpoint URL + login note).
+ * Clients shown on this page. Verified against this server, see Hochfrequenz/ahb-tabellen#1117
+ * (comment of 2026-12-11: all four recognised again, login with Claude Code works).
+ * A client may only be added with a link to its verifying issue.
+ */
+export const MCP_CLIENTS = ['Claude', 'Claude Code', 'VS Code', 'opencode'] as const;
+
+/**
+ * Info page for connecting the MCP server to an AI assistant. Section order and wording are
+ * shared by all apps of the family (see `MCP_FAMILY`).
  */
 @Component({
   selector: 'app-mcp-info',
   standalone: true,
-  imports: [RouterLink, FooterComponent],
+  imports: [RouterLink, FooterComponent, CopyButtonComponent, TabsComponent],
   changeDetection: ChangeDetectionStrategy.Eager,
   templateUrl: './mcp-info.component.html',
 })
 export class McpInfoComponent implements OnInit {
   private readonly title = inject(Title);
+
+  readonly clients = MCP_CLIENTS;
+  readonly family = MCP_FAMILY;
+  readonly ownSlug = OWN_SLUG;
+  readonly allTabs = MCP_CLIENTS.map(c => `Alle fünf: ${c}`);
+  readonly ownTabs = MCP_CLIENTS.map(c => `Dieser Server: ${c}`);
+  readonly activeAll = signal(0);
+  readonly activeOwn = signal(0);
 
   /**
    * The MCP endpoint lives at `/mcp` on the same origin the app is served from, so this
@@ -24,34 +41,56 @@ export class McpInfoComponent implements OnInit {
    */
   readonly mcpUrl = `${window.location.origin}/mcp`;
 
-  /**
-   * Ready-to-paste opencode MCP config (see opencode.json). Held as a bound string so the
-   * JSON's literal braces don't collide with Angular's `{{ }}` / ICU template syntax.
-   */
-  readonly opencodeConfig = `{
-  "$schema": "https://opencode.ai/config.json",
-  "mcp": {
-    "ahb-tabellen": {
-      "type": "remote",
-      "url": "${window.location.origin}/mcp",
-      "enabled": true
-    }
-  }
-}`;
+  // The blocks below are bound strings so literal braces don't collide with Angular's template syntax.
 
-  copied = false;
+  /** Claude: one `name: url` line per family member. */
+  readonly claudeAll = MCP_FAMILY.map(e => `${e.displayName}: ${e.mcpUrl}`).join('\n');
+
+  readonly claudeCodeAll = MCP_FAMILY.map(
+    e => `claude mcp add --transport http ${e.slug} ${e.mcpUrl}`
+  ).join('\n');
+
+  readonly vscodeAll = JSON.stringify(
+    {
+      servers: Object.fromEntries(MCP_FAMILY.map(e => [e.slug, { type: 'http', url: e.mcpUrl }])),
+    },
+    null,
+    2
+  );
+
+  readonly opencodeAll = JSON.stringify(
+    {
+      $schema: 'https://opencode.ai/config.json',
+      mcp: Object.fromEntries(
+        MCP_FAMILY.map(e => [e.slug, { type: 'remote', url: e.mcpUrl, enabled: true }])
+      ),
+    },
+    null,
+    2
+  );
+
+  readonly claudeCodeOwn = `claude mcp add --transport http ${OWN_SLUG} ${this.mcpUrl}`;
+
+  /** `.vscode/mcp.json` (or the user `mcp.json`). */
+  readonly vscodeOwn = JSON.stringify(
+    { servers: { [OWN_SLUG]: { type: 'http', url: this.mcpUrl } } },
+    null,
+    2
+  );
+
+  /** Ready-to-paste opencode config (opencode.json). */
+  readonly opencodeConfig = JSON.stringify(
+    {
+      $schema: 'https://opencode.ai/config.json',
+      mcp: { [OWN_SLUG]: { type: 'remote', url: this.mcpUrl, enabled: true } },
+    },
+    null,
+    2
+  );
+
+  readonly opencodeAuth = `opencode mcp auth ${OWN_SLUG}`;
 
   ngOnInit(): void {
     this.title.setTitle('AHB-Tabellen - MCP-Integration');
-  }
-
-  async copyUrl(): Promise<void> {
-    try {
-      await navigator.clipboard.writeText(this.mcpUrl);
-      this.copied = true;
-      setTimeout(() => (this.copied = false), 2000);
-    } catch {
-      // Clipboard API unavailable (e.g. non-secure context) — silently ignore.
-    }
   }
 }
