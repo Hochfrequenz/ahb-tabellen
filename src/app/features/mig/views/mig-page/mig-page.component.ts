@@ -63,7 +63,10 @@ export class MigPageComponent {
   readonly migs = signal<MigSummary[]>([]);
   readonly tree = signal<MigTree | null>(null);
   readonly loading = signal(false);
-  readonly error = signal('');
+  /** The MIG list's and the tree's errors apart, so loading (or dropping) a tree keeps the list's. */
+  private readonly listError = signal('');
+  private readonly treeError = signal('');
+  readonly error = computed(() => this.listError() || this.treeError());
   readonly tab = signal<'tree' | 'sample'>('tree');
   readonly linkCopied = signal(false);
 
@@ -138,6 +141,7 @@ export class MigPageComponent {
     if (this.loadedListFormatVersion !== formatVersion) {
       this.loadedListFormatVersion = formatVersion;
       this.migs.set([]);
+      this.listError.set('');
       this.migService
         .getMigs({ 'format-version': formatVersion })
         .pipe(takeUntilDestroyed(this.destroyRef))
@@ -150,27 +154,37 @@ export class MigPageComponent {
               this.navigate(formatVersion, migs[0].format, migs[0].versionsnummer, '', true);
             }
           },
-          error: () => this.error.set('Die MIGs konnten nicht geladen werden.'),
+          error: () => {
+            if (this.loadedListFormatVersion !== formatVersion) return;
+            this.loadedListFormatVersion = ''; // fetch it again on the next route
+            this.listError.set('Die MIGs konnten nicht geladen werden.');
+          },
         });
     }
 
     if (!format) {
+      // Also drops a tree still on its way: its answer is stale now.
       this.loadedTree = null;
       this.treeRequest = '';
       this.tree.set(null);
+      this.loading.set(false);
+      this.treeError.set('');
       return;
     }
     const treeKey = `${formatVersion}|${format}|${p.version}`;
     if (this.isLoaded(formatVersion, format, p.version)) {
       this.version.set(this.loadedTree!.version);
-      this.selectByPath(p.node);
+      // A click in the tree has selected the node already and needs no scrolling; back/forward
+      // or a link to another node of this MIG does.
+      const node = p.node ? nodeAtPath(this.tree()?.nodes ?? [], p.node) : undefined;
+      this.selectByPath(p.node, node !== this.state.selected());
       return;
     }
     if (this.loading() && treeKey === this.treeRequest) return; // same MIG on its way
     this.treeRequest = treeKey;
     this.loadedTree = null;
     this.loading.set(true);
-    this.error.set('');
+    this.treeError.set('');
     this.tree.set(null);
     this.state.roots.set([]);
     this.state.setExpanded([]);
@@ -204,19 +218,20 @@ export class MigPageComponent {
           if (this.treeRequest !== treeKey) return;
           this.treeRequest = '';
           this.loading.set(false);
-          this.error.set(err?.error?.message ?? 'Die MIG konnte nicht geladen werden.');
+          this.treeError.set(err?.error?.message ?? 'Die MIG konnte nicht geladen werden.');
         },
       });
   }
 
-  /** Select the node of a deep link, open its ancestors and scroll it into view. */
-  private selectByPath(path: string): void {
+  /** Select the node of a deep link, open its ancestors and (by default) scroll it into view. */
+  private selectByPath(path: string, scroll = true): void {
     const nodes = this.tree()?.nodes ?? [];
     const node = path ? nodeAtPath(nodes, path) : undefined;
     if (!node) return;
     this.state.expand(this.index().get(node)?.ancestors ?? []);
     this.state.selected.set(node);
     this.state.focused.set(node);
+    if (!scroll) return;
     setTimeout(() =>
       document
         .getElementById('mig-selected-node')

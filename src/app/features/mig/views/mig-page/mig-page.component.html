@@ -32,11 +32,13 @@
             <select
               id="mig-select"
               class="h-10 rounded-lg border border-gray-300 bg-white px-3 text-sm text-hf-weiches-schwarz focus:outline-none focus:ring-2 focus:ring-hf-dunkel-rose"
-              [value]="selectedMigKey()"
               (change)="onMigChange($any($event.target).value)"
               [disabled]="migs().length === 0">
               @for (m of migs(); track m.format + m.versionsnummer) {
-                <option [value]="m.format + '|' + m.versionsnummer">
+                <!-- [selected] per option: the options may arrive after the selected MIG. -->
+                <option
+                  [value]="m.format + '|' + m.versionsnummer"
+                  [selected]="m.format + '|' + m.versionsnummer === selectedMigKey()">
                   {{ m.format }} {{ m.versionsnummer }}
                 </option>
               }

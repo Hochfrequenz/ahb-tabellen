@@ -1,7 +1,7 @@
 import { TestBed } from '@angular/core/testing';
 import { Router, provideRouter } from '@angular/router';
 import { RouterTestingHarness } from '@angular/router/testing';
-import { Observable, Subject, of } from 'rxjs';
+import { Observable, Subject, of, throwError } from 'rxjs';
 import { MockComponent } from 'ng-mocks';
 
 import { MigNode, MigService, MigSummary, MigTree } from '../../../../core/api';
@@ -234,5 +234,74 @@ describe('MigPageComponent', () => {
     const sg2 = page.tree()!.nodes[2];
     expect(page.state.selected()).toBe(sg2);
     expect(router.url).toBe('/mig/FV2610/MSCONS?version=2.4c&node=2');
+  });
+
+  const text = (): string => harness.routeNativeElement!.textContent ?? '';
+  const nextTask = () => new Promise(resolve => setTimeout(resolve));
+
+  it('shows the MIG of a versioned deep link in the select when the list arrives later', async () => {
+    const list = new Subject<MigSummary[]>();
+    migService.getMigs.mockReturnValue(list);
+    await open('/mig/FV2610/UTILMD?version=S2.1');
+
+    list.next(migList); // the options arrive after the select's MIG is known
+    await settle();
+
+    const select = harness.routeNativeElement!.querySelector('select') as HTMLSelectElement;
+    expect(select.options).toHaveLength(2);
+    expect(select.value).toBe('UTILMD|S2.1');
+    expect(select.options[1].selected).toBe(true);
+  });
+
+  it('stops loading when the user switches to a format version without MIGs mid-load', async () => {
+    migService.getMigTree.mockReturnValue(new Subject<MigTree>()); // never answers
+    migService.getMigs.mockImplementation((p: { 'format-version': string }) =>
+      of(p['format-version'] === 'FV2610' ? migList : [])
+    );
+    const page = await open('/mig/FV2610/MSCONS');
+    expect(page.loading()).toBe(true);
+
+    await router.navigateByUrl('/mig/FV2604');
+    await settle();
+
+    expect(page.loading()).toBe(false);
+    expect(page.error()).toBe('');
+    expect(text()).not.toContain('Lade MIG');
+    expect(text()).toContain('Für FV2604 sind keine MIGs in der Datenbank.');
+  });
+
+  it('fetches a MIG list again after an error, and ignores the error of a list left', async () => {
+    migService.getMigs.mockReturnValueOnce(throwError(() => new Error('500')));
+    const page = await open('/mig/FV2604/MSCONS');
+    expect(page.error()).toBe('Die MIGs konnten nicht geladen werden.');
+
+    await router.navigateByUrl('/mig/FV2604/UTILMD');
+    await settle();
+    expect(migService.getMigs).toHaveBeenCalledTimes(2);
+    expect(page.migs()).toBe(migList);
+
+    const late = new Subject<MigSummary[]>();
+    migService.getMigs.mockReturnValueOnce(late);
+    await router.navigateByUrl('/mig/FV2510/UTILMD');
+    await router.navigateByUrl('/mig/FV2610/UTILMD');
+    await settle();
+    late.error(new Error('500'));
+    expect(page.error()).toBe('');
+  });
+
+  it('scrolls to the node of a deep link, but not to a node clicked in the tree', async () => {
+    const scroll = Element.prototype.scrollIntoView as jest.Mock;
+    scroll.mockClear();
+    const page = await open('/mig/FV2610/MSCONS?node=1-1');
+    await nextTask();
+    expect(scroll).toHaveBeenCalledTimes(1);
+    scroll.mockClear();
+
+    page.pick(page.tree()!.nodes[2]);
+    await settle();
+    await nextTask();
+
+    expect(router.url).toBe('/mig/FV2610/MSCONS?version=2.4c&node=2');
+    expect(scroll).not.toHaveBeenCalled();
   });
 });
