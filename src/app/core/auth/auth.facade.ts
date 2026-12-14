@@ -1,8 +1,17 @@
 import { Injectable, inject } from '@angular/core';
 import { AuthService as Auth0Service } from '@auth0/auth0-angular';
 import { AccountInfo, InteractionRequiredAuthError } from '@azure/msal-browser';
-import { BehaviorSubject, combineLatest, defer, merge, Observable, of } from 'rxjs';
-import { distinctUntilChanged, filter, map, switchMap, take } from 'rxjs/operators';
+import {
+  BehaviorSubject,
+  combineLatest,
+  defer,
+  firstValueFrom,
+  merge,
+  Observable,
+  of,
+  throwError,
+} from 'rxjs';
+import { catchError, distinctUntilChanged, filter, map, switchMap, take } from 'rxjs/operators';
 import { environment } from '../../environments/environment';
 import { AUTH_IS_DEVELOPMENT, MSAL_CLIENT } from './msal.tokens';
 import { safeStorageGet, safeStorageRemove, safeStorageSet } from './safe-storage';
@@ -19,11 +28,39 @@ export interface AuthUser {
 
 const ACTIVE_PROVIDER_KEY = 'ahb.activeAuthProvider';
 
-/** sessionStorage key holding when we last redirected to Microsoft for re-authentication (ms). */
+/**
+ * sessionStorage key holding when we last redirected to sign in because a token could not be
+ * obtained silently (ms). Cleared again by the next successful silent token fetch.
+ */
 const REAUTH_AT_KEY = 'ahb.apiReauthAt';
+
+/**
+ * sessionStorage key holding when we last redirected to sign in because the backend rejected a
+ * token we sent (HTTP 401). Separate from {@link REAUTH_AT_KEY} and deliberately NOT cleared by a
+ * successful token fetch: when the backend rejects every token (e.g. a misconfigured audience),
+ * the silent fetch keeps succeeding, so clearing on success would let the 401 redirect loop.
+ */
+const UNAUTHORIZED_REAUTH_AT_KEY = 'ahb.apiUnauthorizedReauthAt';
 
 /** Within this window a second re-auth redirect is refused, to break redirect loops. */
 const REAUTH_LOOP_WINDOW_MS = 60_000;
+
+/**
+ * Auth0 errors from `getAccessTokenSilently` that only an interactive sign-in can resolve (the
+ * session or refresh token is gone, or consent is missing). Anything else — network failures,
+ * timeouts, configuration errors — is surfaced instead, since a redirect would not fix it.
+ */
+const AUTH0_RELOGIN_ERRORS = new Set([
+  'login_required',
+  'consent_required',
+  'interaction_required',
+  'missing_refresh_token',
+]);
+
+function isAuth0ReloginError(error: unknown): boolean {
+  const code = (error as { error?: unknown } | null)?.error;
+  return typeof code === 'string' && AUTH0_RELOGIN_ERRORS.has(code);
+}
 
 /** sessionStorage key holding the route the user was heading to before being asked to sign in. */
 export const POST_LOGIN_TARGET_KEY = 'ahb.postLoginTarget';
@@ -53,7 +90,7 @@ export class AuthFacade {
   /** In-flight MSAL initialization, shared across callers so init/redirect handling runs once. */
   private initialization?: Promise<void>;
 
-  /** In-flight redirect to Microsoft sign-in, shared so concurrent API calls trigger only one. */
+  /** In-flight re-authentication redirect, shared so concurrent API calls trigger only one. */
   private reauthRedirect?: Promise<never>;
 
   readonly isAuthenticated$: Observable<boolean>;
@@ -154,9 +191,10 @@ export class AuthFacade {
    * audience/scope for the user's provider is not configured; the API then answers 401, which is
    * loud rather than silent.
    *
-   * Failure handling differs by provider: Microsoft `interaction_required` triggers one redirect to
-   * sign in again; an Auth0 failure (`login_required`, `missing_refresh_token`) errors the request
-   * and the user recovers by logging in again.
+   * When the session can only be renewed interactively — Microsoft `interaction_required`, Auth0
+   * `login_required` / `missing_refresh_token` / `consent_required` — the user is redirected to
+   * sign in again with the same provider, at most once per minute (see `reauthenticate`). Other
+   * failures error the request.
    */
   getAccessToken(): Observable<string | null> {
     if (this.isDevelopment) {
@@ -173,13 +211,45 @@ export class AuthFacade {
         if (user?.provider === 'auth0') {
           const audience = environment.auth0Audience;
           return audience
-            ? this.auth0
-                .getAccessTokenSilently({ authorizationParams: { audience } })
-                .pipe(map(token => token ?? null))
+            ? this.auth0.getAccessTokenSilently({ authorizationParams: { audience } }).pipe(
+                map(token => {
+                  safeStorageRemove(sessionStorage, REAUTH_AT_KEY);
+                  return token ?? null;
+                }),
+                catchError((error: unknown) =>
+                  isAuth0ReloginError(error)
+                    ? defer(() => this.sharedReauth(user, error, REAUTH_AT_KEY))
+                    : throwError(() => error)
+                )
+              )
             : of(null);
         }
         return of(null);
       })
+    );
+  }
+
+  /**
+   * The backend answered 401 to a request that carried one of our tokens: the token was rejected
+   * (revoked session, expired between fetch and use, …). Send the user through sign-in again with
+   * the provider of the current session, at most once per minute — if the backend keeps rejecting
+   * fresh tokens (a configuration mismatch), the second 401 surfaces as an error instead of a
+   * redirect loop. Without a signed-in user there is nobody to re-authenticate and `cause` is
+   * re-thrown; the route guard is what sends anonymous users to sign in.
+   *
+   * Never emits: it either navigates away (and never settles) or errors.
+   */
+  recoverFromUnauthorized(cause: unknown): Observable<never> {
+    if (this.isDevelopment) {
+      return throwError(() => cause);
+    }
+    return this.user$.pipe(
+      take(1),
+      switchMap(user =>
+        user && user.provider !== 'dev'
+          ? defer(() => this.sharedReauth(user, cause, UNAUTHORIZED_REAUTH_AT_KEY))
+          : throwError(() => cause)
+      )
     );
   }
 
@@ -192,47 +262,87 @@ export class AuthFacade {
       if (!(error instanceof InteractionRequiredAuthError)) {
         throw error;
       }
-      // A page load fires several API calls at once; they must share ONE redirect, or MSAL rejects
-      // the later ones with `interaction_in_progress` and those surface as spurious HTTP errors.
-      this.reauthRedirect ??= this.redirectToMicrosoft(account, scope, error);
-      return this.reauthRedirect;
+      return this.sharedReauth({ provider: 'microsoft' }, error, REAUTH_AT_KEY);
     }
   }
 
   /**
-   * The silent path cannot renew the session (e.g. refresh token expired): send the user through
-   * Microsoft sign-in again, returning them to where they were. The page navigates away, so on
-   * success the returned promise never settles — resolving or rejecting would fire a spurious API
-   * request / error right before the redirect.
-   *
-   * Loop guard: if we already redirected less than a minute ago and the silent path still needs
-   * interaction, redirecting again would loop forever, so the original error is surfaced instead.
+   * A page load fires several API calls at once; they must share ONE redirect, or the SDK rejects
+   * the later ones (MSAL: `interaction_in_progress`) and those surface as spurious HTTP errors.
    */
-  private redirectToMicrosoft(
-    account: AccountInfo,
-    scope: string,
-    cause: InteractionRequiredAuthError
+  private sharedReauth(
+    user: Pick<AuthUser, 'provider'>,
+    cause: unknown,
+    loopKey: string
   ): Promise<never> {
-    const lastAt = Number(safeStorageGet(sessionStorage, REAUTH_AT_KEY));
-    if (Number.isFinite(lastAt) && lastAt > 0 && Date.now() - lastAt < REAUTH_LOOP_WINDOW_MS) {
-      return Promise.reject(cause).catch((error: unknown) => {
+    this.reauthRedirect ??= this.reauthenticate(user, cause, loopKey);
+    return this.reauthRedirect;
+  }
+
+  /**
+   * The session cannot be renewed silently, or the backend rejected its token: send the user
+   * through sign-in again with the same provider, returning them to where they were. The page
+   * navigates away, so on success the returned promise never settles — resolving or rejecting
+   * would fire a spurious API request / error right before the redirect.
+   *
+   * Loop guard: if we already redirected for the same reason (`loopKey`) less than a minute ago,
+   * redirecting again would loop forever, so the original error is surfaced instead.
+   */
+  private reauthenticate(
+    user: Pick<AuthUser, 'provider'>,
+    cause: unknown,
+    loopKey: string
+  ): Promise<never> {
+    const refuse = (): Promise<never> =>
+      Promise.reject(cause).catch((error: unknown) => {
         this.reauthRedirect = undefined; // do not memoise the refusal
         throw error;
       });
+
+    const lastAt = Number(safeStorageGet(sessionStorage, loopKey));
+    if (Number.isFinite(lastAt) && lastAt > 0 && Date.now() - lastAt < REAUTH_LOOP_WINDOW_MS) {
+      return refuse();
     }
-    safeStorageSet(sessionStorage, REAUTH_AT_KEY, String(Date.now()));
+
+    let redirect: () => Promise<unknown>;
     const target = safeInternalTarget(window.location.pathname + window.location.search);
-    // Mirror login(): never leave a stale target behind when there is nothing to carry.
-    if (target !== '/') {
-      safeStorageSet(sessionStorage, POST_LOGIN_TARGET_KEY, target);
+    if (user.provider === 'microsoft') {
+      const account = this.msalAccount();
+      const scope = environment.entraApiScope;
+      if (!account || !scope) {
+        return refuse();
+      }
+      // MSAL carries no app state across the redirect; the callback route restores the target.
+      // Mirror login(): never leave a stale target behind when there is nothing to carry.
+      if (target !== '/') {
+        safeStorageSet(sessionStorage, POST_LOGIN_TARGET_KEY, target);
+      } else {
+        safeStorageRemove(sessionStorage, POST_LOGIN_TARGET_KEY);
+      }
+      redirect = () => this.msal.acquireTokenRedirect({ scopes: [scope], account });
+    } else if (user.provider === 'auth0') {
+      const audience = environment.auth0Audience;
+      if (!audience) {
+        return refuse();
+      }
+      redirect = () =>
+        firstValueFrom(
+          this.auth0.loginWithRedirect({
+            authorizationParams: { audience },
+            ...(target !== '/' ? { appState: { target } } : {}),
+          }),
+          { defaultValue: undefined }
+        );
     } else {
-      safeStorageRemove(sessionStorage, POST_LOGIN_TARGET_KEY);
+      return refuse();
     }
-    return this.msal.acquireTokenRedirect({ scopes: [scope], account }).then(
+
+    safeStorageSet(sessionStorage, loopKey, String(Date.now()));
+    return redirect().then(
       () => new Promise<never>(() => undefined),
       (error: unknown) => {
         // No redirect happened, so it must not count against the loop guard.
-        safeStorageRemove(sessionStorage, REAUTH_AT_KEY);
+        safeStorageRemove(sessionStorage, loopKey);
         this.reauthRedirect = undefined; // allow a later attempt to retry
         throw error;
       }

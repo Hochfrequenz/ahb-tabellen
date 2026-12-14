@@ -1,4 +1,9 @@
-import { HttpClient, provideHttpClient, withInterceptors } from '@angular/common/http';
+import {
+  HttpClient,
+  HttpErrorResponse,
+  provideHttpClient,
+  withInterceptors,
+} from '@angular/common/http';
 import { HttpTestingController, provideHttpClientTesting } from '@angular/common/http/testing';
 import { TestBed } from '@angular/core/testing';
 import { Observable, of, throwError } from 'rxjs';
@@ -9,16 +14,18 @@ import { AuthFacade } from './auth.facade';
 describe('apiAuthInterceptor', () => {
   const originalApiUrl = environment.apiUrl;
   let getAccessToken: jest.Mock<Observable<string | null>, []>;
+  let recoverFromUnauthorized: jest.Mock<Observable<never>, [unknown]>;
   let http: HttpClient;
   let controller: HttpTestingController;
 
   function setup(): void {
     getAccessToken = jest.fn();
+    recoverFromUnauthorized = jest.fn((error: unknown) => throwError(() => error));
     TestBed.configureTestingModule({
       providers: [
         provideHttpClient(withInterceptors([apiAuthInterceptor])),
         provideHttpClientTesting(),
-        { provide: AuthFacade, useValue: { getAccessToken } },
+        { provide: AuthFacade, useValue: { getAccessToken, recoverFromUnauthorized } },
       ],
     });
     http = TestBed.inject(HttpClient);
@@ -81,6 +88,50 @@ describe('apiAuthInterceptor', () => {
     expect(caught).toBe(failure);
     controller.expectNone('https://app.example/api/ahb/FV2510/55001');
     controller.verify();
+  });
+
+  describe('401 from the API', () => {
+    const URL = 'https://app.example/api/ahb/FV2510/55001';
+
+    function request(): { caught: () => unknown } {
+      let caught: unknown;
+      http.get(URL).subscribe({ error: (error: unknown) => (caught = error) });
+      return { caught: () => caught };
+    }
+
+    it('hands a 401 for a request that carried a token to the facade (re-login)', () => {
+      setup();
+      getAccessToken.mockReturnValue(of('abc'));
+      const { caught } = request();
+      controller.expectOne(URL).flush(null, { status: 401, statusText: 'Unauthorized' });
+      expect(recoverFromUnauthorized).toHaveBeenCalledTimes(1);
+      const passed = recoverFromUnauthorized.mock.calls[0][0];
+      expect(passed).toBeInstanceOf(HttpErrorResponse);
+      expect((passed as HttpErrorResponse).status).toBe(401);
+      // The facade decides: here (mocked) it refuses, so the caller sees the original error.
+      expect(caught()).toBe(passed);
+      controller.verify();
+    });
+
+    it('does not trigger a re-login for a 401 to a request sent without a token', () => {
+      setup();
+      getAccessToken.mockReturnValue(of(null));
+      const { caught } = request();
+      controller.expectOne(URL).flush(null, { status: 401, statusText: 'Unauthorized' });
+      expect(recoverFromUnauthorized).not.toHaveBeenCalled();
+      expect((caught() as HttpErrorResponse).status).toBe(401);
+      controller.verify();
+    });
+
+    it.each([403, 500])('passes a %s through untouched', status => {
+      setup();
+      getAccessToken.mockReturnValue(of('abc'));
+      const { caught } = request();
+      controller.expectOne(URL).flush(null, { status, statusText: 'x' });
+      expect(recoverFromUnauthorized).not.toHaveBeenCalled();
+      expect((caught() as HttpErrorResponse).status).toBe(status);
+      controller.verify();
+    });
   });
 
   describe('apiUrl with a trailing slash', () => {

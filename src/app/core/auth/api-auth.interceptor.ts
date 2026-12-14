@@ -1,12 +1,18 @@
-import { HttpInterceptorFn } from '@angular/common/http';
+import { HttpErrorResponse, HttpInterceptorFn } from '@angular/common/http';
 import { inject } from '@angular/core';
-import { switchMap } from 'rxjs/operators';
+import { throwError } from 'rxjs';
+import { catchError, switchMap } from 'rxjs/operators';
 import { environment } from '../../environments/environment';
 import { AuthFacade } from './auth.facade';
 
 /**
  * Attach the user's access token to calls to our own backend API — and only those, so the token
  * is never sent to third-party hosts (ahbicht, bedingungsbaum, …).
+ *
+ * When the backend rejects a token we sent with 401, the user is sent to sign in again (once; see
+ * `AuthFacade.recoverFromUnauthorized`). A 401 for a request sent WITHOUT a token is passed on
+ * unchanged: signing in again would not help when no audience/scope is configured, and anonymous
+ * users are handled by the route guard.
  */
 export const apiAuthInterceptor: HttpInterceptorFn = (req, next) => {
   // The generated client concatenates `rootUrl + '/api/...'` verbatim, so an APP_API_URL with a
@@ -25,11 +31,20 @@ export const apiAuthInterceptor: HttpInterceptorFn = (req, next) => {
   if (path === `${root}/datenstand` || path === `${root}/health`) {
     return next(req);
   }
-  return inject(AuthFacade)
+  const auth = inject(AuthFacade);
+  return auth
     .getAccessToken()
     .pipe(
       switchMap(token =>
-        next(token ? req.clone({ setHeaders: { Authorization: `Bearer ${token}` } }) : req)
+        token
+          ? next(req.clone({ setHeaders: { Authorization: `Bearer ${token}` } })).pipe(
+              catchError((error: unknown) =>
+                error instanceof HttpErrorResponse && error.status === 401
+                  ? auth.recoverFromUnauthorized(error)
+                  : throwError(() => error)
+              )
+            )
+          : next(req)
       )
     );
 };
