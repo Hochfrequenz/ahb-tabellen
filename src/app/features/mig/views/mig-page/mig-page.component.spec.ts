@@ -195,4 +195,44 @@ describe('MigPageComponent', () => {
     expect(page.migs()).toBe(fv2610);
     expect(migService.getMigs).toHaveBeenCalledTimes(2);
   });
+
+  it('moves the focus through the tree with the keyboard and selects with Enter', async () => {
+    const page = await open('/mig/FV2610/MSCONS');
+    harness.detectChanges();
+    const items = () =>
+      Array.from(harness.routeNativeElement!.querySelectorAll<HTMLElement>('[role="treeitem"]'));
+    const press = async (key: string) => {
+      const target = document.activeElement as HTMLElement;
+      target.dispatchEvent(new KeyboardEvent('keydown', { key, bubbles: true, cancelable: true }));
+      await settle();
+    };
+
+    // One tab stop: the first item.
+    expect(items().map(i => i.getAttribute('tabindex'))).toEqual(
+      items().map((_, n) => (n === 0 ? '0' : '-1'))
+    );
+    items()[0].focus();
+    await press('ArrowDown');
+    expect(document.activeElement?.textContent).toContain('SG1');
+    expect(document.activeElement?.getAttribute('tabindex')).toBe('0');
+    // SG1 is open at load: Right goes to its first child.
+    await press('ArrowRight');
+    expect(document.activeElement?.textContent).toContain('RFF');
+    await press('ArrowLeft');
+    expect(document.activeElement?.textContent).toContain('SG1');
+    await press('End'); // the last visible item: SG2 is open
+    expect(document.activeElement?.textContent).toContain('NAD');
+    await press('Home');
+    expect(document.activeElement?.textContent).toContain('UNH');
+    await press('ArrowDown');
+    await press('ArrowDown');
+    await press('ArrowDown');
+    await press('ArrowDown');
+    expect(document.activeElement?.textContent).toContain('SG2');
+
+    await press('Enter');
+    const sg2 = page.tree()!.nodes[2];
+    expect(page.state.selected()).toBe(sg2);
+    expect(router.url).toBe('/mig/FV2610/MSCONS?version=2.4c&node=2');
+  });
 });

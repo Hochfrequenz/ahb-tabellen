@@ -172,8 +172,10 @@ export class MigPageComponent {
     this.loading.set(true);
     this.error.set('');
     this.tree.set(null);
+    this.state.roots.set([]);
     this.state.setExpanded([]);
     this.state.selected.set(null);
+    this.state.focused.set(null);
     this.migService
       .getMigTree({
         'format-version': formatVersion,
@@ -188,6 +190,7 @@ export class MigPageComponent {
           // Keyed as navigate() writes the URL: the upper-cased format and the loaded version.
           this.loadedTree = { formatVersion, format, version: tree.meta.versionsnummer };
           this.tree.set(tree);
+          this.state.roots.set(tree.nodes);
           this.loading.set(false);
           this.version.set(tree.meta.versionsnummer);
           this.title.setTitle(
@@ -213,6 +216,7 @@ export class MigPageComponent {
     if (!node) return;
     this.state.expand(this.index().get(node)?.ancestors ?? []);
     this.state.selected.set(node);
+    this.state.focused.set(node);
     setTimeout(() =>
       document
         .getElementById('mig-selected-node')
@@ -228,6 +232,7 @@ export class MigPageComponent {
   /** A click in the tree or the sample message: select, open, and put it into the URL. */
   pick(node: MigNode): void {
     this.state.selected.set(node);
+    this.state.focused.set(node);
     if (node.children.length > 0 && !this.state.expanded().has(node)) {
       this.state.toggle(node);
     }

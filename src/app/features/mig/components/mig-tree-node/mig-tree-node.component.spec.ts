@@ -1,4 +1,4 @@
-import { TestBed } from '@angular/core/testing';
+import { ComponentFixture, TestBed } from '@angular/core/testing';
 import { MigNode } from '../../../../core/api';
 import { MigTreeState } from '../../mig-tree-state.service';
 import { MigTreeNodeComponent } from './mig-tree-node.component';
@@ -24,13 +24,14 @@ const node: MigNode = {
 describe('MigTreeNodeComponent', () => {
   let state: MigTreeState;
   let root: HTMLElement;
+  let fixture: ComponentFixture<MigTreeNodeComponent>;
 
   beforeEach(() => {
     TestBed.configureTestingModule({
       imports: [MigTreeNodeComponent],
       providers: [MigTreeState],
     });
-    const fixture = TestBed.createComponent(MigTreeNodeComponent);
+    fixture = TestBed.createComponent(MigTreeNodeComponent);
     fixture.componentRef.setInput('node', node);
     fixture.detectChanges();
     state = TestBed.inject(MigTreeState);
@@ -39,23 +40,25 @@ describe('MigTreeNodeComponent', () => {
 
   const expander = () => root.querySelector('button') as HTMLButtonElement;
   const item = () => root.querySelector('[role="treeitem"]') as HTMLElement;
-  const key = (target: HTMLElement, k: string) => {
-    const event = new KeyboardEvent('keydown', { key: k, bubbles: true, cancelable: true });
-    target.dispatchEvent(event);
-    return event;
-  };
-
-  it('toggles once from the expander: its Enter/Space keydown does not reach the row', () => {
-    key(expander(), ' ');
-    key(expander(), 'Enter');
-    expect(state.expanded().has(node)).toBe(false); // only the native click toggles
+  it('toggles from the expander without selecting the row', () => {
+    const picked = jest.fn();
+    fixture.componentInstance.picked.subscribe(picked);
     expander().click();
     expect(state.expanded().has(node)).toBe(true);
+    expect(picked).not.toHaveBeenCalled();
   });
 
-  it('toggles with Space on the row without scrolling the page', () => {
-    const event = key(item(), ' ');
-    expect(state.expanded().has(node)).toBe(true);
-    expect(event.defaultPrevented).toBe(true);
+  it('keeps the expander out of the tab order, with a 24px target', () => {
+    expect(expander().getAttribute('tabindex')).toBe('-1');
+    expect(expander().classList).toContain('w-6');
+    expect(expander().classList).toContain('h-6');
+  });
+
+  it('is the tab stop of the tree as its first item, and remembers focus', () => {
+    state.roots.set([node]);
+    fixture.detectChanges();
+    expect(item().getAttribute('tabindex')).toBe('0');
+    item().dispatchEvent(new FocusEvent('focus'));
+    expect(state.focused()).toBe(node);
   });
 });

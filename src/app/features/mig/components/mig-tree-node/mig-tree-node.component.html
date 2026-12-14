@@ -1,30 +1,31 @@
 @let n = node();
 <div
   role="treeitem"
-  tabindex="0"
+  [attr.tabindex]="state.tabStop() === n ? 0 : -1"
   [attr.id]="selected() ? 'mig-selected-node' : null"
   [attr.aria-expanded]="n.children.length ? expanded() : null"
   [attr.aria-selected]="selected()"
+  [attr.aria-level]="depth() + 1"
   (click)="select()"
-  (keydown.enter)="select()"
-  (keydown.space)="toggle($event)"
+  (keydown)="onKeydown($event)"
+  (focus)="state.focused.set(n)"
   class="flex items-center gap-2 pr-3 py-1 rounded-lg cursor-pointer text-sm transition-colors focus:outline-none focus:ring-2 focus:ring-hf-dunkel-rose"
   [class.bg-hf-grell-rose]="selected()"
   [class.hover:bg-hf-weiss-rose]="!selected()"
   [style.padding-left.rem]="0.25 + depth() * 1.1">
   @if (n.children.length) {
+    <!-- Mouse only (24px target); the keyboard opens and closes with the arrow keys. -->
     <button
       type="button"
+      tabindex="-1"
       (click)="toggle($event)"
-      (keydown.enter)="$event.stopPropagation()"
-      (keydown.space)="$event.stopPropagation()"
-      class="w-5 h-5 flex-none flex items-center justify-center rounded hover:bg-hf-pastell-rose text-hf-text-color transition-transform duration-150"
+      class="w-6 h-6 flex-none flex items-center justify-center rounded hover:bg-hf-pastell-rose text-hf-text-color transition-transform duration-150"
       [class.rotate-90]="expanded()"
       [attr.aria-label]="expanded() ? 'Zuklappen' : 'Aufklappen'">
       ▸
     </button>
   } @else {
-    <span class="w-5 flex-none"></span>
+    <span class="w-6 flex-none"></span>
   }
 
   <span
