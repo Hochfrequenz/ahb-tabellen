@@ -1,5 +1,7 @@
 import { AhbTableComponent } from './ahb-table.component';
 import { MockBuilder, MockRender, ngMocks } from 'ng-mocks';
+import { HighlightPipe } from '../../../../shared/pipes/highlight.pipe';
+import { environment } from '../../../../environments/environment';
 import { Ahb, AhbMigLinks } from '../../../../core/api';
 import { MigElementDetailsComponent } from '../../../mig/components/mig-element-details/mig-element-details.component';
 
@@ -58,7 +60,7 @@ describe('AhbTableComponent', () => {
     expect(ngMocks.findAll('td[data-guide]')).toHaveLength(0);
   });
 
-  it('opens and closes the MIG details of a line', () => {
+  it('opens and closes the MIG details of a line', async () => {
     const fixture = MockRender(AhbTableComponent, {
       lines: [line],
       formatVersion: 'FV2610',
@@ -71,6 +73,8 @@ describe('AhbTableComponent', () => {
     expect(ngMocks.findAll(MigElementDetailsComponent)).toHaveLength(0);
 
     ngMocks.click(button);
+    fixture.detectChanges();
+    await fixture.whenStable(); // the details are a deferred block
     fixture.detectChanges();
     const details = ngMocks.find(MigElementDetailsComponent);
     expect(details.componentInstance.link()).toBe(migLinks.links[0]);
@@ -127,5 +131,95 @@ describe('AhbTableComponent', () => {
     ngMocks.click(ngMocks.find('button[aria-label^="Ausklappen"]'));
     fixture.detectChanges();
     expect(visible()).toEqual(['sg8a', 'seqa', 'sg8b', 'seqb']);
+  });
+
+  describe('with the MIG view off', () => {
+    let original: boolean;
+    beforeEach(() => {
+      original = environment.enableMigView;
+      environment.enableMigView = false;
+    });
+    afterEach(() => (environment.enableMigView = original));
+
+    it('draws no segment group brackets, even for lines with id_path', () => {
+      const lines = [
+        { ...line, guid: 'sg8', id_path: 'SG4>SG8+Z79>', line_type: 'segment_group' },
+        { ...line, guid: 'seq', index: 1, id_path: 'SG4>SG8+Z79>SEQ>' },
+      ];
+      const fixture = MockRender(AhbTableComponent, {
+        lines,
+        formatVersion: 'FV2610',
+        pruefi: '55001',
+      });
+      const table = fixture.point.componentInstance;
+      expect(table.guides()).toEqual([]);
+      expect(table.hasGuides()).toBe(false);
+      expect(ngMocks.findAll('td[data-guide]')).toHaveLength(0);
+    });
+  });
+
+  describe('search hits and folding', () => {
+    beforeEach(() => MockBuilder(AhbTableComponent).keep(HighlightPipe));
+
+    // guid, line type, id_path, text
+    const rows: [string, string, string, string][] = [
+      ['sg8a', 'segment_group', 'SG4>SG8+Z79>', 'Kopf A'],
+      ['a1', 'segment', 'SG4>SG8+Z79>SEQ>', 'Treffer'],
+      ['sg8b', 'segment_group', 'SG4>SG8+ZH0>', 'Kopf B'],
+      ['b1', 'segment', 'SG4>SG8+ZH0>SEQ>', 'Treffer'],
+      ['b2', 'segment', 'SG4>SG8+ZH0>RFF>', 'Treffer'],
+    ];
+    const lines = rows.map(([guid, line_type, id_path, section_name], index) => ({
+      ...line,
+      guid,
+      index,
+      id_path,
+      line_type,
+      section_name,
+      segment_code: '',
+      segment_group_key: 'SG8',
+    }));
+
+    const render = async () => {
+      const fixture = MockRender(AhbTableComponent, {
+        lines,
+        formatVersion: 'FV2610',
+        pruefi: '55001',
+        highlight: 'Treffer',
+      });
+      await fixture.whenStable();
+      return fixture;
+    };
+
+    it('keeps the current hit when a group before it is folded', async () => {
+      const fixture = await render();
+      const table = fixture.point.componentInstance;
+      expect(table.markElements()).toHaveLength(3);
+      table.nextResult();
+      table.nextResult();
+      const current = table.markElements()[2];
+
+      ngMocks.click(ngMocks.findAll('button[aria-label^="Einklappen"]')[0]);
+      fixture.detectChanges();
+      await fixture.whenStable();
+
+      expect(table.markElements()).toHaveLength(2);
+      expect(table.markIndex()).toBe(1);
+      expect(table.markElements()[1]).toBe(current);
+    });
+
+    it('does not recount the hits when a condition text is expanded', async () => {
+      const fixture = await render();
+      const table = fixture.point.componentInstance;
+      table.nextResult();
+      const recounts = table['rowsRendered']();
+
+      table.toggleExpand(1);
+      fixture.detectChanges();
+      await fixture.whenStable();
+
+      expect(table['rowsRendered']()).toBe(recounts);
+      expect(table.markIndex()).toBe(1);
+    });
   });
 });

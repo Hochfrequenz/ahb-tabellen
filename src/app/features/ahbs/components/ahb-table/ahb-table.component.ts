@@ -331,13 +331,20 @@ export class AhbTableComponent {
 
   /**
    * Folding adds or removes rows and their search hits: once they are rendered, count the hits
-   * again and keep the current one if it is still there.
+   * again and keep the current one (it may have moved), falling back to the first only if it
+   * was folded away. Nothing to do without a search.
    */
   private afterRowsChanged(): void {
+    if (!this.highlight()) return;
+    const current = this.markElements()[this.markIndex()];
     afterNextRender(
       () => {
         this.rowsRendered.update(n => n + 1);
-        if (this.markIndex() >= this.markElements().length) {
+        const marks = this.markElements();
+        const kept = current ? marks.indexOf(current) : -1;
+        if (kept >= 0) {
+          this.markIndex.set(kept);
+        } else if (this.markIndex() >= marks.length) {
           this.markIndex.set(0);
         }
       },
@@ -365,7 +372,6 @@ export class AhbTableComponent {
       [index]: !currentState[index],
     };
     this.expandedRows.set(newState);
-    this.afterRowsChanged();
 
     // If there's an active search, re-apply highlighting to show/hide matches
     const highlight = this.highlight();
