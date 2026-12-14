@@ -284,56 +284,33 @@ For local development against a server started with `npm run server:start`, use 
 
 ## 🚀 Deployment
 
-> [!IMPORTANT]
-> **Tagging no longer deploys to Azure.** The `deploy-stage` and `deploy-production` jobs in
-> `.github/workflows/deploy.yml` are disabled (`if: false`). Pushing a version tag builds and
-> publishes the container image and creates the GitHub release, and stops there.
->
-> They are off because the Azure App Service cannot run the current image: it carries no database,
-> and App Service has no volume to seed one into and no `AHB_DB_PATH`. A deploy would push a
-> container that fails its startup check and exits.
->
-> The App Service itself is **left running its old image on purpose**, as the rollback target
-> while the Compose stacks in [hf-apps-collection](https://github.com/Hochfrequenz/hf-apps-collection)
-> take over. Deployment now happens there: bump the image tag and digest in the stack, and Dockhand
-> rolls it out.
->
-> Retiring Azure for good — deleting those jobs, `infra/` and the Pulumi stacks — is its own change,
-> to be made once the Compose stack has served production traffic. Until then leave the Pulumi
-> config, including `db_7z_archive_password`, in place.
->
-> Note the `ahb-tabellen/stage - preview deployment` check on pull requests comes from Pulumi
-> Cloud's GitHub app, not from this workflow, so disabling these jobs does not silence it. It
-> currently fails on unrelated `azuread` credentials — see `infra/README.md`.
+The app runs as a container on the [hf-apps-collection](https://github.com/Hochfrequenz/hf-apps-collection)
+platform: stacks `ahb-tabellen` ([ahb-tabellen.hochfrequenz.app](https://ahb-tabellen.hochfrequenz.app))
+and `ahb-tabellen-stage` ([ahb-tabellen-stage.hochfrequenz.app](https://ahb-tabellen-stage.hochfrequenz.app)).
 
-The sections below describe the Azure pipeline as it was built; the build and release half of it
-still runs.
+**Releases are cut by publishing a GitHub release**, not by pushing a bare tag: _Releases → Draft a
+new release_, a new tag `v<major>.<minor>.<patch>` (e.g. `v2.2.0`, or `v2.2.0-rc01` for a pre-release).
+The release's _pre-release_ checkbox decides the channel: ticked means stage only, unticked means
+stage and production and moves `latest`. `.github/workflows/deploy.yml` then
 
-The application can be deployed to two environments: Stage and Production.
-The deployment process is fully automated using a combination of GitHub Actions and Pulumi, and is triggered by pushing a git tag, which creates a GitHub release.
+1. runs the same checks as a pull request (a release cut from an unprotected branch cannot skip them),
+2. fills in empty release notes from the commits (git-cliff, `cliff.toml`),
+3. builds and pushes `ghcr.io/hochfrequenz/ahb-tabellen:<tag>`, and
+4. **deploys it by itself**: hf-apps-collection's _Deploy image_ pins the new tag and digest in a PR
+   that merges itself, and Dockhand rolls it out within five minutes. How to hold a release back
+   and how to roll back: [Releasing an app](https://github.com/Hochfrequenz/hf-apps-collection/blob/main/docs/RELEASING.md).
 
-### Deployment Process Overview
+> [!NOTE]
+> Until 2026-12 a pushed tag built the image and created the release itself, and an `-rc` in the
+> tag meant stage. Pushing a bare tag now does nothing.
 
-1. **Build**: GitHub Actions builds a Docker image and pushes it to the GitHub Container Registry
-2. **Release**: GitHub Actions creates a GitHub (pre-)release for the pushed tag
-3. **Infrastructure**: Pulumi manages the Azure resources
-4. **Deployment**: GitHub Actions uses Pulumi to deploy the container to Azure
-
-### Stage Deployment
-
-To deploy to the stage environment:
-
-1. Set a new git tag in the format `v<major>.<minor>.<patch>-rc<rc>`, e.g. `v1.0.0-rc01`.
-2. Pushing the tag automatically triggers the deployment pipeline and creates a new GitHub pre-release.
-3. The application is deployed to [ahb-tabellen-stage.hochfrequenz.app](https://ahb-tabellen-stage.hochfrequenz.app).
-
-### Production Deployment
-
-To deploy to the production environment:
-
-1. Set a new git tag in the format `v<major>.<minor>.<patch>`, e.g. `v1.0.0`.
-2. Pushing the tag automatically triggers the deployment pipeline and creates a new GitHub release.
-3. The application is deployed to [ahb-tabellen.hochfrequenz.app](https://ahb-tabellen.hochfrequenz.app)
+The former Azure App Service deployment is switched off (`deploy-stage` and `deploy-production` in
+`deploy.yml`, `if: false`): it cannot run the current image, which carries no database. The App
+Service is **left running its old image on purpose** as a rollback target. Retiring Azure for good
+— deleting those jobs, `infra/` and the Pulumi stacks — is its own change; until then leave the
+Pulumi config, including `db_7z_archive_password`, in place. The `ahb-tabellen/stage - preview
+deployment` check on pull requests comes from Pulumi Cloud's GitHub app, not from this repository;
+it currently fails on unrelated `azuread` credentials — see `infra/README.md`.
 
 ## Update the database
 
@@ -365,17 +342,16 @@ XML lives; this application only names a version to consume.
 3. [Create a new release](https://github.com/Hochfrequenz/xml-migs-and-ahbs/releases/new) in the xml-migs-and-ahbs repository
 4. Wait. That release builds the database and then publishes it automatically as
    `ghcr.io/hochfrequenz/xml-migs-and-ahbs:<release tag>`. No manual step here.
-5. That workflow's summary prints two lines to change in
-   `stacks/ahb-tabellen-stage/compose.yaml` in
-   [hf-apps-collection](https://github.com/Hochfrequenz/hf-apps-collection): the seed job's
-   `image:` tag and digest, and `AHB_DB_VERSION` on the application service. **Both, always.**
-   The image re-seeds the volume; `AHB_DB_VERSION` is what changes the application service's
-   definition, which is what makes `docker compose up -d` recreate its container. Without it
-   compose leaves a service whose definition is unchanged alone, and the running process keeps
-   its open file descriptor on the replaced database — the deploy reports success while the app
-   serves the previous dataset. Merge, and let Dockhand redeploy.
-6. Verify on stage, then copy both lines into `stacks/ahb-tabellen/compose.yaml` to promote to
-   production.
+5. That workflow also deploys it to **stage** by itself: hf-apps-collection's _Deploy image_ opens a
+   PR that changes the seed job's `image:` and `AHB_DB_VERSION` on the application service
+   together, and merges itself. **Both, always** — the image re-seeds the volume, and
+   `AHB_DB_VERSION` changes the application service's definition, which is what makes compose
+   recreate its container. Without it the running process keeps its open file descriptor on the
+   replaced database, and the deploy reports success while the app serves the previous dataset.
+   The stacks mark `AHB_DB_VERSION` with `# follows-tag:`, so the deploy moves it with the image.
+6. Verify on stage, then promote to production by hand: hf-apps-collection → Actions → _Deploy
+   image_ with the tag and digest stage runs, _prerelease_ unticked. A database release never
+   reaches production by itself.
 
 Nothing is committed to this repository and no release of this application is required: the
 database and the code version independently.
