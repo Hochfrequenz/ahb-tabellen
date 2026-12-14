@@ -89,10 +89,15 @@
                             ? groupSize(g, i) + ' Zeilen ausgeblendet – ausklappen'
                             : 'Einklappen'
                         "
-                        class="absolute z-[1] flex h-[18px] w-[18px] -translate-y-1/2 items-center justify-center rounded border border-hf-weiches-schwarz/30 bg-hf-weiss-rose text-sm leading-none text-hf-weiches-schwarz/80 hover:border-hf-weiches-schwarz/60 hover:text-hf-weiches-schwarz"
-                        [style.left.px]="level * guideStep + guideStep / 2 - 9"
+                        class="group absolute z-[1] flex h-6 w-6 -translate-y-1/2 items-center justify-center"
+                        [style.left.px]="level * guideStep + guideStep / 2 - 12"
                         [style.top.%]="50">
-                        {{ collapsed ? '▸' : '▾' }}
+                        <!-- 24px hit target (WCAG 2.2), 18px box drawn inside it. -->
+                        <span
+                          aria-hidden="true"
+                          class="flex h-[18px] w-[18px] items-center justify-center rounded border border-hf-weiches-schwarz/30 bg-hf-weiss-rose text-sm leading-none text-hf-weiches-schwarz/80 group-hover:border-hf-weiches-schwarz/60 group-hover:text-hf-weiches-schwarz">
+                          {{ collapsed ? '▸' : '▾' }}
+                        </span>
                       </button>
                       @if (!collapsed) {
                         <span

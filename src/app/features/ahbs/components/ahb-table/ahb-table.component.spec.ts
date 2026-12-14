@@ -124,6 +124,9 @@ describe('AhbTableComponent', () => {
 
     const toggles = ngMocks.findAll('button[aria-label^="Einklappen"]');
     expect(toggles).toHaveLength(2);
+    // WCAG 2.2 minimum target size: 24px.
+    expect(toggles[0].nativeElement.classList).toContain('h-6');
+    expect(toggles[0].nativeElement.classList).toContain('w-6');
     ngMocks.click(toggles[0]);
     fixture.detectChanges();
     expect(visible()).toEqual(['sg8a', 'sg8b', 'seqb']); // first SG8 folded, second untouched
