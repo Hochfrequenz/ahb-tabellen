@@ -30,9 +30,11 @@ export function createApp(options: CreateAppOptions): Express {
   server.use(express.json());
   server.use(
     cors({
-      // The SPA no longer needs any of these: `apiUrl` defaults to the current origin, so its
-      // calls are same-origin and never preflight. The list stays for third-party browser clients
-      // of the public API, and for a deployment that points `APP_API_URL` at another host.
+      // The SPA does not need any of these: `apiUrl` defaults to the current origin, so its calls
+      // are same-origin and never preflight. The list stays for a deployment that points
+      // `APP_API_URL` at another host, and for the local dev servers. It only relaxes the browser's
+      // same-origin policy: /api still requires a bearer token (see api-auth.ts), and preflight
+      // requests are answered here, before that guard runs, as they never carry credentials.
       // Note stage is `ahb-tabellen-stage`, not `ahb-tabellen.stage` — the hostname was
       // restructured in the move off hochfrequenz.de, not merely moved to a new TLD.
       origin: [
