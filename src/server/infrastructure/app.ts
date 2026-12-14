@@ -5,6 +5,7 @@ import router from './api.routes';
 import { httpErrorHandler } from './errors';
 import { requireApiAuth } from './api-auth';
 import { mountMcp, MountMcpOptions } from '../mcp/http';
+import { loadMcpAuthConfig } from '../mcp/auth';
 import { CONFIG_SCRIPT_PATH } from './app-config';
 
 export interface CreateAppOptions {
@@ -26,6 +27,13 @@ export interface CreateAppOptions {
  * stay in `server.ts`) so tests can exercise the real wiring.
  */
 export function createApp(options: CreateAppOptions): Express {
+  // Parsed once and shared by the /api guard and /mcp, so its startup warnings (e.g. about
+  // MCP_RESOURCE) are logged once. Skipped when tests inject both consumers.
+  const authConfig =
+    options.apiAuth && options.mcp?.authConfig !== undefined
+      ? undefined
+      : (loadMcpAuthConfig() ?? null);
+
   const server = express();
   server.use(express.json());
   server.use(
@@ -71,11 +79,11 @@ export function createApp(options: CreateAppOptions): Express {
   // Every /api route requires a valid Auth0 / Entra access token, except the few public paths
   // listed in api-auth.ts. The root probe routes above (/version, /health, /readiness) are
   // registered before this and stay open.
-  server.use('/api', options.apiAuth ?? requireApiAuth(), router);
+  server.use('/api', options.apiAuth ?? requireApiAuth(process.env, undefined, authConfig), router);
 
   // Mount the MCP server (Streamable HTTP) + its OAuth metadata. MUST be registered before
   // the static/catch-all routes below so /mcp and /.well-known are not shadowed by the SPA.
-  mountMcp(server, options.mcp);
+  mountMcp(server, { authConfig, ...options.mcp });
 
   // Apply error handler middleware
   server.use(httpErrorHandler);

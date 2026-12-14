@@ -25,12 +25,15 @@ const PUBLIC_PATHS = new Set(['/health', '/datenstand']);
  * copies that variable cannot silently expose the API.
  *
  * @param validators injectable per-issuer validators, for tests (see `requireBearer`).
+ * @param config the already parsed `MCP_*` config (`null`: none configured), so a caller that also
+ *   mounts `/mcp` parses — and warns about — the environment only once. Read from `env` when
+ *   omitted.
  */
 export function requireApiAuth(
   env: NodeJS.ProcessEnv = process.env,
-  validators?: Parameters<typeof requireBearer>[1]
+  validators?: Parameters<typeof requireBearer>[1],
+  config: McpAuthConfig | null = loadMcpAuthConfig(env) ?? null
 ): RequestHandler {
-  const config = loadMcpAuthConfig(env);
   if (config) {
     warnOnSpaTokenMismatch(env, config);
     const bearer = requireBearer(config, validators);
