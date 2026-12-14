@@ -192,7 +192,7 @@ Configure via environment variables (see `.example.env`). Configure either provi
 ```bash
 # Auth0
 MCP_AUTH0_ISSUER_BASE_URL=https://auth.hochfrequenz.de/
-MCP_AUTH0_AUDIENCE=https://ahb-tabellen.hochfrequenz.de/mcp   # the Auth0 API identifier / canonical MCP URL; comma-separated list allowed
+MCP_AUTH0_AUDIENCE=https://ahb-tabellen.hochfrequenz.app/mcp  # the Auth0 API identifier / canonical MCP URL; comma-separated list allowed
 
 # Microsoft Entra ID (enables a Copilot 365 agent — see below)
 MCP_ENTRA_TENANT_ID=<entra-tenant-guid>                       # → issuer https://login.microsoftonline.com/<tenant>/v2.0
@@ -209,11 +209,41 @@ If no provider is set, the MCP endpoint runs **unauthenticated** (useful for loc
 
 ### REST API authentication
 
+> [!WARNING]
+> **Breaking change:** `/api` used to be public. It now requires a `Bearer` access token; scripts, notebooks and other clients that call it without one get `401` and have to obtain a token as described below.
+
 `/api/*` requires a `Bearer` access token from Auth0 or Entra, validated against the same `MCP_*` configuration as `/mcp`. Public exceptions are `/api/health` (Oh Dear, has its own shared-secret check) and `/api/datenstand`; requests without a valid token get `401`. `/health`, `/version`, `/readiness`, `/config.js` and the static files stay public.
 
-The SPA attaches the token automatically. It requests it using two runtime-config values (see `.example.env`): `APP_AUTH0_AUDIENCE` (= `MCP_AUTH0_AUDIENCE`) and `APP_ENTRA_API_SCOPE` (= `api://<MCP_ENTRA_AUDIENCE>/access_as_user`). If the value for the user's provider is unset, or the user is signed out, no token is sent and the API answers `401`.
+**Authorization is "any valid token":** the guard checks only signature, issuer, audience and expiry, not scopes, roles or the client. Every token issued for the MCP API therefore opens `/api` as well, including tokens of MCP clients registered on the Auth0 tenant (CIMD or pre-registered). This is intended: `/api` serves the same data as `/mcp` and uses the same trust model.
 
 Without a configured `MCP_*` provider the server **refuses to start**, unless `API_AUTH_DISABLED=true` is set (local development and the local compose stack only, never on a deployed stack). The deployment-side steps are tracked in [#1007](https://github.com/Hochfrequenz/ahb-tabellen/issues/1007).
+
+#### Signing in through the web app
+
+The SPA attaches the token automatically. It requests it using two runtime-config values (see `.example.env`), which must match what the backend accepts:
+
+- **Auth0:** `APP_AUTH0_AUDIENCE` must be **exactly one entry** of `MCP_AUTH0_AUDIENCE` (which may be a comma-separated list), normally the canonical one, e.g. `https://ahb-tabellen.hochfrequenz.app/mcp` in production and `https://ahb-tabellen-stage.hochfrequenz.app/mcp` on stage.
+- **Microsoft (Entra):** signing in with Microsoft only works against `/api` when the backend has an Entra provider, i.e. **`MCP_ENTRA_TENANT_ID` and `MCP_ENTRA_AUDIENCE` are set**, and the SPA has **`APP_ENTRA_API_SCOPE`** = `api://<one MCP_ENTRA_AUDIENCE entry>/access_as_user`. If any of the three is missing, the Microsoft login itself succeeds but **every `/api` call is answered with `401`**. `APP_ENTRA_CLIENT_ID` / `APP_ENTRA_AUTHORITY` alone (which only enable the login button) are not enough.
+
+If the value for the user's provider is unset, or the user is signed out, no token is sent and the API answers `401`. At startup the server logs a warning when `APP_AUTH0_AUDIENCE` or `APP_ENTRA_API_SCOPE` is set but not accepted by the configured `MCP_*` providers. When a token cannot be renewed silently, or the API rejects a token the SPA sent, the SPA sends the user to sign in again (at most once a minute, to avoid redirect loops).
+
+#### Machine clients (scripts, services)
+
+A machine client needs an access token from one of the configured providers, for one of the accepted audiences:
+
+- **Auth0 (client-credentials grant, works):** create a _Machine to Machine_ application in the Auth0 tenant and authorize it for the API whose identifier is in `MCP_AUTH0_AUDIENCE` (the MCP API). Then request a token and send it as `Authorization: Bearer <token>`:
+
+  ```bash
+  TOKEN=$(curl -s https://auth.hochfrequenz.de/oauth/token \
+    -H 'content-type: application/json' \
+    -d '{"grant_type":"client_credentials","client_id":"<m2m-client-id>","client_secret":"<m2m-client-secret>","audience":"https://ahb-tabellen.hochfrequenz.app/mcp"}' \
+    | jq -r .access_token)
+  curl -H "Authorization: Bearer $TOKEN" https://ahb-tabellen.hochfrequenz.app/api/format-versions
+  ```
+
+  The token's `iss` (`https://auth.hochfrequenz.de/`) and `aud` match the backend configuration, which is all the guard checks. Use the stage audience and host for stage. Auth0 limits how many M2M tokens a tenant may issue, so cache the token until it expires instead of requesting one per call.
+
+- **Entra (client-credentials grant):** only on a stack with `MCP_ENTRA_TENANT_ID` / `MCP_ENTRA_AUDIENCE` set (at the time of writing, neither deployed compose stack in hf-apps-collection sets them). The guard does not distinguish delegated from app-only tokens: it checks neither `scp` nor `roles`, so an app-only token from the same tenant is accepted if its `aud` is an `MCP_ENTRA_AUDIENCE` entry and its `iss` is the v2.0 issuer. Request it with `scope=api://<server-app-id>/.default` at `https://login.microsoftonline.com/<tenant>/oauth2/v2.0/token`; the resource app must issue v2 tokens (`requestedAccessTokenVersion: 2`, as in `infra/`), otherwise the token carries the v1 issuer `https://sts.windows.net/<tenant>/` and is rejected. Since no role is required, any app registration in the tenant that can get such a token is let in, unless _Assignment required_ is enabled on the server app's enterprise application. This path has not been tested against the live tenant.
 
 ### Connecting a client
 
@@ -282,7 +312,7 @@ codex mcp login ahb-tabellen
 **Microsoft Copilot 365 agent (Entra ID)** — connect the MCP server as a tool in Copilot Studio so employees can use it with their Microsoft sign-in. Requires the `MCP_ENTRA_*` vars above (the Entra app registrations are provisioned as code with Pulumi — see `infra/`).
 
 1. Two Entra **app registrations** must exist: a **server** app that _Exposes an API_ (`api://…/access_as_user`, manifest `requestedAccessTokenVersion: 2`) and a **client** app that holds that delegated permission plus a client secret.
-2. In Copilot Studio: **Tools → Add a tool → Model Context Protocol**; Server URL `https://ahb-tabellen.hochfrequenz.de/mcp` (Streamable HTTP — SSE is unsupported). Choose auth **OAuth 2.0 → Manual** (Entra does not support open Dynamic Client Registration). Enter the v2.0 authorization endpoint `https://login.microsoftonline.com/<tenant>/oauth2/v2.0/authorize` and token endpoint `https://login.microsoftonline.com/<tenant>/oauth2/v2.0/token`, scope `api://<server-app-id>/access_as_user`, and the client app's ID + secret.
+2. In Copilot Studio: **Tools → Add a tool → Model Context Protocol**; Server URL `https://ahb-tabellen.hochfrequenz.app/mcp` (Streamable HTTP — SSE is unsupported). Choose auth **OAuth 2.0 → Manual** (Entra does not support open Dynamic Client Registration). Enter the v2.0 authorization endpoint `https://login.microsoftonline.com/<tenant>/oauth2/v2.0/authorize` and token endpoint `https://login.microsoftonline.com/<tenant>/oauth2/v2.0/token`, scope `api://<server-app-id>/access_as_user`, and the client app's ID + secret.
 3. After the tool is created, copy Copilot's generated **callback URL** (`https://global.consent.azure-apim.net/redirect/…`) into the **client app → Authentication → Web → Redirect URIs**, then grant admin consent.
 4. Ensure the agent uses **generative orchestration** and that the connector's **DLP** classification permits the target Power Platform environment.
 
