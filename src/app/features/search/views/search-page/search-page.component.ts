@@ -44,8 +44,13 @@ export class SearchPageComponent implements OnInit, OnDestroy {
   searchResults: SearchQueryResponse | null = null;
   loading = false;
   error: string | null = null;
+  query = '';
 
   ngOnInit(): void {
+    this.searchService.state$.pipe(takeUntil(this.destroy$)).subscribe(state => {
+      this.query = state.q;
+    });
+
     this.searchService.searchResults$.pipe(takeUntil(this.destroy$)).subscribe(results => {
       this.searchResults = results;
     });

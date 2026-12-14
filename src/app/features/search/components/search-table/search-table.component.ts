@@ -17,6 +17,11 @@ import { MatButtonModule } from '@angular/material/button';
 import { MatIconModule } from '@angular/material/icon';
 import { SearchItem } from '../../../../core/api/models';
 
+export interface HighlightPart {
+  text: string;
+  match: boolean;
+}
+
 @Component({
   selector: 'app-search-table',
   templateUrl: './search-table.component.html',
@@ -32,6 +37,7 @@ export class SearchTableComponent implements OnChanges {
   @Input() totalItems = 0;
   @Input() page = 1;
   @Input() pageSize = 25;
+  @Input() query = '';
 
   @Output() pageChange = new EventEmitter<PageEvent>();
   @Output() pageSizeChange = new EventEmitter<PageEvent>();
@@ -121,6 +127,23 @@ export class SearchTableComponent implements OnChanges {
     } catch {
       return [String(direction)];
     }
+  }
+
+  /**
+   * Splits a cell value into plain and matching parts so the searched term can be
+   * rendered as <mark>. Matching is case-insensitive and treats the query literally.
+   */
+  highlightParts(value: string): HighlightPart[] {
+    const term = this.query.trim();
+    if (!term || !value) {
+      return [{ text: value, match: false }];
+    }
+    const escaped = term.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+    // split with a capturing group: odd indices are the matches
+    return value
+      .split(new RegExp(`(${escaped})`, 'gi'))
+      .map((text, index) => ({ text, match: index % 2 === 1 }))
+      .filter(part => part.text !== '');
   }
 
   onPruefidentifikatorClick(item: SearchItem): void {

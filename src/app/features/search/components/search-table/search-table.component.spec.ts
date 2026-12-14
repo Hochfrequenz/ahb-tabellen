@@ -1,6 +1,7 @@
 import { SearchTableComponent } from './search-table.component';
 import { MockBuilder, MockRender } from 'ng-mocks';
-import { Router } from '@angular/router';
+import { ComponentFixture, TestBed } from '@angular/core/testing';
+import { Router, provideRouter } from '@angular/router';
 import { SearchItem } from '../../../../core/api/models';
 
 describe('SearchTableComponent', () => {
@@ -199,5 +200,68 @@ describe('SearchTableComponent', () => {
       expect(mockRouter.createUrlTree).not.toHaveBeenCalled();
       expect(windowOpenSpy).not.toHaveBeenCalled();
     });
+  });
+
+  describe('highlightParts', () => {
+    it('should return the whole value unmarked when there is no query', () => {
+      component.query = '';
+      expect(component.highlightParts('Abc')).toEqual([{ text: 'Abc', match: false }]);
+    });
+
+    it('should mark the searched term case-insensitively', () => {
+      component.query = 'bc';
+      expect(component.highlightParts('aBcd')).toEqual([
+        { text: 'a', match: false },
+        { text: 'Bc', match: true },
+        { text: 'd', match: false },
+      ]);
+    });
+
+    it('should treat regex characters in the query literally', () => {
+      component.query = 'a.b';
+      expect(component.highlightParts('axb a.b')).toEqual([
+        { text: 'axb ', match: false },
+        { text: 'a.b', match: true },
+      ]);
+    });
+  });
+});
+
+describe('SearchTableComponent template', () => {
+  let fixture: ComponentFixture<SearchTableComponent>;
+
+  const render = (query: string, description: string) => {
+    fixture.componentRef.setInput('data', [
+      { format_version: 'FV2510', pruefidentifikator: '11001', description } as SearchItem,
+    ]);
+    fixture.componentRef.setInput('query', query);
+    fixture.detectChanges();
+    // the description cell is the only mat-cell with whitespace-pre-wrap
+    return fixture.nativeElement.querySelector('mat-cell.whitespace-pre-wrap') as HTMLElement;
+  };
+
+  beforeEach(async () => {
+    await TestBed.configureTestingModule({
+      imports: [SearchTableComponent],
+      providers: [provideRouter([])],
+    }).compileComponents();
+    fixture = TestBed.createComponent(SearchTableComponent);
+  });
+
+  it('renders the searched term inside a mark element', () => {
+    const cell = render('bc', 'aBcd');
+    const marks = cell.querySelectorAll('mark');
+    expect(marks.length).toBe(1);
+    expect(marks[0].textContent).toBe('Bc');
+  });
+
+  it('renders no mark when the query is empty', () => {
+    const cell = render('', 'aBcd');
+    expect(cell.querySelectorAll('mark').length).toBe(0);
+  });
+
+  it('adds no whitespace around the cell text in pre-wrap cells', () => {
+    const cell = render('bc', 'aBc');
+    expect(cell.textContent).toBe('aBc');
   });
 });
