@@ -1,5 +1,5 @@
 import type { RequestHandler } from 'express';
-import { loadMcpAuthConfig, requireBearer } from '../mcp/auth';
+import { loadMcpAuthConfig, requireBearer, type McpAuthConfig } from '../mcp/auth';
 
 /**
  * Paths (relative to the `/api` mount) that stay reachable without a token:
@@ -32,6 +32,7 @@ export function requireApiAuth(
 ): RequestHandler {
   const config = loadMcpAuthConfig(env);
   if (config) {
+    warnOnSpaTokenMismatch(env, config);
     const bearer = requireBearer(config, validators);
     return (req, res, next) => (PUBLIC_PATHS.has(req.path) ? next() : bearer(req, res, next));
   }
@@ -46,4 +47,57 @@ export function requireApiAuth(
     '/api must not be public: configure MCP_AUTH0_ISSUER_BASE_URL + MCP_AUTH0_AUDIENCE and/or ' +
       'MCP_ENTRA_TENANT_ID + MCP_ENTRA_AUDIENCE, or set API_AUTH_DISABLED=true for local use.'
   );
+}
+
+/** `api://<id>`, `api://<id>/` and `<id>` all name the same Entra resource; GUIDs ignore case. */
+function normaliseEntraResource(value: string): string {
+  return value
+    .trim()
+    .replace(/^api:\/\//i, '')
+    .replace(/\/+$/, '')
+    .toLowerCase();
+}
+
+/**
+ * Startup check that the tokens the SPA requests will be accepted by the `/api` guard.
+ *
+ * The SPA requests its tokens for `APP_AUTH0_AUDIENCE` and `APP_ENTRA_API_SCOPE`, the guard accepts
+ * the audiences in `MCP_AUTH0_AUDIENCE` / `MCP_ENTRA_AUDIENCE`. They are set separately (one is
+ * frontend runtime config, the other backend config) and must agree: a typo, a trailing slash or a
+ * stale hostname means every `/api` call of a signed-in user gets 401. Only warns: `/mcp` and
+ * the public parts of the app still work, so refusing to start would take more down than it saves.
+ *
+ * - `APP_AUTH0_AUDIENCE` must be exactly one entry of the (comma-separated) `MCP_AUTH0_AUDIENCE`.
+ * - `APP_ENTRA_API_SCOPE` is `<resource>/<scope>`, e.g. `api://<id>/access_as_user`; its resource
+ *   must be one of the `MCP_ENTRA_AUDIENCE` entries, which may be written with or without `api://`.
+ *
+ * Exported for tests.
+ */
+export function warnOnSpaTokenMismatch(env: NodeJS.ProcessEnv, config: McpAuthConfig): void {
+  const auth0Audience = env['APP_AUTH0_AUDIENCE']?.trim();
+  if (auth0Audience) {
+    const accepted = config.providers.find(p => p.kind === 'auth0')?.audiences ?? [];
+    if (!accepted.includes(auth0Audience)) {
+      console.warn(
+        `[api] APP_AUTH0_AUDIENCE "${auth0Audience}" is not one of the accepted Auth0 audiences ` +
+          `(MCP_AUTH0_AUDIENCE: ${accepted.join(', ') || 'not set'}). Every /api call of a user ` +
+          'signed in with Auth0 will be rejected with 401.'
+      );
+    }
+  }
+
+  const entraScope = env['APP_ENTRA_API_SCOPE']?.trim();
+  if (entraScope) {
+    const accepted = config.providers.find(p => p.kind === 'entra')?.audiences ?? [];
+    const slash = entraScope.lastIndexOf('/');
+    const resource = normaliseEntraResource(slash > 0 ? entraScope.slice(0, slash) : entraScope);
+    if (!accepted.some(a => normaliseEntraResource(a) === resource)) {
+      console.warn(
+        `[api] APP_ENTRA_API_SCOPE "${entraScope}" does not name one of the accepted Entra ` +
+          `audiences (MCP_ENTRA_AUDIENCE: ${accepted.join(', ') || 'not set'}; expected ` +
+          'api://<audience>/access_as_user). Every /api call of a user signed in with Microsoft ' +
+          'will be rejected with 401.'
+      );
+    }
+  }
 }
