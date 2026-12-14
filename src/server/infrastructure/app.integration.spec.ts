@@ -115,6 +115,17 @@ describe('createApp wiring', () => {
     }
   );
 
+  it.each(['/api/health/', '/api/datenstand/', '/api/%64atenstand', '/api/%68ealth'])(
+    'does not treat %s as a public path',
+    async path => {
+      expect((await fetch(`${baseUrl}${path}`)).status).toBe(401);
+    }
+  );
+
+  it('requires a token for HEAD /api/formate', async () => {
+    expect((await fetch(`${baseUrl}/api/formate`, { method: 'HEAD' })).status).toBe(401);
+  });
+
   it.each([
     ['/api/datenstand', 'datenstand'],
     ['/api/health', 'health'],
@@ -145,5 +156,46 @@ describe('createApp wiring', () => {
   it('still requires a token for the actual cross-origin request', async () => {
     const res = await fetch(`${baseUrl}/api/formate`, { headers: { origin: ORIGIN } });
     expect(res.status).toBe(401);
+  });
+});
+
+describe('createApp auth configuration', () => {
+  const saved = { ...process.env };
+
+  afterEach(() => {
+    process.env = { ...saved };
+    jest.restoreAllMocks();
+  });
+
+  it('parses the MCP_* configuration once for /api and /mcp, so its warnings appear once', () => {
+    const warn = jest.spyOn(console, 'warn').mockImplementation(() => undefined);
+    process.env = {
+      ...saved,
+      MCP_AUTH0_ISSUER_BASE_URL: ISSUER,
+      MCP_AUTH0_AUDIENCE: AUDIENCE,
+      // Not one of the Auth0 audiences: loadMcpAuthConfig warns about it.
+      MCP_RESOURCE: 'https://elsewhere.example/mcp',
+    };
+    createApp({
+      configScript: '',
+      distFolder: '/nonexistent',
+      isDatabaseReady: () => true,
+      mcp: { services: {} as McpServices },
+    });
+    const resourceWarnings = warn.mock.calls.filter(([message]) =>
+      String(message).includes('MCP_RESOURCE')
+    );
+    expect(resourceWarnings).toHaveLength(1);
+  });
+
+  it('still refuses to start without a provider and without the opt-out', () => {
+    jest.spyOn(console, 'warn').mockImplementation(() => undefined);
+    process.env = { ...saved };
+    for (const key of Object.keys(process.env).filter(k => /^(MCP_|API_AUTH_DISABLED)/.test(k))) {
+      delete process.env[key];
+    }
+    expect(() =>
+      createApp({ configScript: '', distFolder: '/nonexistent', isDatabaseReady: () => true })
+    ).toThrow(/API_AUTH_DISABLED/);
   });
 });
