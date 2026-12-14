@@ -1,68 +1,78 @@
 @let n = node();
+<!--
+  The treeitem owns its group (nested, per WAI-ARIA), so its key and click handlers only act on
+  events from its own row: see onKeydown and onClick.
+-->
 <div
   role="treeitem"
   [attr.tabindex]="state.tabStop() === n ? 0 : -1"
-  [attr.id]="selected() ? 'mig-selected-node' : null"
+  [attr.aria-label]="n.key + ' ' + n.name"
   [attr.aria-expanded]="n.children.length ? expanded() : null"
   [attr.aria-selected]="selected()"
   [attr.aria-level]="depth() + 1"
-  (click)="select()"
+  (click)="onClick($event)"
   (keydown)="onKeydown($event)"
   (focus)="state.focused.set(n)"
-  class="flex items-center gap-2 pr-3 py-1 rounded-lg cursor-pointer text-sm transition-colors focus:outline-none focus:ring-2 focus:ring-hf-dunkel-rose"
-  [class.bg-hf-grell-rose]="selected()"
-  [class.hover:bg-hf-weiss-rose]="!selected()"
-  [style.padding-left.rem]="0.25 + depth() * 1.1">
-  @if (n.children.length) {
-    <!-- Mouse only (24px target); the keyboard opens and closes with the arrow keys. -->
-    <button
-      type="button"
-      tabindex="-1"
-      (click)="toggle($event)"
-      class="w-6 h-6 flex-none flex items-center justify-center rounded hover:bg-hf-pastell-rose text-hf-text-color transition-transform duration-150"
-      [class.rotate-90]="expanded()"
-      [attr.aria-label]="expanded() ? 'Zuklappen' : 'Aufklappen'">
-      ▸
-    </button>
-  } @else {
-    <span class="w-6 flex-none"></span>
-  }
-
-  <span
-    class="flex-none w-11 text-center text-[10px] uppercase tracking-wide font-semibold py-0.5 rounded"
-    [class]="
-      n.type === 'segment_group'
-        ? 'bg-hf-dunkel-blau text-white'
-        : n.type === 'segment'
-          ? 'bg-hf-pastell-blau text-hf-weiches-schwarz'
-          : n.type === 'code'
-            ? 'bg-hf-pastell-gelb text-hf-weiches-schwarz'
-            : 'bg-hf-neutral-grau text-hf-weiches-schwarz'
-    ">
-    {{ typeLabels[n.type] }}
-  </span>
-  <span class="font-mono font-semibold text-hf-weiches-schwarz">{{ n.key }}</span>
-  <span class="truncate text-hf-text-color">{{ n.name }}</span>
-
-  <span class="ml-auto flex-none flex items-center gap-1.5 font-mono text-xs text-hf-text-color">
-    @if (n.formatSpecification) {
-      <span class="opacity-70" title="Format">{{ n.formatSpecification }}</span>
+  class="focus:outline-none [&:focus>[data-row]]:ring-2 [&:focus>[data-row]]:ring-inset [&:focus>[data-row]]:ring-hf-dunkel-rose">
+  <div
+    data-row
+    [attr.id]="selected() ? 'mig-selected-node' : null"
+    class="flex items-center gap-2 pr-3 py-1 rounded-lg cursor-pointer text-sm transition-colors"
+    [class.bg-hf-grell-rose]="selected()"
+    [class.hover:bg-hf-weiss-rose]="!selected()"
+    [style.padding-left.rem]="0.25 + depth() * 1.1">
+    @if (n.children.length) {
+      <!--
+      Mouse only, 24px target, not focusable: the keyboard opens and closes with the arrow keys,
+      and the treeitem's aria-expanded tells assistive technology. onClick handles its clicks.
+    -->
+      <span
+        data-expander
+        aria-hidden="true"
+        class="w-6 h-6 flex-none flex items-center justify-center rounded hover:bg-hf-pastell-rose text-hf-text-color transition-transform duration-150"
+        [class.rotate-90]="expanded()">
+        ▸
+      </span>
+    } @else {
+      <span class="w-6 flex-none"></span>
     }
-    @if (n.maxRepSpecification !== undefined) {
-      <span class="opacity-70" title="Maximale Wiederholungen">×{{ n.maxRepSpecification }}</span>
-    }
+
     <span
-      class="w-5 text-center py-0.5 rounded font-semibold bg-hf-pastell-mint text-hf-dunkel-mint"
-      title="Status">
-      {{ n.statusSpecification }}
+      class="flex-none w-11 text-center text-[10px] uppercase tracking-wide font-semibold py-0.5 rounded"
+      [class]="
+        n.type === 'segment_group'
+          ? 'bg-hf-dunkel-blau text-white'
+          : n.type === 'segment'
+            ? 'bg-hf-pastell-blau text-hf-weiches-schwarz'
+            : n.type === 'code'
+              ? 'bg-hf-pastell-gelb text-hf-weiches-schwarz'
+              : 'bg-hf-neutral-grau text-hf-weiches-schwarz'
+      ">
+      {{ typeLabels[n.type] }}
     </span>
-  </span>
-</div>
+    <span class="font-mono font-semibold text-hf-weiches-schwarz">{{ n.key }}</span>
+    <span class="truncate text-hf-text-color">{{ n.name }}</span>
 
-@if (expanded()) {
-  <div role="group">
-    @for (child of n.children; track $index) {
-      <app-mig-tree-node [node]="child" [depth]="depth() + 1" (picked)="picked.emit($event)" />
-    }
+    <span class="ml-auto flex-none flex items-center gap-1.5 font-mono text-xs text-hf-text-color">
+      @if (n.formatSpecification) {
+        <span class="opacity-70" title="Format">{{ n.formatSpecification }}</span>
+      }
+      @if (n.maxRepSpecification !== undefined) {
+        <span class="opacity-70" title="Maximale Wiederholungen">×{{ n.maxRepSpecification }}</span>
+      }
+      <span
+        class="w-5 text-center py-0.5 rounded font-semibold bg-hf-pastell-mint text-hf-dunkel-mint"
+        title="Status">
+        {{ n.statusSpecification }}
+      </span>
+    </span>
   </div>
-}
+
+  @if (expanded()) {
+    <div role="group">
+      @for (child of n.children; track $index) {
+        <app-mig-tree-node [node]="child" [depth]="depth() + 1" (picked)="picked.emit($event)" />
+      }
+    </div>
+  }
+</div>

@@ -213,22 +213,22 @@ describe('MigPageComponent', () => {
     );
     items()[0].focus();
     await press('ArrowDown');
-    expect(document.activeElement?.textContent).toContain('SG1');
+    expect(document.activeElement?.getAttribute('aria-label')).toContain('SG1');
     expect(document.activeElement?.getAttribute('tabindex')).toBe('0');
     // SG1 is open at load: Right goes to its first child.
     await press('ArrowRight');
-    expect(document.activeElement?.textContent).toContain('RFF');
+    expect(document.activeElement?.getAttribute('aria-label')).toContain('RFF');
     await press('ArrowLeft');
-    expect(document.activeElement?.textContent).toContain('SG1');
+    expect(document.activeElement?.getAttribute('aria-label')).toContain('SG1');
     await press('End'); // the last visible item: SG2 is open
-    expect(document.activeElement?.textContent).toContain('NAD');
+    expect(document.activeElement?.getAttribute('aria-label')).toContain('NAD');
     await press('Home');
-    expect(document.activeElement?.textContent).toContain('UNH');
+    expect(document.activeElement?.getAttribute('aria-label')).toContain('UNH');
     await press('ArrowDown');
     await press('ArrowDown');
     await press('ArrowDown');
     await press('ArrowDown');
-    expect(document.activeElement?.textContent).toContain('SG2');
+    expect(document.activeElement?.getAttribute('aria-label')).toContain('SG2');
 
     await press('Enter');
     const sg2 = page.tree()!.nodes[2];

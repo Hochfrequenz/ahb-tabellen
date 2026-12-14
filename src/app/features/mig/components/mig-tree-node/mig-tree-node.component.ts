@@ -52,6 +52,8 @@ export class MigTreeNodeComponent {
    * parent, Home/End to the first/last item, Enter/Space select.
    */
   onKeydown(event: KeyboardEvent): void {
+    // Keys on a child item bubble through this one: that item handles them.
+    if (event.target !== event.currentTarget) return;
     if (event.key === 'Enter' || event.key === ' ') {
       event.preventDefault(); // Space must not scroll the page
       this.select();
@@ -70,9 +72,15 @@ export class MigTreeNodeComponent {
     );
   }
 
-  /** From the expander's click: toggles without selecting the row. */
-  toggle(event: Event): void {
-    event.stopPropagation();
-    this.state.toggle(this.node());
+  /** A click in this item's own row: the expander toggles, anywhere else selects. */
+  onClick(event: MouseEvent): void {
+    const target = event.target as HTMLElement;
+    // Clicks in a child item bubble through this one: that item handles them.
+    if (target.closest('[role="treeitem"]') !== event.currentTarget) return;
+    if (target.closest('[data-expander]')) {
+      this.state.toggle(this.node());
+    } else {
+      this.select();
+    }
   }
 }
