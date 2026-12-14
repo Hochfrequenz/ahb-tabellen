@@ -121,16 +121,33 @@ describe('warnOnSpaTokenMismatch', () => {
 
   it.each([
     ['GUID audience', ENTRA.MCP_ENTRA_AUDIENCE],
-    ['api:// audience', `api://${ENTRA.MCP_ENTRA_AUDIENCE}`],
-    ['one entry of a list', `api://old-app, ${ENTRA.MCP_ENTRA_AUDIENCE}`],
+    ['one entry of a list', `00000000-0000-0000-0000-000000000000, ${ENTRA.MCP_ENTRA_AUDIENCE}`],
   ])('is silent when APP_ENTRA_API_SCOPE names the accepted Entra audience (%s)', (_, aud) => {
     check({
       ...BOTH,
       MCP_ENTRA_AUDIENCE: aud,
       MCP_RESOURCE: 'https://host/mcp',
-      APP_ENTRA_API_SCOPE: `api://${ENTRA.MCP_ENTRA_AUDIENCE.toUpperCase()}/access_as_user`,
+      APP_ENTRA_API_SCOPE: `api://${ENTRA.MCP_ENTRA_AUDIENCE}/access_as_user`,
     });
     expect(warn).not.toHaveBeenCalled();
+  });
+
+  it('warns about an api:// MCP_ENTRA_AUDIENCE entry, which no v2 token matches', () => {
+    check({
+      ...BOTH,
+      MCP_ENTRA_AUDIENCE: `api://${ENTRA.MCP_ENTRA_AUDIENCE}`,
+      APP_ENTRA_API_SCOPE: `api://${ENTRA.MCP_ENTRA_AUDIENCE}/access_as_user`,
+    });
+    // One warning for the api:// entry, one because the scope's client id is not accepted.
+    expect(warn).toHaveBeenCalledTimes(2);
+    expect(warn.mock.calls[0][0]).toMatch(/MCP_ENTRA_AUDIENCE entry "api:\/\//);
+    expect(warn.mock.calls[1][0]).toMatch(/APP_ENTRA_API_SCOPE/);
+  });
+
+  it('warns about an api:// MCP_ENTRA_AUDIENCE entry even without APP_ENTRA_API_SCOPE', () => {
+    check({ ...BOTH, MCP_ENTRA_AUDIENCE: `api://${ENTRA.MCP_ENTRA_AUDIENCE}` });
+    expect(warn).toHaveBeenCalledTimes(1);
+    expect(warn.mock.calls[0][0]).toMatch(/Application ID URI/);
   });
 
   it('warns when APP_ENTRA_API_SCOPE names a different Entra app', () => {

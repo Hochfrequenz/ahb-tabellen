@@ -49,15 +49,6 @@ export function requireApiAuth(
   );
 }
 
-/** `api://<id>`, `api://<id>/` and `<id>` all name the same Entra resource; GUIDs ignore case. */
-function normaliseEntraResource(value: string): string {
-  return value
-    .trim()
-    .replace(/^api:\/\//i, '')
-    .replace(/\/+$/, '')
-    .toLowerCase();
-}
-
 /**
  * Startup check that the tokens the SPA requests will be accepted by the `/api` guard.
  *
@@ -68,8 +59,11 @@ function normaliseEntraResource(value: string): string {
  * the public parts of the app still work, so refusing to start would take more down than it saves.
  *
  * - `APP_AUTH0_AUDIENCE` must be exactly one entry of the (comma-separated) `MCP_AUTH0_AUDIENCE`.
- * - `APP_ENTRA_API_SCOPE` is `<resource>/<scope>`, e.g. `api://<id>/access_as_user`; its resource
- *   must be one of the `MCP_ENTRA_AUDIENCE` entries, which may be written with or without `api://`.
+ * - `APP_ENTRA_API_SCOPE` is `<resource>/<scope>`, e.g. `api://<id>/access_as_user`. v2 access
+ *   tokens for it carry `aud = <id>` (the bare client id, without `api://`), so `<id>` must be
+ *   one of the `MCP_ENTRA_AUDIENCE` entries exactly as configured.
+ * - An `MCP_ENTRA_AUDIENCE` entry starting with `api://` matches no v2 token's `aud` and is
+ *   warned about on its own.
  *
  * Exported for tests.
  */
@@ -86,12 +80,26 @@ export function warnOnSpaTokenMismatch(env: NodeJS.ProcessEnv, config: McpAuthCo
     }
   }
 
+  const entraAudiences = config.providers.find(p => p.kind === 'entra')?.audiences ?? [];
+  for (const audience of entraAudiences.filter(a => /^api:\/\//i.test(a))) {
+    console.warn(
+      `[api] MCP_ENTRA_AUDIENCE entry "${audience}" is an Application ID URI. v2 access tokens ` +
+        'carry the bare client id as `aud`, so no token will match it; configure the client id ' +
+        `("${audience.replace(/^api:\/\//i, '')}") instead.`
+    );
+  }
+
   const entraScope = env['APP_ENTRA_API_SCOPE']?.trim();
   if (entraScope) {
-    const accepted = config.providers.find(p => p.kind === 'entra')?.audiences ?? [];
+    const accepted = entraAudiences;
+    // `api://<id>/access_as_user` -> `<id>`. Only the scope side is normalised: the audiences are
+    // compared exactly as configured, because that is how the token validator compares them.
     const slash = entraScope.lastIndexOf('/');
-    const resource = normaliseEntraResource(slash > 0 ? entraScope.slice(0, slash) : entraScope);
-    if (!accepted.some(a => normaliseEntraResource(a) === resource)) {
+    const resource = (slash > 0 ? entraScope.slice(0, slash) : entraScope).replace(
+      /^api:\/\//i,
+      ''
+    );
+    if (!accepted.includes(resource)) {
       console.warn(
         `[api] APP_ENTRA_API_SCOPE "${entraScope}" does not name one of the accepted Entra ` +
           `audiences (MCP_ENTRA_AUDIENCE: ${accepted.join(', ') || 'not set'}; expected ` +
