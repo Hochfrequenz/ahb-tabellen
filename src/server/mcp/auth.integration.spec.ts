@@ -28,8 +28,18 @@ const ENTRA_AUDIENCE = 'api://ahb-mcp';
 const config: McpAuthConfig = {
   resource: AUTH0_AUDIENCE,
   providers: [
-    { kind: 'auth0', issuer: AUTH0_ISSUER, issuerBaseURL: AUTH0_ISSUER, audience: AUTH0_AUDIENCE },
-    { kind: 'entra', issuer: ENTRA_ISSUER, issuerBaseURL: ENTRA_ISSUER, audience: ENTRA_AUDIENCE },
+    {
+      kind: 'auth0',
+      issuer: AUTH0_ISSUER,
+      issuerBaseURL: AUTH0_ISSUER,
+      audiences: [AUTH0_AUDIENCE],
+    },
+    {
+      kind: 'entra',
+      issuer: ENTRA_ISSUER,
+      issuerBaseURL: ENTRA_ISSUER,
+      audiences: [ENTRA_AUDIENCE],
+    },
   ],
 };
 
@@ -148,6 +158,91 @@ describe('MCP bearer auth (real middleware, dual issuer, HTTP)', () => {
     const valid = signHs256(validClaims(AUTH0_ISSUER, AUTH0_AUDIENCE));
     const tampered = valid.slice(0, -3) + 'xxx';
     const res = await call(tampered);
+    expect(res.status).toBe(401);
+  });
+});
+
+/**
+ * The migration case: one provider accepting both the retired and the canonical audience, driven
+ * through the real middleware. An audience is an OAuth resource identifier rather than a URL a
+ * client follows, so no HTTP redirect can move a client off the old one - only this overlap can.
+ */
+describe('MCP bearer auth (audience overlap during a hostname migration)', () => {
+  const RETIRED_AUDIENCE = 'https://old-host/mcp';
+  const CANONICAL_AUDIENCE = 'https://new-host/mcp';
+
+  const overlapConfig: McpAuthConfig = {
+    resource: CANONICAL_AUDIENCE,
+    providers: [
+      {
+        kind: 'auth0',
+        issuer: AUTH0_ISSUER,
+        issuerBaseURL: AUTH0_ISSUER,
+        audiences: [CANONICAL_AUDIENCE, RETIRED_AUDIENCE],
+      },
+    ],
+  };
+
+  let server: Server;
+  let baseUrl: string;
+
+  beforeAll(done => {
+    const validators: Map<string, RequestHandler> = new Map([
+      [
+        AUTH0_ISSUER,
+        auth({
+          issuer: AUTH0_ISSUER,
+          audience: overlapConfig.providers[0].audiences,
+          secret: SECRET,
+          tokenSigningAlg: 'HS256',
+        }),
+      ],
+    ]);
+
+    const app = express();
+    app.get('/mcp', requireBearer(overlapConfig, validators), (_req, res) => {
+      res.status(200).json({ ok: true });
+    });
+
+    server = app.listen(0, () => {
+      const { port } = server.address() as AddressInfo;
+      baseUrl = `http://127.0.0.1:${port}`;
+      done();
+    });
+  });
+
+  afterAll(done => {
+    server.close(() => done());
+  });
+
+  const call = (token: string): Promise<Response> =>
+    fetch(`${baseUrl}/mcp`, { headers: { authorization: `Bearer ${token}` } });
+
+  it('accepts a token carrying the new canonical audience', async () => {
+    const res = await call(signHs256(validClaims(AUTH0_ISSUER, CANONICAL_AUDIENCE)));
+    expect(res.status).toBe(200);
+  });
+
+  it('still accepts the retired audience, so existing clients keep working', async () => {
+    const res = await call(signHs256(validClaims(AUTH0_ISSUER, RETIRED_AUDIENCE)));
+    expect(res.status).toBe(200);
+  });
+
+  it('accepts a token whose aud is an ARRAY containing one accepted audience', async () => {
+    const res = await call(
+      signHs256({
+        iss: AUTH0_ISSUER,
+        aud: ['https://unrelated/api', RETIRED_AUDIENCE],
+        sub: 'user-1',
+        iat: nowSeconds(),
+        exp: nowSeconds() + 3600,
+      })
+    );
+    expect(res.status).toBe(200);
+  });
+
+  it('still rejects an audience on neither side of the migration', async () => {
+    const res = await call(signHs256(validClaims(AUTH0_ISSUER, 'https://evil/mcp')));
     expect(res.status).toBe(401);
   });
 });
