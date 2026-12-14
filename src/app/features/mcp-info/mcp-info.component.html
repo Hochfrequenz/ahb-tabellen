@@ -24,20 +24,16 @@
       <app-tabs [tabs]="allTabs" label="Alle fünf" idPrefix="mcp-all" [(active)]="activeAll">
         @switch (activeAll()) {
           @case (0) {
-            <pre
-              class="mt-1 rounded-lg bg-hf-weiss-rose border border-hf-grell-rose px-3 py-2 font-mono text-xs overflow-x-auto"><code>{{ claudeAll }}</code></pre>
+            <app-code-block [text]="claudeAll" />
           }
           @case (1) {
-            <pre
-              class="mt-1 rounded-lg bg-hf-weiss-rose border border-hf-grell-rose px-3 py-2 font-mono text-xs overflow-x-auto"><code>{{ claudeCodeAll }}</code></pre>
+            <app-code-block [text]="claudeCodeAll" />
           }
           @case (2) {
-            <pre
-              class="mt-1 rounded-lg bg-hf-weiss-rose border border-hf-grell-rose px-3 py-2 font-mono text-xs overflow-x-auto"><code>{{ vscodeAll }}</code></pre>
+            <app-code-block [text]="vscodeAll" />
           }
           @case (3) {
-            <pre
-              class="mt-1 rounded-lg bg-hf-weiss-rose border border-hf-grell-rose px-3 py-2 font-mono text-xs overflow-x-auto"><code>{{ opencodeAll }}</code></pre>
+            <app-code-block [text]="opencodeAll" />
           }
         }
       </app-tabs>
@@ -50,25 +46,25 @@
         @switch (activeOwn()) {
           @case (0) {
             <a
-              class="inline-flex items-center gap-1 font-medium text-hf-dunkel-blau hover:underline"
+              class="font-medium text-hf-dunkel-blau hover:underline"
               target="_blank"
               rel="noopener noreferrer"
               href="https://modelcontextprotocol.io/docs/tutorials/use-remote-mcp-server"
               >Claude
               <span class="opacity-60">(claude.ai &amp; Claude Desktop - „Custom Connectors“)</span>
-              <span class="mdi mdi-open-in-new text-base"></span
+              <span class="mdi mdi-open-in-new align-middle text-base"></span
             ></a>
           }
           @case (1) {
             <a
-              class="inline-flex items-center gap-1 font-medium text-hf-dunkel-blau hover:underline"
+              class="font-medium text-hf-dunkel-blau hover:underline"
               target="_blank"
               rel="noopener noreferrer"
               href="https://code.claude.com/docs/en/mcp"
-              >Claude Code (Terminal) <span class="mdi mdi-open-in-new text-base"></span
+              >Claude Code (Terminal)
+              <span class="mdi mdi-open-in-new align-middle text-base"></span
             ></a>
-            <pre
-              class="mt-1 rounded-lg bg-hf-weiss-rose border border-hf-grell-rose px-3 py-2 font-mono text-xs overflow-x-auto"><code>{{ claudeCodeOwn }}</code></pre>
+            <app-code-block [text]="claudeCodeOwn" />
             <p class="text-xs md:text-sm mt-1 opacity-70">
               Danach im Claude-Prompt <code class="font-mono">/mcp</code> öffnen und „Authenticate“
               wählen (öffnet das Login-Fenster).
@@ -76,36 +72,34 @@
           }
           @case (2) {
             <a
-              class="inline-flex items-center gap-1 font-medium text-hf-dunkel-blau hover:underline"
+              class="font-medium text-hf-dunkel-blau hover:underline"
               target="_blank"
               rel="noopener noreferrer"
               href="https://code.visualstudio.com/docs/copilot/chat/mcp-servers"
-              >GitHub Copilot in VS Code <span class="mdi mdi-open-in-new text-base"></span
+              >GitHub Copilot in VS Code
+              <span class="mdi mdi-open-in-new align-middle text-base"></span
             ></a>
             <p class="text-xs md:text-sm mt-1 opacity-70">
               In <code class="font-mono">.vscode/mcp.json</code> (oder die
               <code class="font-mono">mcp.json</code> des Benutzers) eintragen:
             </p>
-            <pre
-              class="mt-1 rounded-lg bg-hf-weiss-rose border border-hf-grell-rose px-3 py-2 font-mono text-xs overflow-x-auto"><code>{{ vscodeOwn }}</code></pre>
+            <app-code-block [text]="vscodeOwn" />
           }
           @case (3) {
             <a
-              class="inline-flex items-center gap-1 font-medium text-hf-dunkel-blau hover:underline"
+              class="font-medium text-hf-dunkel-blau hover:underline"
               target="_blank"
               rel="noopener noreferrer"
               href="https://opencode.ai/docs/mcp-servers/"
-              >opencode <span class="mdi mdi-open-in-new text-base"></span
+              >opencode <span class="mdi mdi-open-in-new align-middle text-base"></span
             ></a>
             <p class="text-xs md:text-sm mt-1 opacity-70">
               In deine <code class="font-mono">opencode.json</code> eintragen (Repo-Root oder global
               unter <code class="font-mono">~/.config/opencode/opencode.json</code>):
             </p>
-            <pre
-              class="mt-1 rounded-lg bg-hf-weiss-rose border border-hf-grell-rose px-3 py-2 font-mono text-xs overflow-x-auto"><code>{{ opencodeConfig }}</code></pre>
+            <app-code-block [text]="opencodeConfig" />
             <p class="text-xs md:text-sm mt-1 opacity-70">Danach einmalig anmelden:</p>
-            <pre
-              class="mt-1 rounded-lg bg-hf-weiss-rose border border-hf-grell-rose px-3 py-2 font-mono text-xs overflow-x-auto"><code>{{ opencodeAuth }}</code></pre>
+            <app-code-block [text]="opencodeAuth" />
           }
         }
       </app-tabs>

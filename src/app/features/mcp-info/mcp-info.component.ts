@@ -3,6 +3,7 @@ import { RouterLink } from '@angular/router';
 import { Title } from '@angular/platform-browser';
 import { FooterComponent } from '../../shared/components/footer/footer.component';
 import { CopyButtonComponent } from '../../shared/components/copy-button/copy-button.component';
+import { CodeBlockComponent } from '../../shared/components/code-block/code-block.component';
 import { TabsComponent } from '../../shared/components/tabs/tabs.component';
 import { MCP_FAMILY, OWN_SLUG } from '../../shared/mcp-family';
 
@@ -20,7 +21,7 @@ export const MCP_CLIENTS = ['Claude', 'Claude Code', 'VS Code', 'opencode'] as c
 @Component({
   selector: 'app-mcp-info',
   standalone: true,
-  imports: [RouterLink, FooterComponent, CopyButtonComponent, TabsComponent],
+  imports: [RouterLink, FooterComponent, CopyButtonComponent, CodeBlockComponent, TabsComponent],
   changeDetection: ChangeDetectionStrategy.Eager,
   templateUrl: './mcp-info.component.html',
 })

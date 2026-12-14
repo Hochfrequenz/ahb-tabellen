@@ -101,6 +101,37 @@ describe('McpInfoComponent', () => {
     });
   });
 
+  it('has one copy button per code block, each copying exactly its block text', async () => {
+    const writeText = jest.fn().mockResolvedValue(undefined);
+    Object.assign(navigator, { clipboard: { writeText } });
+    let blocks = 0;
+    for (const list of [0, 1]) {
+      for (let i = 0; i < 4; i++) {
+        const tab = el.querySelectorAll('[role="tablist"]')[list].querySelectorAll('[role="tab"]')[
+          i
+        ];
+        (tab as HTMLElement).click();
+        fixture.detectChanges();
+        const panel = el.querySelectorAll('[role="tabpanel"]')[list];
+        const codeBlocks = Array.from(panel.querySelectorAll('app-code-block'));
+        if (list === 1 && i === 0)
+          expect(codeBlocks.length).toBe(0); // Claude: link only
+        else expect(codeBlocks.length).toBeGreaterThan(0);
+        expect(panel.querySelectorAll('pre').length).toBe(codeBlocks.length);
+        for (const cb of codeBlocks) {
+          const buttons = cb.querySelectorAll('app-copy-button button');
+          expect(buttons.length).toBe(1);
+          writeText.mockClear();
+          (buttons[0] as HTMLButtonElement).click();
+          await Promise.resolve();
+          expect(writeText).toHaveBeenCalledWith(cb.querySelector('pre')!.textContent);
+          blocks++;
+        }
+      }
+    }
+    expect(blocks).toBe(4 + 4);
+  });
+
   it('lists only the four verified clients and links the manuals in the setup tabs', () => {
     const tabs = Array.from(el.querySelectorAll('[role="tab"]')).map(t => t.textContent?.trim());
     expect(tabs).toEqual([
