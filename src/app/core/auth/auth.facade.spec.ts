@@ -452,15 +452,39 @@ describe('AuthFacade', () => {
         expect(msal.acquireTokenRedirect).toHaveBeenCalledTimes(1);
       });
 
-      it('errors when the redirect itself fails, and retries on a later call', async () => {
+      it('errors with its own cause when the redirect itself fails (logged), and retries later', async () => {
         const failure = new Error('redirect failed');
+        const errorSpy = jest.spyOn(console, 'error').mockImplementation(() => undefined);
         const { facade, msal } = await msalFacade({
           acquireTokenSilent: interactionRequired(),
           acquireTokenRedirect: jest.fn().mockRejectedValue(failure),
         });
-        await expect(firstValueFrom(facade.getAccessToken())).rejects.toBe(failure);
-        await expect(firstValueFrom(facade.getAccessToken())).rejects.toBe(failure);
+        await expect(firstValueFrom(facade.getAccessToken())).rejects.toBeInstanceOf(
+          InteractionRequiredAuthError
+        );
+        await expect(firstValueFrom(facade.getAccessToken())).rejects.toBeInstanceOf(
+          InteractionRequiredAuthError
+        );
         expect(msal.acquireTokenRedirect).toHaveBeenCalledTimes(2);
+        expect(errorSpy).toHaveBeenCalledWith(expect.stringMatching(/Redirect/), failure);
+        errorSpy.mockRestore();
+      });
+
+      it('gives every concurrent caller its own cause when the redirect is refused', async () => {
+        sessionStorage.setItem('ahb.apiReauthAt', String(Date.now() - 1_000));
+        const first = new InteractionRequiredAuthError('interaction_required', 'first');
+        const second = new InteractionRequiredAuthError('interaction_required', 'second');
+        const { facade, msal } = await msalFacade({
+          acquireTokenSilent: jest.fn().mockRejectedValueOnce(first).mockRejectedValueOnce(second),
+        });
+        const results = await Promise.all([
+          firstValueFrom(facade.getAccessToken()).catch((error: unknown) => error),
+          firstValueFrom(facade.getAccessToken()).catch((error: unknown) => error),
+        ]);
+        expect(results).toEqual([first, second]);
+        expect(results[0]).toBe(first);
+        expect(results[1]).toBe(second);
+        expect(msal.acquireTokenRedirect).not.toHaveBeenCalled();
       });
     });
 
@@ -588,13 +612,20 @@ describe('AuthFacade', () => {
 
     describe('recoverFromUnauthorized (the API answered 401)', () => {
       const KEY = 'ahb.apiUnauthorizedReauthAt';
+      const GAVE_UP = 'ahb.apiUnauthorizedReauthGaveUp';
       const cause = new Error('401');
+      let errorSpy: jest.SpyInstance;
 
       function settle(obs: Observable<never>): Promise<unknown> {
         return settleOrPending(obs as Observable<string | null>);
       }
 
-      beforeEach(() => window.history.replaceState(null, '', '/some/page?x=1'));
+      beforeEach(() => {
+        window.history.replaceState(null, '', '/some/page?x=1');
+        errorSpy = jest.spyOn(console, 'error').mockImplementation(() => undefined);
+      });
+
+      afterEach(() => errorSpy.mockRestore());
 
       it('sends an Auth0 user to Auth0 sign-in and never settles', async () => {
         const { facade, auth0 } = createFacade(false, makeAuth0({ user$: of(auth0User) }));
@@ -613,13 +644,43 @@ describe('AuthFacade', () => {
         expect(sessionStorage.getItem(POST_LOGIN_TARGET_KEY)).toBe('/some/page?x=1');
       });
 
-      it('redirects at most once per minute: a second 401 right after surfaces the error', async () => {
-        sessionStorage.setItem(KEY, String(Date.now() - 30_000));
+      it('gives up for the session when a 401 follows a 401-triggered re-auth within 5 minutes', async () => {
+        sessionStorage.setItem(KEY, String(Date.now() - 4 * 60_000));
         const { facade, auth0 } = createFacade(false, makeAuth0({ user$: of(auth0User) }));
         await expect(settle(facade.recoverFromUnauthorized(cause))).resolves.toEqual({
           error: cause,
         });
         expect(auth0.loginWithRedirect).not.toHaveBeenCalled();
+        expect(sessionStorage.getItem(GAVE_UP)).not.toBeNull();
+        expect(errorSpy).toHaveBeenCalledTimes(1);
+      });
+
+      it('never redirects again once it gave up, however much later the next 401 comes', async () => {
+        sessionStorage.setItem(GAVE_UP, '1');
+        sessionStorage.setItem(KEY, String(Date.now() - 24 * 60 * 60_000));
+        const { facade, auth0 } = createFacade(false, makeAuth0({ user$: of(auth0User) }));
+        await expect(settle(facade.recoverFromUnauthorized(cause))).resolves.toEqual({
+          error: cause,
+        });
+        await expect(settle(facade.recoverFromUnauthorized(cause))).resolves.toEqual({
+          error: cause,
+        });
+        expect(auth0.loginWithRedirect).not.toHaveBeenCalled();
+      });
+
+      it('an explicit sign-in lifts the give-up', () => {
+        sessionStorage.setItem(GAVE_UP, '1');
+        const { facade } = createFacade(false);
+        facade.login('auth0');
+        expect(sessionStorage.getItem(GAVE_UP)).toBeNull();
+      });
+
+      it('redirects again when the previous 401-triggered re-auth is long past', async () => {
+        sessionStorage.setItem(KEY, String(Date.now() - 6 * 60_000));
+        const { facade, auth0 } = createFacade(false, makeAuth0({ user$: of(auth0User) }));
+        await expect(settle(facade.recoverFromUnauthorized(cause))).resolves.toBe('pending');
+        expect(auth0.loginWithRedirect).toHaveBeenCalledTimes(1);
+        expect(sessionStorage.getItem(GAVE_UP)).toBeNull();
       });
 
       it('is not reset by a successful token fetch, so a backend that rejects every token cannot loop', async () => {
@@ -632,6 +693,20 @@ describe('AuthFacade', () => {
           error: cause,
         });
         expect(auth0.loginWithRedirect).not.toHaveBeenCalled();
+      });
+
+      it('gives every concurrent caller its own cause when refused', async () => {
+        sessionStorage.setItem(GAVE_UP, '1');
+        const first = new Error('first 401');
+        const second = new Error('second 401');
+        const { facade } = createFacade(false, makeAuth0({ user$: of(auth0User) }));
+        const results = await Promise.all([
+          settle(facade.recoverFromUnauthorized(first)),
+          settle(facade.recoverFromUnauthorized(second)),
+        ]);
+        expect(results).toEqual([{ error: first }, { error: second }]);
+        expect((results[0] as { error: unknown }).error).toBe(first);
+        expect((results[1] as { error: unknown }).error).toBe(second);
       });
 
       it('surfaces the error without redirecting when nobody is signed in', async () => {
@@ -652,7 +727,7 @@ describe('AuthFacade', () => {
         expect(auth0.loginWithRedirect).not.toHaveBeenCalled();
       });
 
-      it('clears the timestamp and allows a retry when the redirect itself fails', async () => {
+      it('clears the timestamp, re-throws its own cause and allows a retry when the redirect fails', async () => {
         const failure = new Error('redirect failed');
         const { facade, auth0 } = createFacade(
           false,
@@ -662,9 +737,10 @@ describe('AuthFacade', () => {
           })
         );
         await expect(settle(facade.recoverFromUnauthorized(cause))).resolves.toEqual({
-          error: failure,
+          error: cause,
         });
         expect(sessionStorage.getItem(KEY)).toBeNull();
+        expect(errorSpy).toHaveBeenCalledWith(expect.stringMatching(/Redirect/), failure);
         await settle(facade.recoverFromUnauthorized(cause));
         expect(auth0.loginWithRedirect).toHaveBeenCalledTimes(2);
       });

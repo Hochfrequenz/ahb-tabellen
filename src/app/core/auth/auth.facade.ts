@@ -42,8 +42,29 @@ const REAUTH_AT_KEY = 'ahb.apiReauthAt';
  */
 const UNAUTHORIZED_REAUTH_AT_KEY = 'ahb.apiUnauthorizedReauthAt';
 
-/** Within this window a second re-auth redirect is refused, to break redirect loops. */
+/**
+ * sessionStorage flag set once a 401-triggered re-authentication did not help: the backend
+ * rejected the fresh token too. From then on, for the rest of the tab session (or until the user
+ * signs in explicitly), a 401 is passed through instead of redirecting again — otherwise a backend
+ * that rejects every token (a configuration mismatch) would redirect the user over and over.
+ */
+const UNAUTHORIZED_REAUTH_GAVE_UP_KEY = 'ahb.apiUnauthorizedReauthGaveUp';
+
+/** Silent-renewal path: within this window a second re-auth redirect is refused (loop guard). */
 const REAUTH_LOOP_WINDOW_MS = 60_000;
+
+/**
+ * 401 path: a 401 this soon after a 401-triggered redirect means signing in again did not help,
+ * so we give up for the session (see {@link UNAUTHORIZED_REAUTH_GAVE_UP_KEY}). Generous, because
+ * it also has to cover the time the user spends on the sign-in page.
+ */
+const UNAUTHORIZED_INEFFECTIVE_WINDOW_MS = 5 * 60_000;
+
+/** Why a re-authentication is attempted; decides which loop guard applies. */
+type ReauthReason = 'token' | 'unauthorized';
+
+/** Rejection value of a refused re-authentication; each caller turns it into its own `cause`. */
+const REAUTH_REFUSED = Symbol('reauth-refused');
 
 /**
  * Auth0 errors from `getAccessTokenSilently` that only an interactive sign-in can resolve (the
@@ -143,6 +164,8 @@ export class AuthFacade {
       return;
     }
     safeStorageSet(localStorage, ACTIVE_PROVIDER_KEY, provider);
+    // An explicit sign-in is a fresh start: allow 401-triggered re-authentication again.
+    safeStorageRemove(sessionStorage, UNAUTHORIZED_REAUTH_GAVE_UP_KEY);
 
     // safeInternalTarget collapses anything unsafe (and anything absent) to '/', which is also
     // the app root — i.e. "no particular destination", so there is nothing worth carrying.
@@ -218,7 +241,7 @@ export class AuthFacade {
                 }),
                 catchError((error: unknown) =>
                   isAuth0ReloginError(error)
-                    ? defer(() => this.sharedReauth(user, error, REAUTH_AT_KEY))
+                    ? defer(() => this.sharedReauth(user, error, 'token'))
                     : throwError(() => error)
                 )
               )
@@ -232,10 +255,12 @@ export class AuthFacade {
   /**
    * The backend answered 401 to a request that carried one of our tokens: the token was rejected
    * (revoked session, expired between fetch and use, …). Send the user through sign-in again with
-   * the provider of the current session, at most once per minute — if the backend keeps rejecting
-   * fresh tokens (a configuration mismatch), the second 401 surfaces as an error instead of a
-   * redirect loop. Without a signed-in user there is nobody to re-authenticate and `cause` is
-   * re-thrown; the route guard is what sends anonymous users to sign in.
+   * the provider of the current session. If another 401 arrives within five minutes of such a
+   * redirect, signing in again evidently did not help (e.g. the backend rejects every token
+   * because of a configuration mismatch): we log it and stop redirecting for the rest of the tab
+   * session, passing the error through. Without a signed-in user there is nobody to
+   * re-authenticate and `cause` is re-thrown; the route guard is what sends anonymous users to
+   * sign in.
    *
    * Never emits: it either navigates away (and never settles) or errors.
    */
@@ -247,7 +272,7 @@ export class AuthFacade {
       take(1),
       switchMap(user =>
         user && user.provider !== 'dev'
-          ? defer(() => this.sharedReauth(user, cause, UNAUTHORIZED_REAUTH_AT_KEY))
+          ? defer(() => this.sharedReauth(user, cause, 'unauthorized'))
           : throwError(() => cause)
       )
     );
@@ -262,21 +287,33 @@ export class AuthFacade {
       if (!(error instanceof InteractionRequiredAuthError)) {
         throw error;
       }
-      return this.sharedReauth({ provider: 'microsoft' }, error, REAUTH_AT_KEY);
+      return this.sharedReauth({ provider: 'microsoft' }, error, 'token');
     }
   }
 
   /**
    * A page load fires several API calls at once; they must share ONE redirect, or the SDK rejects
    * the later ones (MSAL: `interaction_in_progress`) and those surface as spurious HTTP errors.
+   * Only the redirect is shared: when it is refused or fails, each caller gets its OWN `cause`.
    */
   private sharedReauth(
     user: Pick<AuthUser, 'provider'>,
     cause: unknown,
-    loopKey: string
+    reason: ReauthReason
   ): Promise<never> {
-    this.reauthRedirect ??= this.reauthenticate(user, cause, loopKey);
-    return this.reauthRedirect;
+    if (!this.reauthRedirect) {
+      const attempt = this.reauthenticate(user, reason);
+      this.reauthRedirect = attempt;
+      // A refused or failed attempt must not be memoised: a later call may try again.
+      attempt.catch(() => {
+        if (this.reauthRedirect === attempt) {
+          this.reauthRedirect = undefined;
+        }
+      });
+    }
+    return this.reauthRedirect.catch(() => {
+      throw cause;
+    });
   }
 
   /**
@@ -285,23 +322,37 @@ export class AuthFacade {
    * navigates away, so on success the returned promise never settles — resolving or rejecting
    * would fire a spurious API request / error right before the redirect.
    *
-   * Loop guard: if we already redirected for the same reason (`loopKey`) less than a minute ago,
-   * redirecting again would loop forever, so the original error is surfaced instead.
+   * Loop guards, per reason (each with its own sessionStorage timestamp):
+   * - `token`: no second redirect within a minute; the timestamp is cleared by the next
+   *   successful silent token fetch.
+   * - `unauthorized`: a second 401 within five minutes of the redirect means it did not help;
+   *   give up for the session (see {@link UNAUTHORIZED_REAUTH_GAVE_UP_KEY}).
+   *
+   * Rejects with {@link REAUTH_REFUSED} when refused, or with the SDK error when the redirect
+   * itself fails (logged here, since callers re-throw their own cause instead).
    */
-  private reauthenticate(
-    user: Pick<AuthUser, 'provider'>,
-    cause: unknown,
-    loopKey: string
-  ): Promise<never> {
-    const refuse = (): Promise<never> =>
-      Promise.reject(cause).catch((error: unknown) => {
-        this.reauthRedirect = undefined; // do not memoise the refusal
-        throw error;
-      });
+  private reauthenticate(user: Pick<AuthUser, 'provider'>, reason: ReauthReason): Promise<never> {
+    const refuse = (): Promise<never> => Promise.reject(REAUTH_REFUSED);
 
+    const loopKey = reason === 'token' ? REAUTH_AT_KEY : UNAUTHORIZED_REAUTH_AT_KEY;
     const lastAt = Number(safeStorageGet(sessionStorage, loopKey));
-    if (Number.isFinite(lastAt) && lastAt > 0 && Date.now() - lastAt < REAUTH_LOOP_WINDOW_MS) {
+    const sinceLast = Number.isFinite(lastAt) && lastAt > 0 ? Date.now() - lastAt : Infinity;
+    if (reason === 'token' && sinceLast < REAUTH_LOOP_WINDOW_MS) {
       return refuse();
+    }
+    if (reason === 'unauthorized') {
+      if (safeStorageGet(sessionStorage, UNAUTHORIZED_REAUTH_GAVE_UP_KEY)) {
+        return refuse();
+      }
+      if (sinceLast < UNAUTHORIZED_INEFFECTIVE_WINDOW_MS) {
+        safeStorageSet(sessionStorage, UNAUTHORIZED_REAUTH_GAVE_UP_KEY, String(Date.now()));
+        console.error(
+          '[auth] The API rejected the token again right after signing in again. Not redirecting ' +
+            'again in this tab session; check that APP_AUTH0_AUDIENCE / APP_ENTRA_API_SCOPE match ' +
+            'the audiences the backend accepts.'
+        );
+        return refuse();
+      }
     }
 
     let redirect: () => Promise<unknown>;
@@ -343,7 +394,7 @@ export class AuthFacade {
       (error: unknown) => {
         // No redirect happened, so it must not count against the loop guard.
         safeStorageRemove(sessionStorage, loopKey);
-        this.reauthRedirect = undefined; // allow a later attempt to retry
+        console.error('[auth] Redirect to sign in again failed:', error);
         throw error;
       }
     );
