@@ -6,6 +6,8 @@ on:
   pull_request:
     branches:
       - main
+  # deploy.yml calls this as the quality gate of a release, so a release runs the same checks.
+  workflow_call:
 
 jobs:
   test:
