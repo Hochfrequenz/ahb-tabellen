@@ -204,7 +204,10 @@
                   </td>
                 }
                 <td colspan="9" class="px-6 pb-4">
-                  <app-mig-element-details [link]="link" [mig]="mig.mig" />
+                  <!-- Deferred: the AHB chunk doesn't carry the MIG details. -->
+                  @defer (on immediate) {
+                    <app-mig-element-details [link]="link" [mig]="mig.mig" />
+                  }
                 </td>
               </tr>
             }
