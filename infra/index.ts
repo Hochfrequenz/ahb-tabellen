@@ -53,6 +53,11 @@ const db7zArchivePassword = config.requireSecret("db_7z_archive_password");
 // issuer is the shared tenant; the audience is the per-environment canonical /mcp URL
 // (the Auth0 API identifier). Setting only one is a misconfiguration the server rejects.
 const mcpAuth0IssuerBaseUrl = config.get("mcpAuth0IssuerBaseUrl");
+// FROZEN: the Azure deploy jobs are disabled (see .github/workflows/deploy.yml) and the App Service
+// runs an image from before MCP audiences became a comma-separated list. Never give this stack a
+// list: that image would treat it as ONE audience string and reject every token on .de. The
+// .de -> .app audience overlap happens in the Compose stacks (Hochfrequenz/hf-apps-collection).
+// Don't `pulumi up` by hand either: CI sets imageTag at deploy time, so the committed one is stale.
 const mcpAuth0Audience = config.get("mcpAuth0Audience");
 
 // App Service Plan SKU configuration (see https://azure.microsoft.com/pricing/details/app-service/)

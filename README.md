@@ -4,11 +4,11 @@
 
 ### Production
 
-You can access the **prod** version of the application on [ahb-tabellen.hochfrequenz.de](https://ahb-tabellen.hochfrequenz.de).
+You can access the **prod** version of the application on [ahb-tabellen.hochfrequenz.app](https://ahb-tabellen.hochfrequenz.app).
 
 ### Stage
 
-You can access the **stage** version of the application on [ahb-tabellen.stage.hochfrequenz.de](https://ahb-tabellen.stage.hochfrequenz.de).
+You can access the **stage** version of the application on [ahb-tabellen-stage.hochfrequenz.app](https://ahb-tabellen-stage.hochfrequenz.app).
 
 This is our test environment where we deploy the latest changes to test them before deploying them to production.
 
@@ -169,6 +169,7 @@ All tools are read-only:
 | -------------------------------- | ------------------------------------------------------------------------------------- |
 | `get_ahb`                        | Retrieve a single AHB (JSON) by format version + Prüfidentifikator                    |
 | `search_ahb_lines`               | Full-text / filtered, paginated search; `Änderung*TR` matches a prefix and later text |
+| `search_bedingung_usage`         | Where is a condition (e.g. `[931]`) used? Direct and via packages / UB conditions     |
 | `get_ahb_diff`                   | Line-level diff of one Prüfidentifikator between two format versions                  |
 | `get_ahb_diff_summary`           | Per-Prüfidentifikator change counts between two format versions                       |
 | `list_format_versions`           | List all EDIFACT format versions (e.g. `FV2410`)                                      |
@@ -191,7 +192,7 @@ Configure via environment variables (see `.example.env`). Configure either provi
 ```bash
 # Auth0
 MCP_AUTH0_ISSUER_BASE_URL=https://auth.hochfrequenz.de/
-MCP_AUTH0_AUDIENCE=https://ahb-tabellen.hochfrequenz.de/mcp   # the Auth0 API identifier / canonical MCP URL
+MCP_AUTH0_AUDIENCE=https://ahb-tabellen.hochfrequenz.de/mcp   # the Auth0 API identifier / canonical MCP URL; comma-separated list allowed
 
 # Microsoft Entra ID (enables a Copilot 365 agent — see below)
 MCP_ENTRA_TENANT_ID=<entra-tenant-guid>                       # → issuer https://login.microsoftonline.com/<tenant>/v2.0
@@ -199,6 +200,10 @@ MCP_ENTRA_AUDIENCE=<entra-mcp-app-client-id-guid>             # token `aud`: the
 # MCP_ENTRA_ISSUER=...                                        # optional; overrides the derived v2.0 issuer
 # MCP_RESOURCE=...                                            # RFC 9728 resource (endpoint https URL); defaults to the first http(s) provider audience — REQUIRED for an Entra-only deployment
 ```
+
+Either audience variable takes a **comma-separated list**; a token is accepted when its `aud` matches any entry. That is how a hostname migration works: an audience is an OAuth resource identifier, not a URL clients follow, so no HTTP redirect moves a client off the old one. Accept the old and the new audience together, announce a retirement date, then drop the old entry.
+
+`MCP_RESOURCE` is the RFC 9728 resource the endpoint advertises. It defaults to the first http(s) provider audience, but must be set explicitly for an Entra-only deployment and whenever a provider lists more than one audience; the server refuses to start rather than guess which one is canonical. Set it to the URL clients connect to (MCP clients reject resource metadata from another origin) and to one of the Auth0 audiences (the server warns otherwise). The deployed Compose stacks set it in their `.env` (Hochfrequenz/hf-apps-collection).
 
 If no provider is set, the MCP endpoint runs **unauthenticated** (useful for local development). The REST API is stricter, see below.
 
@@ -212,14 +217,14 @@ Without a configured `MCP_*` provider the server **refuses to start**, unless `A
 
 ### Connecting a client
 
-The endpoint URL is `https://ahb-tabellen.hochfrequenz.de/mcp` (production) or `https://ahb-tabellen.stage.hochfrequenz.de/mcp` (stage). When auth is enabled the client will open a browser for the Auth0 login on first connect.
+The endpoint URL is `https://ahb-tabellen.hochfrequenz.app/mcp` (production) or `https://ahb-tabellen-stage.hochfrequenz.app/mcp` (stage). The old `.hochfrequenz.de` endpoint is shut down on 2027-01-13. When auth is enabled the client will open a browser for the Auth0 login on first connect.
 
-Client registration: the Auth0 tenant uses OAuth **Client ID Metadata Documents** (CIMD). Claude (claude.ai / Desktop), Claude Code (v2.1.81 or newer), VS Code (GitHub Copilot) and opencode identify themselves with their published metadata URL and need no registration. Dynamic Client Registration is **disabled** on the tenant (it created one Auth0 application per install and ran into the tenant's application limit), so a client without CIMD support fails with "does not support dynamic client registration": update it, or ask us for a pre-registered client id (`claude mcp add … --client-id`). A CIMD client that is not set up on the tenant fails with `Unknown client`; ask us to register it. The tenant setup is documented in the private repo ahbicht-functions (`docs/auth0-mcp-client-registration.md`).
+Client registration: the Auth0 tenant uses OAuth **Client ID Metadata Documents** (CIMD). Claude (claude.ai / Desktop), Claude Code (v2.1.81 or newer), VS Code (GitHub Copilot) and opencode identify themselves with their published metadata URL and need no registration. Codex and ChatGPT derive their metadata URL from the server URL, so each `/mcp` URL has its own imported client; they are imported for the prod and stage `.app` endpoints. Dynamic Client Registration is **disabled** on the tenant (it created one Auth0 application per install and ran into the tenant's application limit), so a client without CIMD support fails with "does not support dynamic client registration": update it, or ask us for a pre-registered client id (`claude mcp add … --client-id`). A CIMD client that is not set up on the tenant fails with `Unknown client`; ask us to register it. The tenant setup is documented in the private repo ahbicht-functions (`docs/auth0-mcp-client-registration.md`).
 
 **Claude (Claude Code / Claude Desktop)** — add a remote MCP server:
 
 ```bash
-claude mcp add --transport http ahb-tabellen https://ahb-tabellen.hochfrequenz.de/mcp
+claude mcp add --transport http ahb-tabellen https://ahb-tabellen.hochfrequenz.app/mcp
 ```
 
 Or in the Claude Desktop / `claude.ai` connectors UI, add a custom connector with the same URL. (Equivalent `claude_desktop_config.json` / `.mcp.json` entry:)
@@ -229,7 +234,7 @@ Or in the Claude Desktop / `claude.ai` connectors UI, add a custom connector wit
   "mcpServers": {
     "ahb-tabellen": {
       "type": "http",
-      "url": "https://ahb-tabellen.hochfrequenz.de/mcp",
+      "url": "https://ahb-tabellen.hochfrequenz.app/mcp",
     },
   },
 }
@@ -242,13 +247,22 @@ Or in the Claude Desktop / `claude.ai` connectors UI, add a custom connector wit
   "servers": {
     "ahb-tabellen": {
       "type": "http",
-      "url": "https://ahb-tabellen.hochfrequenz.de/mcp",
+      "url": "https://ahb-tabellen.hochfrequenz.app/mcp",
     },
   },
 }
 ```
 
 Then enable the server in the Copilot Chat **Agent mode** tool picker.
+
+**Codex** — add the server and log in once (use the URL exactly as shown, without a trailing slash: Codex derives its client id from it):
+
+```bash
+codex mcp add ahb-tabellen --url https://ahb-tabellen.hochfrequenz.app/mcp
+codex mcp login ahb-tabellen
+```
+
+**ChatGPT** — add a custom MCP connector with the same URL and OAuth authentication (depending on the plan/workspace, custom MCP connectors may have to be enabled first).
 
 **opencode** — add to `opencode.json`:
 
@@ -258,7 +272,7 @@ Then enable the server in the Copilot Chat **Agent mode** tool picker.
   "mcp": {
     "ahb-tabellen": {
       "type": "remote",
-      "url": "https://ahb-tabellen.hochfrequenz.de/mcp",
+      "url": "https://ahb-tabellen.hochfrequenz.app/mcp",
       "enabled": true,
     },
   },
@@ -319,7 +333,7 @@ To deploy to the stage environment:
 
 1. Set a new git tag in the format `v<major>.<minor>.<patch>-rc<rc>`, e.g. `v1.0.0-rc01`.
 2. Pushing the tag automatically triggers the deployment pipeline and creates a new GitHub pre-release.
-3. The application is deployed to [ahb-tabellen.stage.hochfrequenz.de](https://ahb-tabellen.stage.hochfrequenz.de).
+3. The application is deployed to [ahb-tabellen-stage.hochfrequenz.app](https://ahb-tabellen-stage.hochfrequenz.app).
 
 ### Production Deployment
 
@@ -327,7 +341,7 @@ To deploy to the production environment:
 
 1. Set a new git tag in the format `v<major>.<minor>.<patch>`, e.g. `v1.0.0`.
 2. Pushing the tag automatically triggers the deployment pipeline and creates a new GitHub release.
-3. The application is deployed to [ahb-tabellen.hochfrequenz.de](https://ahb-tabellen.hochfrequenz.de)
+3. The application is deployed to [ahb-tabellen.hochfrequenz.app](https://ahb-tabellen.hochfrequenz.app)
 
 ## Update the database
 
