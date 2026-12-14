@@ -6,6 +6,7 @@ import { of, throwError } from 'rxjs';
 import { AhbTableComponent } from '../../components/ahb-table/ahb-table.component';
 import { signal, computed } from '@angular/core';
 import { HttpClient } from '@angular/common/http';
+import { environment } from '../../../../environments/environment';
 
 describe('AhbPageComponent', () => {
   let mockRouter: { navigate: jest.Mock };
@@ -125,6 +126,18 @@ describe('AhbPageComponent', () => {
       pruefi: '123',
     });
     expect(fixture.point.componentInstance.migLinks()).toBe(migLinks);
+  });
+
+  it('does not ask for MIG links with the MIG view off', () => {
+    const original = environment.enableMigView;
+    environment.enableMigView = false;
+    try {
+      const fixture = MockRender(AhbPageComponent);
+      expect(mockMigService.getAhbMigLinks).not.toHaveBeenCalled();
+      expect(fixture.point.componentInstance.migLinks()).toBeNull();
+    } finally {
+      environment.enableMigView = original;
+    }
   });
 
   it('shows no MIG column when the MIG links cannot be loaded', () => {
