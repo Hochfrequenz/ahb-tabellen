@@ -5,7 +5,7 @@ module.exports = {
     extend: {
       screens: {
         // from this width the header has room for the word `MCP` beside the icon (measured)
-        mcpword: '87.5rem',
+        mcpword: '92.5rem',
       },
       colors: {
         primary: '#EBBEC1',
