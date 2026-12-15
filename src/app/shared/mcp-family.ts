@@ -1,0 +1,59 @@
+/**
+ * The family of Hochfrequenz apps that offer an MCP server, in display order. The same constant
+ * (same names, same order) exists in all five frontends. All URLs are production URLs, also on stage.
+ */
+export interface McpFamilyEntry {
+  slug: string;
+  displayName: string;
+  label: string;
+  mcpUrl: string;
+  webUrl: string;
+  /** `webUrl` + `/mcp-info` */
+  infoUrl: string;
+}
+
+export const OWN_SLUG = 'ahb-tabellen';
+
+export const MCP_FAMILY: readonly McpFamilyEntry[] = [
+  {
+    slug: 'ahb-tabellen',
+    displayName: 'AHB-Tabellen',
+    label: 'AHB-Tabellen',
+    mcpUrl: 'https://ahb-tabellen.hochfrequenz.app/mcp',
+    webUrl: 'https://ahb-tabellen.hochfrequenz.app',
+    infoUrl: 'https://ahb-tabellen.hochfrequenz.app/mcp-info',
+  },
+  {
+    slug: 'fristenkalender',
+    displayName: 'Fristenkalender',
+    label: 'Fristenkalender',
+    // Moves to a hochfrequenz.app host: Hochfrequenz/fristenkalender-functions#318
+    mcpUrl: 'https://fristenkalender-api.happyfield-64ecc075.westeurope.azurecontainerapps.io/mcp',
+    webUrl: 'https://fristenkalender.hochfrequenz.app',
+    infoUrl: 'https://fristenkalender.hochfrequenz.app/mcp-info',
+  },
+  {
+    slug: 'bedingungsbaum',
+    displayName: 'Bedingungsbaum',
+    label: 'Bedingungsbaum',
+    mcpUrl: 'https://ahbicht.hochfrequenz.app/mcp',
+    webUrl: 'https://bedingungsbaum.hochfrequenz.app',
+    infoUrl: 'https://bedingungsbaum.hochfrequenz.app/mcp-info',
+  },
+  {
+    slug: 'ebd',
+    displayName: 'Entscheidungsbaumdiagramme',
+    label: 'EBD',
+    mcpUrl: 'https://ebd.hochfrequenz.app/mcp',
+    webUrl: 'https://ebd.hochfrequenz.app',
+    infoUrl: 'https://ebd.hochfrequenz.app/mcp-info',
+  },
+  {
+    slug: 'mako-prozesse',
+    displayName: 'MaKo-Prozesse',
+    label: 'MaKo-Prozesse',
+    mcpUrl: 'https://mako-prozesse.hochfrequenz.app/mcp',
+    webUrl: 'https://mako-prozesse.hochfrequenz.app',
+    infoUrl: 'https://mako-prozesse.hochfrequenz.app/mcp-info',
+  },
+];

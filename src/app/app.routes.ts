@@ -45,10 +45,11 @@ export const routes: Routes = [
     canActivate: [AuthGuard],
   },
   {
-    path: 'mcp-integration',
+    path: 'mcp-info',
     loadComponent: async () =>
       (await import('./features/mcp-info/mcp-info.component')).McpInfoComponent,
   },
+  { path: 'mcp-integration', redirectTo: 'mcp-info', pathMatch: 'full' },
   {
     // Retired: the provider choice now lives on the landing page. Kept as a redirect so existing
     // bookmarks still resolve — Angular carries queryParams across a redirect, so ?target= rides

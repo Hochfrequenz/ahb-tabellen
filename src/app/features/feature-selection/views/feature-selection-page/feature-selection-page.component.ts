@@ -44,6 +44,6 @@ export class FeatureSelectionPageComponent {
   }
 
   onMcpClick() {
-    this.router.navigate(['/mcp-integration']);
+    this.router.navigate(['/mcp-info']);
   }
 }

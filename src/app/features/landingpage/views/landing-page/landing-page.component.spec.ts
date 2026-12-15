@@ -263,7 +263,7 @@ describe('LandingPageComponent', () => {
       authenticated$.next(false);
 
       // A subscription outliving the component would redirect a user who has already navigated
-      // away (the footer links out to /mcp-integration) into a sign-in they never asked for.
+      // away (the footer links out to /mcp-info) into a sign-in they never asked for.
       expect(facade.login).not.toHaveBeenCalled();
       expect(router.navigateByUrl).not.toHaveBeenCalled();
     });
