@@ -13,7 +13,10 @@ import { HttpClient } from '@angular/common/http';
 import { Title } from '@angular/platform-browser';
 import { HeaderComponent } from '../../../../shared/components/header/header.component';
 import { FooterComponent } from '../../../../shared/components/footer/footer.component';
-import { SolutionsFooterComponent } from '../../../../shared/components/solutions-footer/solutions-footer.component';
+import {
+  isMakoProzesseLive,
+  SolutionsFooterComponent,
+} from '../../../../shared/components/solutions-footer/solutions-footer.component';
 import { ActivatedRoute, Router } from '@angular/router';
 import { AhbTableComponent } from '../../components/ahb-table/ahb-table.component';
 import { Ahb, AhbMigLinks, AhbService, MigService } from '../../../../core/api';
@@ -67,6 +70,11 @@ export class AhbPageComponent implements OnInit, OnDestroy {
   pruefi = signal<string>('');
   searchQuery = signal<string | undefined>('');
   edifactFormat = computed(() => this.getEdifactFormat(this.pruefi()));
+  /** Link to the processes of this Prüfidentifikator; hidden until MaKo-Prozesse is live. */
+  showMakoProzesse = isMakoProzesseLive(new Date());
+  makoProzesseUrl = computed(
+    () => `${environment.makoProzesseBaseUrl}/prozesse?q=${encodeURIComponent(this.pruefi())}`
+  );
 
   // Computed properties for fallback pages.
   // DVGW Prüfidentifikatoren (TSIMSG, SSQNOT) are only published as PDF by the DVGW and are
