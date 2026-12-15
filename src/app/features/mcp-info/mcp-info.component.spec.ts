@@ -6,6 +6,13 @@ import { provideHttpClientTesting } from '@angular/common/http/testing';
 import { McpInfoComponent } from './mcp-info.component';
 import { routes } from '../../app.routes';
 import { MCP_FAMILY, OWN_SLUG } from '../../shared/mcp-family';
+import { MCP_QUESTIONS } from '../../shared/mcp-questions';
+
+const QUESTIONS = [
+  'Was hat sich bei 55001 mit der aktuellen Formatversion geändert?',
+  'Welche Segmente sind bei 55001 Muss-Felder?',
+  'In welchen Prüfidentifikatoren wird die Bedingung [4] verwendet?',
+];
 
 describe('McpInfoComponent', () => {
   let component: McpInfoComponent;
@@ -40,7 +47,39 @@ describe('McpInfoComponent', () => {
       'Beim ersten Verbinden öffnet sich eine Anmeldung mit deinem Konto für diese App.'
     );
     const headings = Array.from(el.querySelectorAll('h2')).map(h => h.textContent?.trim());
-    expect(headings).toEqual(['Server-Adresse', 'Alle fünf', 'Einrichtung']);
+    expect(headings).toEqual(['Fragen', 'Server-Adresse', 'Einrichtung', 'Alle fünf']);
+  });
+
+  it('shows exactly three question rows, verbatim, each with one copy button', async () => {
+    expect(MCP_QUESTIONS).toEqual(QUESTIONS);
+    const rows = Array.from(el.querySelectorAll('[data-testid="mcp-question-rows"] li'));
+    expect(rows.length).toBe(3);
+    expect(rows.map(r => r.querySelector('span')!.textContent)).toEqual(QUESTIONS);
+    expect(el.querySelectorAll('[data-testid="mcp-question-rows"] app-copy-button').length).toBe(3);
+    expect(rows.every(r => r.querySelector('code') === null)).toBe(true);
+    const writeText = jest.fn().mockResolvedValue(undefined);
+    Object.assign(navigator, { clipboard: { writeText } });
+    for (const [i, r] of rows.entries()) {
+      writeText.mockClear();
+      r.querySelector('button')!.click();
+      await Promise.resolve();
+      expect(writeText).toHaveBeenCalledTimes(1);
+      expect(writeText).toHaveBeenCalledWith(QUESTIONS[i]);
+    }
+  });
+
+  it('shows no MCP tool names', () => {
+    const text = el.textContent ?? '';
+    for (const name of [
+      'search_processes',
+      'get_process',
+      'Werkzeuge',
+      'list_',
+      'get_ahb',
+      'search_',
+    ]) {
+      expect(text).not.toContain(name);
+    }
   });
 
   it('contains neither ChatGPT, Codex nor registration', () => {
@@ -76,10 +115,10 @@ describe('McpInfoComponent', () => {
 
   it('generates the "Alle fünf" blocks from MCP_FAMILY', () => {
     const switchTab = (i: number) => {
-      const tab = el.querySelectorAll('[role="tablist"]')[0].querySelectorAll('[role="tab"]')[i];
+      const tab = el.querySelectorAll('[role="tablist"]')[1].querySelectorAll('[role="tab"]')[i];
       (tab as HTMLElement).click();
       fixture.detectChanges();
-      return el.querySelectorAll('[role="tabpanel"]')[0].querySelector('pre')?.textContent ?? '';
+      return el.querySelectorAll('[role="tabpanel"]')[1].querySelector('pre')?.textContent ?? '';
     };
     switchTab(0);
     const rows = Array.from(el.querySelectorAll('[data-testid="mcp-claude-rows"] li'));
@@ -88,7 +127,7 @@ describe('McpInfoComponent', () => {
       MCP_FAMILY.map(e => e.mcpUrl)
     );
     expect(rows.every(r => r.querySelectorAll('app-copy-button').length === 1)).toBe(true);
-    expect(el.querySelectorAll('[role="tabpanel"]')[0].querySelector('pre')).toBeNull();
+    expect(el.querySelectorAll('[role="tabpanel"]')[1].querySelector('pre')).toBeNull();
     const code = switchTab(1);
     const vscode = switchTab(2);
     const opencode = switchTab(3);
@@ -111,7 +150,7 @@ describe('McpInfoComponent', () => {
     const writeText = jest.fn().mockResolvedValue(undefined);
     Object.assign(navigator, { clipboard: { writeText } });
     let blocks = 0;
-    for (const list of [0, 1]) {
+    for (const list of [1, 0]) {
       for (let i = 0; i < 4; i++) {
         const tab = el.querySelectorAll('[role="tablist"]')[list].querySelectorAll('[role="tab"]')[
           i
@@ -140,7 +179,7 @@ describe('McpInfoComponent', () => {
 
   it('has the four tab labels in both lists and exactly four Anleitung links', () => {
     const lists = Array.from(el.querySelectorAll('[role="tablist"]'));
-    expect(lists.map(l => l.getAttribute('aria-label'))).toEqual(['Alle fünf', 'Einrichtung']);
+    expect(lists.map(l => l.getAttribute('aria-label'))).toEqual(['Einrichtung', 'Alle fünf']);
     for (const l of lists) {
       expect(
         Array.from(l.querySelectorAll('[role="tab"]')).map(t => t.textContent?.trim())
@@ -148,16 +187,18 @@ describe('McpInfoComponent', () => {
     }
     const anleitung: string[] = [];
     for (let i = 0; i < 4; i++) {
-      (lists[1].querySelectorAll('[role="tab"]')[i] as HTMLElement).click();
+      (lists[0].querySelectorAll('[role="tab"]')[i] as HTMLElement).click();
       fixture.detectChanges();
-      const panel = el.querySelectorAll('[role="tabpanel"]')[1];
+      const panel = el.querySelectorAll('[role="tabpanel"]')[0];
       const external = Array.from(panel.querySelectorAll('a[href^="http"]'));
       expect(external.length).toBe(1);
       expect(external[0].textContent?.trim()).toBe('Anleitung');
       anleitung.push(external[0].getAttribute('href')!);
     }
     expect(anleitung.some(h => h.includes('modelcontextprotocol.io'))).toBe(false);
-    expect(el.querySelectorAll('[role="tabpanel"]')[0].querySelectorAll('a').length).toBe(0);
+    (lists[1].querySelectorAll('[role="tab"]')[0] as HTMLElement).click();
+    fixture.detectChanges();
+    expect(el.querySelectorAll('[role="tabpanel"]')[1].querySelectorAll('a').length).toBe(0);
     const family = el.querySelector('[data-testid="mcp-family-row"]')!;
     const other = Array.from(el.querySelectorAll('a[href^="http"]')).filter(
       a => !family.contains(a) && a.textContent?.trim() !== 'Anleitung'
@@ -167,17 +208,17 @@ describe('McpInfoComponent', () => {
 
   it('puts the own URL with a copy button in the Claude setup tab', () => {
     (
-      el.querySelectorAll('[role="tablist"]')[1].querySelectorAll('[role="tab"]')[0] as HTMLElement
+      el.querySelectorAll('[role="tablist"]')[0].querySelectorAll('[role="tab"]')[0] as HTMLElement
     ).click();
     fixture.detectChanges();
-    const panel = el.querySelectorAll('[role="tabpanel"]')[1];
+    const panel = el.querySelectorAll('[role="tabpanel"]')[0];
     expect(panel.textContent).toContain(`${window.location.origin}/mcp`);
     expect(panel.querySelectorAll('app-copy-button').length).toBe(1);
   });
 
   it('switches tabs with the arrow, Home and End keys', () => {
     const tabs = Array.from(
-      el.querySelectorAll('[role="tablist"]')[0].querySelectorAll('[role="tab"]')
+      el.querySelectorAll('[role="tablist"]')[1].querySelectorAll('[role="tab"]')
     ) as HTMLElement[];
     const press = (i: number, key: string) => {
       tabs[i].dispatchEvent(new KeyboardEvent('keydown', { key, bubbles: true }));

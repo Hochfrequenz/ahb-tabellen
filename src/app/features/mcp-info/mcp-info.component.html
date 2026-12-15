@@ -6,6 +6,20 @@
 
       <h2
         class="text-base md:text-lg border-b-2 border-hf-grell-rose pb-2 md:pb-3 mb-4 md:mb-6 mt-8 uppercase">
+        Fragen
+      </h2>
+      <ul class="space-y-2" data-testid="mcp-question-rows">
+        @for (q of questions; track q) {
+          <li
+            class="flex items-center gap-2 rounded-xl bg-hf-weiss-rose border border-hf-grell-rose px-3 py-2">
+            <span class="flex-1 min-w-0 text-xs md:text-sm break-words">{{ q }}</span>
+            <app-copy-button [text]="q" />
+          </li>
+        }
+      </ul>
+
+      <h2
+        class="text-base md:text-lg border-b-2 border-hf-grell-rose pb-2 md:pb-3 mb-4 md:mb-6 mt-8 uppercase">
         Server-Adresse
       </h2>
       <div
@@ -16,45 +30,6 @@
       <p class="text-xs md:text-sm mt-2 opacity-70">
         Beim ersten Verbinden öffnet sich eine Anmeldung mit deinem Konto für diese App.
       </p>
-
-      <h2
-        class="text-base md:text-lg border-b-2 border-hf-grell-rose pb-2 md:pb-3 mb-4 md:mb-6 mt-8 uppercase">
-        Alle fünf
-      </h2>
-      <app-tabs [tabs]="allTabs" label="Alle fünf" idPrefix="mcp-all" [(active)]="activeAll">
-        @switch (activeAll()) {
-          @case (0) {
-            <ul class="space-y-2" data-testid="mcp-claude-rows">
-              @for (entry of family; track entry.slug) {
-                <li class="rounded-xl bg-hf-weiss-rose border border-hf-grell-rose px-3 py-2">
-                  <div class="text-xs md:text-sm font-semibold">{{ entry.displayName }}</div>
-                  <div class="mt-1 flex items-center gap-2">
-                    <code class="flex-1 min-w-0 font-mono text-xs md:text-sm break-all">{{
-                      entry.mcpUrl
-                    }}</code>
-                    <app-copy-button [text]="entry.mcpUrl" />
-                  </div>
-                </li>
-              }
-            </ul>
-          }
-          @case (1) {
-            <app-code-block [text]="claudeCodeAll" />
-          }
-          @case (2) {
-            <p class="text-xs md:text-sm mt-1 opacity-70">
-              <code class="font-mono">.vscode/mcp.json</code>
-            </p>
-            <app-code-block [text]="vscodeAll" />
-          }
-          @case (3) {
-            <p class="text-xs md:text-sm mt-1 opacity-70">
-              <code class="font-mono">opencode.json</code>
-            </p>
-            <app-code-block [text]="opencodeAll" />
-          }
-        }
-      </app-tabs>
 
       <h2
         class="text-base md:text-lg border-b-2 border-hf-grell-rose pb-2 md:pb-3 mb-4 md:mb-6 mt-8 uppercase">
@@ -133,6 +108,45 @@
                 >Anleitung</a
               >
             </p>
+          }
+        }
+      </app-tabs>
+
+      <h2
+        class="text-base md:text-lg border-b-2 border-hf-grell-rose pb-2 md:pb-3 mb-4 md:mb-6 mt-8 uppercase">
+        Alle fünf
+      </h2>
+      <app-tabs [tabs]="allTabs" label="Alle fünf" idPrefix="mcp-all" [(active)]="activeAll">
+        @switch (activeAll()) {
+          @case (0) {
+            <ul class="space-y-2" data-testid="mcp-claude-rows">
+              @for (entry of family; track entry.slug) {
+                <li class="rounded-xl bg-hf-weiss-rose border border-hf-grell-rose px-3 py-2">
+                  <div class="text-xs md:text-sm font-semibold">{{ entry.displayName }}</div>
+                  <div class="mt-1 flex items-center gap-2">
+                    <code class="flex-1 min-w-0 font-mono text-xs md:text-sm break-all">{{
+                      entry.mcpUrl
+                    }}</code>
+                    <app-copy-button [text]="entry.mcpUrl" />
+                  </div>
+                </li>
+              }
+            </ul>
+          }
+          @case (1) {
+            <app-code-block [text]="claudeCodeAll" />
+          }
+          @case (2) {
+            <p class="text-xs md:text-sm mt-1 opacity-70">
+              <code class="font-mono">.vscode/mcp.json</code>
+            </p>
+            <app-code-block [text]="vscodeAll" />
+          }
+          @case (3) {
+            <p class="text-xs md:text-sm mt-1 opacity-70">
+              <code class="font-mono">opencode.json</code>
+            </p>
+            <app-code-block [text]="opencodeAll" />
           }
         }
       </app-tabs>

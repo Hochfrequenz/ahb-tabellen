@@ -6,6 +6,7 @@ import { CopyButtonComponent } from '../../shared/components/copy-button/copy-bu
 import { CodeBlockComponent } from '../../shared/components/code-block/code-block.component';
 import { TabsComponent } from '../../shared/components/tabs/tabs.component';
 import { MCP_FAMILY, OWN_SLUG, ownMcpUrl } from '../../shared/mcp-family';
+import { MCP_QUESTIONS } from '../../shared/mcp-questions';
 
 /**
  * Clients shown on this page. Verified against this server, see Hochfrequenz/ahb-tabellen#1117
@@ -28,6 +29,7 @@ export const MCP_CLIENTS = ['Claude', 'Claude Code', 'VS Code', 'opencode'] as c
 export class McpInfoComponent implements OnInit {
   private readonly title = inject(Title);
 
+  readonly questions = MCP_QUESTIONS;
   readonly clients = MCP_CLIENTS;
   readonly family = MCP_FAMILY;
   readonly ownSlug = OWN_SLUG;
