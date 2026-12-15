@@ -27,8 +27,7 @@ export const MCP_FAMILY: readonly McpFamilyEntry[] = [
     slug: 'fristenkalender',
     displayName: 'Fristenkalender',
     label: 'Fristenkalender',
-    // Moves to a hochfrequenz.app host: Hochfrequenz/fristenkalender-functions#318
-    mcpUrl: 'https://fristenkalender-api.happyfield-64ecc075.westeurope.azurecontainerapps.io/mcp',
+    mcpUrl: 'https://fristenkalender-api.hochfrequenz.app/mcp',
     webUrl: 'https://fristenkalender.hochfrequenz.app',
     infoUrl: 'https://fristenkalender.hochfrequenz.app/mcp-info',
   },
