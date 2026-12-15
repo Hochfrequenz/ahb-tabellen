@@ -30,6 +30,8 @@ import { forkJoin, map } from 'rxjs';
   imports: [FormsModule, ReactiveFormsModule, PruefiInputComponent, MatProgressSpinnerModule],
   changeDetection: ChangeDetectionStrategy.Eager,
   templateUrl: './comparison-search-form-header.component.html',
+  // lets the fields give way when the header is tight (see header.component.html)
+  host: { class: 'min-w-0' },
 })
 export class ComparisonSearchFormHeaderComponent {
   private readonly router = inject(Router);

@@ -3,15 +3,22 @@
     <a routerLink="/" title="Homepage" class="flex-none flex items-center">
       <app-icon-logo [size]="23" />
     </a>
-    <app-feature-switcher class="me-2 lg:me-4"></app-feature-switcher>
+    <app-feature-switcher class="me-2 min-[1440px]:me-14"></app-feature-switcher>
 
     <!-- Desktop Search Form - Hidden on mobile -->
-    <div class="hidden lg:flex flex-grow">
+    <div class="hidden lg:flex flex-grow min-w-0">
       <ng-content select="[slot=search-form]"></ng-content>
     </div>
 
     <!-- Desktop Actions - Hidden on mobile -->
-    <div class="hidden lg:flex gap-2">
+    <!--
+      Tight headers (the AHB page): the search slot may shrink from its page-given width (24rem) to 11rem
+      and does so before the form fields; the actions never get narrower than slot minimum + gap + login
+      button (9rem), and the login button itself never shrinks. Without this the AHB page header was
+      wider than the viewport from 1024 to 1260 px.
+    -->
+    <div
+      class="hidden lg:flex lg:shrink-[4] gap-2 lg:[&>[slot=search]]:min-w-44 lg:has-[[slot=search]]:min-w-[20.5rem] [&>app-login-button]:shrink-0 [&>app-login-button]:min-w-max">
       <ng-content select="[slot=search]"></ng-content>
       <app-login-button />
     </div>
