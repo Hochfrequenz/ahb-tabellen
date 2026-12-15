@@ -1,9 +1,9 @@
 <header class="bg-hf-grell-rose w-full">
-  <nav class="mx-auto flex items-center px-6 py-2" aria-label="Global">
+  <nav class="relative mx-auto flex items-center px-6 py-2" aria-label="Global">
     <a routerLink="/" title="Homepage" class="flex-none flex items-center">
       <app-icon-logo [size]="23" />
     </a>
-    <app-feature-switcher class="me-14"></app-feature-switcher>
+    <app-feature-switcher class="me-2 lg:me-4"></app-feature-switcher>
 
     <!-- Desktop Search Form - Hidden on mobile -->
     <div class="hidden lg:flex flex-grow">
@@ -15,6 +15,9 @@
       <ng-content select="[slot=search]"></ng-content>
       <app-login-button />
     </div>
+
+    <!-- MCP control: one instance at every width, outside both wrappers -->
+    <app-mcp-menu />
 
     <!-- Mobile Menu Button - Only visible on mobile -->
     <button
