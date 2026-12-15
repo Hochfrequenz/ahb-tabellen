@@ -40,7 +40,6 @@ const defaults: EnvironmentInterface = {
   entraAuthority: 'https://login.microsoftonline.com/00000000-0000-0000-0000-000000000000',
   entraScopes: ['openid', 'profile', 'email'],
   baseUrl: origin,
-  warmupUrl: 'https://ahbicht.hochfrequenz.app/ResolveConditionText/FV2504/UTILMDS/333',
   allowSearchIndexing: true,
   enablePruefiComparison: false,
   enableMigView: false,
