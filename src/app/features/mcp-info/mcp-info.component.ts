@@ -11,9 +11,12 @@ import { MCP_QUESTIONS } from '../../shared/mcp-questions';
 /**
  * Clients shown on this page. Verified against this server, see Hochfrequenz/ahb-tabellen#1117
  * (comment of 2026-12-11: all four recognised again, login with Claude Code works).
+ * Codex: verified on 2026-12-15 with Codex 0.177.4, Hochfrequenz/ahbicht-functions#818.
  * A client may only be added with a link to its verifying issue.
  */
-export const MCP_CLIENTS = ['Claude', 'Claude Code', 'VS Code', 'opencode'] as const;
+export const MCP_CLIENTS = ['Claude', 'Claude Code', 'VS Code', 'opencode', 'Codex'] as const;
+
+const OWN_PROD_URL = MCP_FAMILY.find(e => e.slug === OWN_SLUG)!.mcpUrl;
 
 /**
  * Info page for connecting the MCP server to an AI assistant. Section order and wording are
@@ -50,6 +53,8 @@ export class McpInfoComponent implements OnInit {
     e => `claude mcp add --transport http ${e.slug} ${e.mcpUrl}`
   ).join('\n');
 
+  readonly codexAll = MCP_FAMILY.map(e => `codex mcp add ${e.slug} --url ${e.mcpUrl}`).join('\n');
+
   readonly vscodeAll = JSON.stringify(
     {
       servers: Object.fromEntries(MCP_FAMILY.map(e => [e.slug, { type: 'http', url: e.mcpUrl }])),
@@ -70,6 +75,13 @@ export class McpInfoComponent implements OnInit {
   );
 
   readonly claudeCodeOwn = `claude mcp add --transport http ${OWN_SLUG} ${this.mcpUrl}`;
+
+  /**
+   * Unlike the other clients, always the production URL: Codex ties its client identification to
+   * the exact URL string and only the production URLs are registered, so an environment's own URL
+   * (stage/preview) would fail with "Unknown client".
+   */
+  readonly codexOwn = `codex mcp add ${OWN_SLUG} --url ${OWN_PROD_URL}\ncodex mcp login ${OWN_SLUG}`;
 
   /** `.vscode/mcp.json` (or the user `mcp.json`). */
   readonly vscodeOwn = JSON.stringify(
