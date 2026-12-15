@@ -25,9 +25,11 @@ export const ENV_VARS = {
   makoProzesseBaseUrl: 'APP_MAKO_PROZESSE_BASE_URL',
   auth0Domain: 'APP_AUTH0_DOMAIN',
   auth0ClientId: 'APP_AUTH0_CLIENT_ID',
+  auth0Audience: 'APP_AUTH0_AUDIENCE',
   entraClientId: 'APP_ENTRA_CLIENT_ID',
   entraAuthority: 'APP_ENTRA_AUTHORITY',
   entraScopes: 'APP_ENTRA_SCOPES',
+  entraApiScope: 'APP_ENTRA_API_SCOPE',
   warmupUrl: 'APP_WARMUP_URL',
   allowSearchIndexing: 'APP_ALLOW_SEARCH_INDEXING',
   enablePruefiComparison: 'APP_ENABLE_PRUEFI_COMPARISON',
@@ -42,9 +44,14 @@ function setIfPresent<K extends keyof RuntimeConfig>(
   if (value !== undefined) config[key] = value;
 }
 
-/** An unset variable and an empty one both mean "keep the value compiled into the bundle". */
+/**
+ * An unset variable and an empty (or whitespace-only) one both mean "keep the value compiled into
+ * the bundle". Trimmed, so the SPA gets exactly the value the server-side startup checks compare
+ * (e.g. `APP_AUTH0_AUDIENCE` against `MCP_AUTH0_AUDIENCE` in api-auth.ts): a stray space in a
+ * `.env` would otherwise pass the check and still yield tokens the API rejects.
+ */
 function readString(env: NodeJS.ProcessEnv, name: string): string | undefined {
-  const value = env[name];
+  const value = env[name]?.trim();
   return value === undefined || value === '' ? undefined : value;
 }
 
@@ -97,6 +104,8 @@ export function buildRuntimeConfig(env: NodeJS.ProcessEnv = process.env): Runtim
   setIfPresent(config, 'entraClientId', readString(env, ENV_VARS.entraClientId));
   setIfPresent(config, 'entraAuthority', readString(env, ENV_VARS.entraAuthority));
   setIfPresent(config, 'entraScopes', readList(env, ENV_VARS.entraScopes));
+  setIfPresent(config, 'auth0Audience', readString(env, ENV_VARS.auth0Audience));
+  setIfPresent(config, 'entraApiScope', readString(env, ENV_VARS.entraApiScope));
   setIfPresent(config, 'warmupUrl', readString(env, ENV_VARS.warmupUrl));
   setIfPresent(config, 'allowSearchIndexing', readBoolean(env, ENV_VARS.allowSearchIndexing));
   setIfPresent(config, 'enablePruefiComparison', readBoolean(env, ENV_VARS.enablePruefiComparison));

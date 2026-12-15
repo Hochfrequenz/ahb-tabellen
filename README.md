@@ -185,14 +185,14 @@ All tools are read-only:
 
 ### Authentication
 
-The MCP endpoint is a **dual-issuer** OAuth resource server, while the REST API stays open. It accepts `Bearer` access tokens from **Auth0** (OAuth 2.1) and/or **Microsoft Entra ID** — a token is accepted if it is valid for either configured provider. Each request is dispatched to the matching provider by its `iss` claim and then fully validated (signature via JWKS, `iss`, `aud`, `exp`). The RFC 9728 metadata advertises every configured authorization server (Auth0 first, for client back-compat).
+The MCP endpoint is a **dual-issuer** OAuth resource server. It accepts `Bearer` access tokens from **Auth0** (OAuth 2.1) and/or **Microsoft Entra ID** — a token is accepted if it is valid for either configured provider. Each request is dispatched to the matching provider by its `iss` claim and then fully validated (signature via JWKS, `iss`, `aud`, `exp`). The RFC 9728 metadata advertises every configured authorization server (Auth0 first, for client back-compat).
 
 Configure via environment variables (see `.example.env`). Configure either provider, both, or neither; setting exactly one variable of a provider throws (fail-closed):
 
 ```bash
 # Auth0
 MCP_AUTH0_ISSUER_BASE_URL=https://auth.hochfrequenz.de/
-MCP_AUTH0_AUDIENCE=https://ahb-tabellen.hochfrequenz.de/mcp   # the Auth0 API identifier / canonical MCP URL; comma-separated list allowed
+MCP_AUTH0_AUDIENCE=https://ahb-tabellen.hochfrequenz.app/mcp  # the Auth0 API identifier / canonical MCP URL; comma-separated list allowed
 
 # Microsoft Entra ID (enables a Copilot 365 agent — see below)
 MCP_ENTRA_TENANT_ID=<entra-tenant-guid>                       # → issuer https://login.microsoftonline.com/<tenant>/v2.0
@@ -205,7 +205,45 @@ Either audience variable takes a **comma-separated list**; a token is accepted w
 
 `MCP_RESOURCE` is the RFC 9728 resource the endpoint advertises. It defaults to the first http(s) provider audience, but must be set explicitly for an Entra-only deployment and whenever a provider lists more than one audience; the server refuses to start rather than guess which one is canonical. Set it to the URL clients connect to (MCP clients reject resource metadata from another origin) and to one of the Auth0 audiences (the server warns otherwise). The deployed Compose stacks set it in their `.env` (Hochfrequenz/hf-apps-collection).
 
-If no provider is set, the MCP endpoint runs **unauthenticated** (useful for local development).
+If no provider is set, the MCP endpoint runs **unauthenticated** (useful for local development). The REST API is stricter, see below.
+
+### REST API authentication
+
+> [!WARNING]
+> **Breaking change:** `/api` used to be public. It now requires a `Bearer` access token; scripts, notebooks and other clients that call it without one get `401` and have to obtain a token as described below.
+
+`/api/*` requires a `Bearer` access token from Auth0 or Entra, validated against the same `MCP_*` configuration as `/mcp`. Public exceptions are `/api/health` (Oh Dear, has its own shared-secret check) and `/api/datenstand`; requests without a valid token get `401`. `/health`, `/version`, `/readiness`, `/config.js` and the static files stay public.
+
+**Authorization is "any valid token":** the guard checks only signature, issuer, audience and expiry, not scopes, roles or the client. Every token issued for the MCP API therefore opens `/api` as well, including tokens of MCP clients registered on the Auth0 tenant (CIMD or pre-registered). This is intended: `/api` serves the same data as `/mcp` and uses the same trust model.
+
+Without a configured `MCP_*` provider the server **refuses to start**, unless `API_AUTH_DISABLED=true` is set (local development and the local compose stack only, never on a deployed stack). The deployment-side steps are tracked in [#1007](https://github.com/Hochfrequenz/ahb-tabellen/issues/1007).
+
+#### Signing in through the web app
+
+The SPA attaches the token automatically. It requests it using two runtime-config values (see `.example.env`), which must match what the backend accepts:
+
+- **Auth0:** `APP_AUTH0_AUDIENCE` must be **exactly one entry** of `MCP_AUTH0_AUDIENCE` (which may be a comma-separated list), normally the canonical one, e.g. `https://ahb-tabellen.hochfrequenz.app/mcp` in production and `https://ahb-tabellen-stage.hochfrequenz.app/mcp` on stage.
+- **Microsoft (Entra):** signing in with Microsoft only works against `/api` when the backend has an Entra provider, i.e. **`MCP_ENTRA_TENANT_ID` and `MCP_ENTRA_AUDIENCE` are set**, and the SPA has **`APP_ENTRA_API_SCOPE`** = `api://<one MCP_ENTRA_AUDIENCE entry>/access_as_user`. If any of the three is missing, the Microsoft login itself succeeds but **every `/api` call is answered with `401`**. `APP_ENTRA_CLIENT_ID` / `APP_ENTRA_AUTHORITY` alone (which only enable the login button) are not enough.
+
+If the value for the user's provider is unset, or the user is signed out, no token is sent and the API answers `401`. At startup the server logs a warning when `APP_AUTH0_AUDIENCE` or `APP_ENTRA_API_SCOPE` is set but not accepted by the configured `MCP_*` providers. When a token cannot be renewed silently, the SPA sends the user to sign in again, at most once a minute. When the API rejects a token the SPA sent (`401`), it does the same; if the next `401` follows within five minutes, signing in evidently did not help (e.g. mismatched audiences), so the SPA logs an error and stops redirecting for the rest of the browser tab's session.
+
+#### Machine clients (scripts, services)
+
+A machine client needs an access token from one of the configured providers, for one of the accepted audiences:
+
+- **Auth0 (client-credentials grant, works):** create a _Machine to Machine_ application in the Auth0 tenant and authorize it for the API whose identifier is in `MCP_AUTH0_AUDIENCE` (the MCP API). Then request a token and send it as `Authorization: Bearer <token>`:
+
+  ```bash
+  TOKEN=$(curl -s https://auth.hochfrequenz.de/oauth/token \
+    -H 'content-type: application/json' \
+    -d '{"grant_type":"client_credentials","client_id":"<m2m-client-id>","client_secret":"<m2m-client-secret>","audience":"https://ahb-tabellen.hochfrequenz.app/mcp"}' \
+    | jq -r .access_token)
+  curl -H "Authorization: Bearer $TOKEN" https://ahb-tabellen.hochfrequenz.app/api/format-versions
+  ```
+
+  The token's `iss` (`https://auth.hochfrequenz.de/`) and `aud` match the backend configuration, which is all the guard checks. Use the stage audience and host for stage. Auth0 limits how many M2M tokens a tenant may issue, so cache the token until it expires instead of requesting one per call.
+
+- **Entra (client-credentials grant):** only on a stack with `MCP_ENTRA_TENANT_ID` / `MCP_ENTRA_AUDIENCE` set (at the time of writing, neither deployed compose stack in hf-apps-collection sets them). The guard does not distinguish delegated from app-only tokens: it checks neither `scp` nor `roles`, so an app-only token from the same tenant is accepted if its `aud` is an `MCP_ENTRA_AUDIENCE` entry and its `iss` is the v2.0 issuer. Request it with `scope=api://<server-app-id>/.default` at `https://login.microsoftonline.com/<tenant>/oauth2/v2.0/token`; the resource app must issue v2 tokens (`requestedAccessTokenVersion: 2`, as in `infra/`), otherwise the token carries the v1 issuer `https://sts.windows.net/<tenant>/` and is rejected. Since no role is required, any app registration in the tenant that can get such a token is let in, unless _Assignment required_ is enabled on the server app's enterprise application. This path has not been tested against the live tenant.
 
 ### Connecting a client
 

@@ -22,7 +22,8 @@ export interface MountMcpOptions {
  * stateless mode (fresh server + transport per request — appropriate for a read-only query
  * server behind a load balancer).
  *
- * MUST be called before the static/catch-all routes in `server.ts` so `/mcp` and the
+ * MUST be called before the static/catch-all routes (see `createApp` in
+ * `infrastructure/app.ts`) so `/mcp` and the
  * `.well-known` metadata route are not shadowed by the SPA fallback.
  */
 export function mountMcp(app: Application, options: MountMcpOptions = {}): void {
