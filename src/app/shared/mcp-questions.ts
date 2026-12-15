@@ -7,6 +7,13 @@
 export const MCP_QUESTION_DEFAULT =
   'Was hat sich bei 55001 mit der aktuellen Formatversion geändert?';
 
+/** The three example questions on the `/mcp-info` page (Hochfrequenz/hf-apps-collection#93). */
+export const MCP_QUESTIONS = [
+  MCP_QUESTION_DEFAULT,
+  'Welche Segmente sind bei 55001 Muss-Felder?',
+  'In welchen Prüfidentifikatoren wird die Bedingung [4] verwendet?',
+] as const;
+
 const PRUEFI = /^\d{5}$/;
 const FORMAT_VERSION = /^FV\d{4}$/;
 
