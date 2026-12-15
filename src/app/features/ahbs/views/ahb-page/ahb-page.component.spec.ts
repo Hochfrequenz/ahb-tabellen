@@ -259,4 +259,47 @@ describe('AhbPageComponent', () => {
       expect(html).not.toContain('app-dvgw-fallback-page');
     });
   });
+  describe('Prozesse link to MaKo-Prozesse', () => {
+    const linkOf = (fixture: { nativeElement: HTMLElement }) =>
+      Array.from(fixture.nativeElement.querySelectorAll('a')).filter(
+        a => (a as HTMLAnchorElement).textContent?.trim() === 'Prozesse'
+      ) as HTMLAnchorElement[];
+
+    afterEach(() => jest.useRealTimers());
+
+    it('is rendered after the go-live date with the Prüfidentifikator in the URL', () => {
+      jest.useFakeTimers({ now: new Date('2026-12-18T00:00:00+01:00') });
+      return buildWithPruefi('55001').then(() => {
+        const fixture = MockRender(AhbPageComponent);
+        const links = linkOf(fixture);
+        expect(links.length).toBe(1);
+        expect(links[0].getAttribute('href')).toBe(
+          `${environment.makoProzesseBaseUrl}/prozesse?q=55001`
+        );
+        expect(links[0].target).toBe('_blank');
+        expect(links[0].rel).toBe('noopener');
+        expect(links[0].getAttribute('aria-label')).toBe('Prozesse mit 55001 in MaKo-Prozesse');
+        expect(links[0].title).toBe('Prozesse mit 55001 in MaKo-Prozesse');
+      });
+    });
+
+    it('is not rendered before the go-live date', () => {
+      jest.useFakeTimers({ now: new Date('2026-12-17T23:59:59+01:00') });
+      return buildWithPruefi('55001').then(() => {
+        const fixture = MockRender(AhbPageComponent);
+        expect(linkOf(fixture).length).toBe(0);
+        expect(fixture.nativeElement.textContent).not.toContain('MaKo-Prozesse');
+      });
+    });
+
+    it('percent-encodes the Prüfidentifikator', () => {
+      jest.useFakeTimers({ now: new Date('2026-12-18T00:00:00+01:00') });
+      return buildWithPruefi('55 0/1&x').then(() => {
+        const fixture = MockRender(AhbPageComponent);
+        expect(fixture.point.componentInstance.makoProzesseUrl()).toBe(
+          `${environment.makoProzesseBaseUrl}/prozesse?q=55%200%2F1%26x`
+        );
+      });
+    });
+  });
 });
