@@ -4,8 +4,9 @@ import { McpServices } from './services';
 import { toToolResult } from './result';
 import { EBD_JUMP_HINT } from './ebd-hint';
 import { buildBedingungJumpHint } from './bedingung-hint';
+import { createLinkBuilder, withAhbLinks, withDiffLinks, LINKS_DESCRIPTION } from './links';
+import { Ahb } from '../../app/core/api/models';
 import { SearchPayload } from '../repository/ahb';
-import type { Ahb } from '../../app/core/api/models';
 
 /**
  * All AHB tools are read-only queries over a fixed data set.
@@ -96,6 +97,7 @@ export function registerAhbTools(server: McpServer, services: McpServices): void
   // Resolved here, not at import time, so the Bedingungsbaum URL is read after the process
   // environment is fully loaded regardless of module system. See `bedingung-hint.ts`.
   const bedingungJumpHint = buildBedingungJumpHint();
+  const links = createLinkBuilder();
 
   server.registerTool(
     'get_ahb',
@@ -106,7 +108,9 @@ export function registerAhbTools(server: McpServer, services: McpServices): void
         'given format version. ' +
         EBD_JUMP_HINT +
         ' ' +
-        bedingungJumpHint,
+        bedingungJumpHint +
+        ' ' +
+        LINKS_DESCRIPTION,
       inputSchema: {
         formatVersion: z.string().describe(FORMAT_VERSION_DESC),
         pruefi: z.string().describe(PRUEFI_DESC),
@@ -114,9 +118,15 @@ export function registerAhbTools(server: McpServer, services: McpServices): void
       annotations: { ...READ_ONLY, title: 'Get AHB' },
     },
     async ({ formatVersion, pruefi }) =>
-      toToolResult(async () =>
-        withoutIdPaths((await services.ahb.getAhb(pruefi, formatVersion, 'json')).content as Ahb)
-      )
+      toToolResult(async () => {
+        const result = await services.ahb.getAhb(pruefi, formatVersion, 'json');
+        return withAhbLinks(
+          withoutIdPaths(result.content as Ahb),
+          result.formatVersion,
+          pruefi,
+          links
+        );
+      })
   );
 
   server.registerTool(
@@ -220,7 +230,9 @@ export function registerAhbTools(server: McpServer, services: McpServices): void
         'deleted / modified / unchanged lines with old and new values). ' +
         EBD_JUMP_HINT +
         ' ' +
-        bedingungJumpHint,
+        bedingungJumpHint +
+        ' ' +
+        LINKS_DESCRIPTION,
       inputSchema: {
         pruefi: z.string().describe(PRUEFI_DESC),
         formatVersionNew: z.string().describe('Newer ' + FORMAT_VERSION_DESC),
@@ -229,7 +241,12 @@ export function registerAhbTools(server: McpServer, services: McpServices): void
       annotations: { ...READ_ONLY, title: 'Get AHB diff' },
     },
     async ({ pruefi, formatVersionNew, formatVersionOld }) =>
-      toToolResult(() => services.ahbDiff.getDiff(pruefi, formatVersionNew, formatVersionOld))
+      toToolResult(async () =>
+        withDiffLinks(
+          await services.ahbDiff.getDiff(pruefi, formatVersionNew, formatVersionOld),
+          links
+        )
+      )
   );
 
   server.registerTool(
