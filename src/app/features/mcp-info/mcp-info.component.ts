@@ -31,8 +31,8 @@ export class McpInfoComponent implements OnInit {
   readonly clients = MCP_CLIENTS;
   readonly family = MCP_FAMILY;
   readonly ownSlug = OWN_SLUG;
-  readonly allTabs = MCP_CLIENTS.map(c => `Alle fünf: ${c}`);
-  readonly ownTabs = MCP_CLIENTS.map(c => `Dieser Server: ${c}`);
+  readonly allTabs = MCP_CLIENTS;
+  readonly ownTabs = MCP_CLIENTS;
   readonly activeAll = signal(0);
   readonly activeOwn = signal(0);
 
@@ -43,9 +43,6 @@ export class McpInfoComponent implements OnInit {
   readonly mcpUrl = `${window.location.origin}/mcp`;
 
   // The blocks below are bound strings so literal braces don't collide with Angular's template syntax.
-
-  /** Claude: one `name: url` line per family member. */
-  readonly claudeAll = MCP_FAMILY.map(e => `${e.displayName}: ${e.mcpUrl}`).join('\n');
 
   readonly claudeCodeAll = MCP_FAMILY.map(
     e => `claude mcp add --transport http ${e.slug} ${e.mcpUrl}`

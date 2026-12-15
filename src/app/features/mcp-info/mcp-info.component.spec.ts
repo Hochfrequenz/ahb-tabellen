@@ -79,14 +79,20 @@ describe('McpInfoComponent', () => {
       const tab = el.querySelectorAll('[role="tablist"]')[0].querySelectorAll('[role="tab"]')[i];
       (tab as HTMLElement).click();
       fixture.detectChanges();
-      return el.querySelectorAll('[role="tabpanel"]')[0].textContent ?? '';
+      return el.querySelectorAll('[role="tabpanel"]')[0].querySelector('pre')?.textContent ?? '';
     };
-    const claude = switchTab(0);
+    switchTab(0);
+    const rows = Array.from(el.querySelectorAll('[data-testid="mcp-claude-rows"] li'));
+    expect(rows.length).toBe(5);
+    expect(rows.map(r => r.querySelector('code')!.textContent)).toEqual(
+      MCP_FAMILY.map(e => e.mcpUrl)
+    );
+    expect(rows.every(r => r.querySelectorAll('app-copy-button').length === 1)).toBe(true);
+    expect(el.querySelectorAll('[role="tabpanel"]')[0].querySelector('pre')).toBeNull();
     const code = switchTab(1);
     const vscode = switchTab(2);
     const opencode = switchTab(3);
     for (const e of MCP_FAMILY) {
-      expect(claude).toContain(`${e.displayName}: ${e.mcpUrl}`);
       expect(code).toContain(`claude mcp add --transport http ${e.slug} ${e.mcpUrl}`);
       expect(vscode).toContain(e.mcpUrl);
       expect(opencode).toContain(e.mcpUrl);
@@ -114,8 +120,8 @@ describe('McpInfoComponent', () => {
         fixture.detectChanges();
         const panel = el.querySelectorAll('[role="tabpanel"]')[list];
         const codeBlocks = Array.from(panel.querySelectorAll('app-code-block'));
-        if (list === 1 && i === 0)
-          expect(codeBlocks.length).toBe(0); // Claude: link only
+        if (i === 0)
+          expect(codeBlocks.length).toBe(0); // Claude: rows / URL box, no code block
         else expect(codeBlocks.length).toBeGreaterThan(0);
         expect(panel.querySelectorAll('pre').length).toBe(codeBlocks.length);
         for (const cb of codeBlocks) {
@@ -129,33 +135,44 @@ describe('McpInfoComponent', () => {
         }
       }
     }
-    expect(blocks).toBe(4 + 4);
+    expect(blocks).toBe(3 + 4);
   });
 
-  it('lists only the four verified clients and links the manuals in the setup tabs', () => {
-    const tabs = Array.from(el.querySelectorAll('[role="tab"]')).map(t => t.textContent?.trim());
-    expect(tabs).toEqual([
-      'Alle fünf: Claude',
-      'Alle fünf: Claude Code',
-      'Alle fünf: VS Code',
-      'Alle fünf: opencode',
-      'Dieser Server: Claude',
-      'Dieser Server: Claude Code',
-      'Dieser Server: VS Code',
-      'Dieser Server: opencode',
-    ]);
-    const panelHtml = (i: number) => {
-      const tab = el.querySelectorAll('[role="tablist"]')[1].querySelectorAll('[role="tab"]')[i];
-      (tab as HTMLElement).click();
+  it('has the four tab labels in both lists and exactly four Anleitung links', () => {
+    const lists = Array.from(el.querySelectorAll('[role="tablist"]'));
+    expect(lists.map(l => l.getAttribute('aria-label'))).toEqual(['Alle fünf', 'Einrichtung']);
+    for (const l of lists) {
+      expect(
+        Array.from(l.querySelectorAll('[role="tab"]')).map(t => t.textContent?.trim())
+      ).toEqual(['Claude', 'Claude Code', 'VS Code', 'opencode']);
+    }
+    const anleitung: string[] = [];
+    for (let i = 0; i < 4; i++) {
+      (lists[1].querySelectorAll('[role="tab"]')[i] as HTMLElement).click();
       fixture.detectChanges();
-      return el.querySelectorAll('[role="tabpanel"]')[1].innerHTML;
-    };
-    expect(panelHtml(0)).toContain('modelcontextprotocol.io/docs/tutorials/use-remote-mcp-server');
-    expect(panelHtml(1)).toContain(
-      `claude mcp add --transport http ahb-tabellen ${window.location.origin}/mcp`
+      const panel = el.querySelectorAll('[role="tabpanel"]')[1];
+      const external = Array.from(panel.querySelectorAll('a[href^="http"]'));
+      expect(external.length).toBe(1);
+      expect(external[0].textContent?.trim()).toBe('Anleitung');
+      anleitung.push(external[0].getAttribute('href')!);
+    }
+    expect(anleitung.some(h => h.includes('modelcontextprotocol.io'))).toBe(false);
+    expect(el.querySelectorAll('[role="tabpanel"]')[0].querySelectorAll('a').length).toBe(0);
+    const family = el.querySelector('[data-testid="mcp-family-row"]')!;
+    const other = Array.from(el.querySelectorAll('a[href^="http"]')).filter(
+      a => !family.contains(a) && a.textContent?.trim() !== 'Anleitung'
     );
-    expect(panelHtml(2)).toContain('code.visualstudio.com/docs/copilot/chat/mcp-servers');
-    expect(panelHtml(3)).toContain('opencode mcp auth ahb-tabellen');
+    expect(other.filter(a => !a.closest('app-footer')).length).toBe(0);
+  });
+
+  it('puts the own URL with a copy button in the Claude setup tab', () => {
+    (
+      el.querySelectorAll('[role="tablist"]')[1].querySelectorAll('[role="tab"]')[0] as HTMLElement
+    ).click();
+    fixture.detectChanges();
+    const panel = el.querySelectorAll('[role="tabpanel"]')[1];
+    expect(panel.textContent).toContain(`${window.location.origin}/mcp`);
+    expect(panel.querySelectorAll('app-copy-button').length).toBe(1);
   });
 
   it('switches tabs with the arrow, Home and End keys', () => {
