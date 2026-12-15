@@ -1,4 +1,4 @@
-import { notHere, notHereClause } from './family';
+import { familyReference, notHere, notHereClause } from './family';
 
 /**
  * EBD jump-off hint for MCP tools.
@@ -13,7 +13,8 @@ export const EBD_REPO_RAW_BASE =
 
 export const EBD_JUMP_HINT =
   `Some lines carry an "ebd_key" (e.g. E_0401) that references an EDI@Energy decision tree ` +
-  `(Entscheidungsbaumdiagramm). To reason about it, fetch the machine-readable data from ` +
+  `(Entscheidungsbaumdiagramm). To reason about it, use ${familyReference('ebd')}. ` +
+  `If that server is not connected, fetch the machine-readable data from ` +
   `${EBD_REPO_RAW_BASE}/{formatVersion}/{ebd_key}.json (structured JSON — reason over this; a ` +
   `{ebd_key}.puml graph may also exist). Not every EBD provides every file type — prefer .json ` +
   `and consult the access contract at ${EBD_REPO_RAW_BASE}/llms.txt (and the per-version ` +

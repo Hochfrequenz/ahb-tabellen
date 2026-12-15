@@ -121,6 +121,19 @@ describe('MCP server (in-memory integration)', () => {
         // EBD jump-off
         expect(tool.description).toContain('ebd_key');
         expect(tool.description).toContain('machine-readable_entscheidungsbaumdiagramme');
+        // the EBD server comes first, the raw data files are the marked fallback
+        const description = tool.description as string;
+        const serverAt = description.indexOf(
+          'use Entscheidungsbaumdiagramme (get_ebd, https://ebd.hochfrequenz.app/mcp)'
+        );
+        const fallbackAt = description.indexOf('If that server is not connected, fetch');
+        const rawAt = description.indexOf(
+          'https://raw.githubusercontent.com/Hochfrequenz/machine-readable_entscheidungsbaumdiagramme'
+        );
+        expect(description).toContain('machine-readable_entscheidungsbaumdiagramme/main/llms.txt');
+        expect(serverAt).toBeGreaterThanOrEqual(0);
+        expect(fallbackAt).toBeGreaterThan(serverAt);
+        expect(rawAt).toBeGreaterThan(fallbackAt);
         expect(tool.description).toContain(
           'Not here: decision tree behind an ebd_key → Entscheidungsbaumdiagramme (get_ebd, https://ebd.hochfrequenz.app/mcp).'
         );
