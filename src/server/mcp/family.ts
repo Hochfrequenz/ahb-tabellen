@@ -19,7 +19,7 @@ export const MCP_FAMILY = [
   {
     slug: 'fristenkalender',
     displayName: 'Fristenkalender',
-    mcpUrl: 'https://fristenkalender-api.happyfield-64ecc075.westeurope.azurecontainerapps.io/mcp',
+    mcpUrl: 'https://fristenkalender-api.hochfrequenz.app/mcp',
     signatureTool: 'add_working_days',
   },
   {
