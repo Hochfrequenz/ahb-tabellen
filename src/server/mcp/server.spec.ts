@@ -130,6 +130,7 @@ describe('MCP server (in-memory integration)', () => {
         const rawAt = description.indexOf(
           'https://raw.githubusercontent.com/Hochfrequenz/machine-readable_entscheidungsbaumdiagramme'
         );
+        expect(description).toContain('machine-readable_entscheidungsbaumdiagramme/main/llms.txt');
         expect(serverAt).toBeGreaterThanOrEqual(0);
         expect(fallbackAt).toBeGreaterThan(serverAt);
         expect(rawAt).toBeGreaterThan(fallbackAt);
