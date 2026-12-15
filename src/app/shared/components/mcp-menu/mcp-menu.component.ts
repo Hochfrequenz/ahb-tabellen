@@ -13,7 +13,7 @@ import { NavigationStart, Router } from '@angular/router';
 import { filter } from 'rxjs';
 import { CopyButtonComponent } from '../copy-button/copy-button.component';
 import { isMakoProzesseLive } from '../solutions-footer/solutions-footer.component';
-import { MCP_FAMILY, OWN_SLUG } from '../../mcp-family';
+import { MCP_FAMILY, OWN_SLUG, ownMcpUrl } from '../../mcp-family';
 import { mcpQuestionForUrl } from '../../mcp-questions';
 
 const LABEL = 'Mit KI-Agent verbinden';
@@ -47,7 +47,7 @@ export class McpMenuComponent {
   readonly ownSlug = OWN_SLUG;
   readonly panelId = 'mcp-menu-panel';
   readonly open = signal(false);
-  readonly mcpUrl = `${window.location.origin}/mcp`;
+  readonly mcpUrl = ownMcpUrl();
   readonly infoPath = '/mcp-info';
 
   /** Read when the panel opens, so the question follows the page the reader is on. */

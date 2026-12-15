@@ -1,9 +1,9 @@
-<form [formGroup]="headerSearchForm" class="flex items-center min-w-0">
+<form [formGroup]="headerSearchForm" class="flex items-center lg:min-w-0">
   <app-format-version-select
-    class="inline-block me-3 h-16 w-64 shrink min-w-32"
+    class="inline-block me-3 h-16 w-64 lg:min-w-32"
     formControlName="formatVersion" />
   <app-pruefi-input
-    class="inline-block h-16 w-64 shrink min-w-36"
+    class="inline-block h-16 w-64 lg:min-w-36"
     formControlName="pruefi"
     [formatVersion]="headerSearchForm.controls.formatVersion.value" />
 </form>

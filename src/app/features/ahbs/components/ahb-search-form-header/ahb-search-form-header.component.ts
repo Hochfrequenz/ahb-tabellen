@@ -16,7 +16,7 @@ import { FormatVersionSelectComponent } from '../format-version-select/format-ve
   changeDetection: ChangeDetectionStrategy.Eager,
   templateUrl: './ahb-search-form-header.component.html',
   // lets the two fields give way when the header is tight (see header.component.html)
-  host: { class: 'min-w-0' },
+  host: { class: 'lg:min-w-0' },
 })
 export class AhbSearchFormHeaderComponent {
   formatVersion = input.required<string>();

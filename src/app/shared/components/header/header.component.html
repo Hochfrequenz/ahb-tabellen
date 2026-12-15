@@ -12,13 +12,13 @@
 
     <!-- Desktop Actions - Hidden on mobile -->
     <!--
-      Tight headers (the AHB page): the search slot may shrink from its page-given width (24rem) to 11rem
-      and does so before the form fields; the actions never get narrower than slot minimum + gap + login
-      button (9rem), and the login button itself never shrinks. Without this the AHB page header was
+      Tight headers (the AHB page): the search slot may shrink from its page-given width (24rem) to 19.5rem
+      (the input stays at least 8rem wide, also with the hit counter) and does so before the form fields; the
+      actions never get narrower than slot minimum + gap + login button (9rem), and the login button itself never shrinks. Without this the AHB page header was
       wider than the viewport from 1024 to 1260 px.
     -->
     <div
-      class="hidden lg:flex lg:shrink-[4] gap-2 lg:[&>[slot=search]]:min-w-44 lg:has-[[slot=search]]:min-w-[20.5rem] [&>app-login-button]:shrink-0 [&>app-login-button]:min-w-max">
+      class="hidden lg:flex lg:shrink-[4] gap-2 lg:[&>[slot=search]]:min-w-[19.5rem] lg:has-[[slot=search]]:min-w-[29rem] [&>app-login-button]:shrink-0 [&>app-login-button]:min-w-max">
       <ng-content select="[slot=search]"></ng-content>
       <app-login-button />
     </div>

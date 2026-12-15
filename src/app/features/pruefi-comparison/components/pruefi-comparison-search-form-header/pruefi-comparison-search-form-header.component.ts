@@ -37,7 +37,7 @@ import { map } from 'rxjs';
   changeDetection: ChangeDetectionStrategy.Eager,
   templateUrl: './pruefi-comparison-search-form-header.component.html',
   // lets the fields give way when the header is tight (see header.component.html)
-  host: { class: 'min-w-0' },
+  host: { class: 'lg:min-w-0' },
 })
 export class PruefiComparisonSearchFormHeaderComponent {
   private readonly router = inject(Router);

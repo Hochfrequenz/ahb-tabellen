@@ -5,7 +5,7 @@ import { FooterComponent } from '../../shared/components/footer/footer.component
 import { CopyButtonComponent } from '../../shared/components/copy-button/copy-button.component';
 import { CodeBlockComponent } from '../../shared/components/code-block/code-block.component';
 import { TabsComponent } from '../../shared/components/tabs/tabs.component';
-import { MCP_FAMILY, OWN_SLUG } from '../../shared/mcp-family';
+import { MCP_FAMILY, OWN_SLUG, ownMcpUrl } from '../../shared/mcp-family';
 
 /**
  * Clients shown on this page. Verified against this server, see Hochfrequenz/ahb-tabellen#1117
@@ -40,7 +40,7 @@ export class McpInfoComponent implements OnInit {
    * The MCP endpoint lives at `/mcp` on the same origin the app is served from, so this
    * is correct for whichever environment (stage/prod) the user is currently on.
    */
-  readonly mcpUrl = `${window.location.origin}/mcp`;
+  readonly mcpUrl = ownMcpUrl();
 
   // The blocks below are bound strings so literal braces don't collide with Angular's template syntax.
 

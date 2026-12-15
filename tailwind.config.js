@@ -3,10 +3,6 @@ module.exports = {
   content: ['./src/**/*.{html,ts}'],
   theme: {
     extend: {
-      screens: {
-        // from this width the header has room for the word `MCP` beside the icon (measured)
-        mcpword: '92.5rem',
-      },
       colors: {
         primary: '#EBBEC1',
         secondary: '#CCA9AB',
