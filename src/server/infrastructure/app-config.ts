@@ -31,6 +31,7 @@ export const ENV_VARS = {
   warmupUrl: 'APP_WARMUP_URL',
   allowSearchIndexing: 'APP_ALLOW_SEARCH_INDEXING',
   enablePruefiComparison: 'APP_ENABLE_PRUEFI_COMPARISON',
+  enableMigView: 'APP_ENABLE_MIG_VIEW',
 } as const satisfies Record<keyof RuntimeConfig, string>;
 
 function setIfPresent<K extends keyof RuntimeConfig>(
@@ -99,8 +100,19 @@ export function buildRuntimeConfig(env: NodeJS.ProcessEnv = process.env): Runtim
   setIfPresent(config, 'warmupUrl', readString(env, ENV_VARS.warmupUrl));
   setIfPresent(config, 'allowSearchIndexing', readBoolean(env, ENV_VARS.allowSearchIndexing));
   setIfPresent(config, 'enablePruefiComparison', readBoolean(env, ENV_VARS.enablePruefiComparison));
+  setIfPresent(config, 'enableMigView', readBoolean(env, ENV_VARS.enableMigView));
 
   return config;
+}
+
+/**
+ * Whether the server offers the MIG view's data: the `/api/migs`, `/api/mig/…` and
+ * `/api/ahb-mig/…` routes and the AHB lines' `id_path`. Follows `APP_ENABLE_MIG_VIEW` like the
+ * bundle does; unset, it matches the bundle's compiled default: off in the production image
+ * (`NODE_ENV=production`), on for local development.
+ */
+export function isMigViewEnabled(env: NodeJS.ProcessEnv = process.env): boolean {
+  return readBoolean(env, ENV_VARS.enableMigView) ?? env['NODE_ENV'] !== 'production';
 }
 
 /**

@@ -1,4 +1,4 @@
-import { buildRuntimeConfig, ENV_VARS, renderConfigScript } from './app-config';
+import { buildRuntimeConfig, ENV_VARS, isMigViewEnabled, renderConfigScript } from './app-config';
 
 describe('buildRuntimeConfig', () => {
   it('returns an empty config when nothing is set, so the bundle keeps its compiled values', () => {
@@ -25,6 +25,7 @@ describe('buildRuntimeConfig', () => {
       APP_WARMUP_URL: 'https://ahbicht.example/warmup',
       APP_ALLOW_SEARCH_INDEXING: 'false',
       APP_ENABLE_PRUEFI_COMPARISON: 'true',
+      APP_ENABLE_MIG_VIEW: 'false',
     });
 
     expect(config).toEqual({
@@ -42,6 +43,7 @@ describe('buildRuntimeConfig', () => {
       warmupUrl: 'https://ahbicht.example/warmup',
       allowSearchIndexing: false,
       enablePruefiComparison: true,
+      enableMigView: false,
     });
   });
 
@@ -73,5 +75,21 @@ describe('renderConfigScript', () => {
 
   it('escapes "<" so the script stays safe if it is ever inlined into HTML', () => {
     expect(renderConfigScript({ apiUrl: '</script><img src=x>' })).not.toContain('</script>');
+  });
+});
+
+describe('isMigViewEnabled', () => {
+  it('follows APP_ENABLE_MIG_VIEW', () => {
+    expect(isMigViewEnabled({ APP_ENABLE_MIG_VIEW: 'true', NODE_ENV: 'production' })).toBe(true);
+    expect(isMigViewEnabled({ APP_ENABLE_MIG_VIEW: 'false' })).toBe(false);
+  });
+
+  it('is off in the production image when unset, like the compiled production bundle', () => {
+    expect(isMigViewEnabled({ NODE_ENV: 'production' })).toBe(false);
+    expect(isMigViewEnabled({ NODE_ENV: 'production', APP_ENABLE_MIG_VIEW: '' })).toBe(false);
+  });
+
+  it('is on for local development when unset, like the development bundle', () => {
+    expect(isMigViewEnabled({})).toBe(true);
   });
 });

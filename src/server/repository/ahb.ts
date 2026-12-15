@@ -5,6 +5,7 @@ import { AhbLine, Anwendungshandbuch, Kommunikationsrichtung } from '../entities
 import { XlsxGeneratorService } from '../infrastructure/xlsx-generator.service';
 import { SelectQueryBuilder } from 'typeorm';
 import RichtungRepository from './richtung';
+import { isMigViewEnabled } from '../infrastructure/app-config';
 
 export enum FileType {
   CSV = 'csv',
@@ -72,7 +73,11 @@ export default class AHBRepository {
   private xlsxGenerator: XlsxGeneratorService;
   private richtungRepository: RichtungRepository;
 
-  constructor() {
+  /**
+   * @param includeIdPaths Whether AHB lines carry their `id_path`. Only the MIG view uses it
+   *   (segment group brackets), and it is large for big AHBs, so it is sent only with that on.
+   */
+  constructor(private readonly includeIdPaths: boolean = isMigViewEnabled()) {
     this.xlsxGenerator = new XlsxGeneratorService();
     this.richtungRepository = new RichtungRepository();
   }
@@ -425,6 +430,7 @@ export default class AHBRepository {
         ? line.data_element.substring(2)
         : line.data_element || '',
       guid: line.id,
+      ...(this.includeIdPaths ? { id_path: line.id_path ?? null } : {}),
       index: 0, // This will need to be calculated based on sort_path if needed
       name: isSectionLine ? '' : line.line_name || '',
       section_name: isSectionLine ? line.line_name || '' : '',
