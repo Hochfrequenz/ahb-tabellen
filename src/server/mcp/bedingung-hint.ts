@@ -1,4 +1,5 @@
 import { ENV_VARS } from '../infrastructure/app-config';
+import { familyReference } from './family';
 
 /**
  * Bedingung (condition-expression) jump-off hint for MCP tools.
@@ -37,8 +38,7 @@ export function buildBedingungJumpHint(env: NodeJS.ProcessEnv = process.env): st
   return (
     `The "ahb_expression" field (and "line_ahb_status" on diff sides) may contain a condition ` +
     `expression with bracketed conditions, e.g. "Muss [2] ∧ [3]". To resolve or evaluate those ` +
-    `conditions, use AHBicht: the Bedingungsbaum web UI (${bedingungsbaumBaseUrl}) ` +
-    `for humans, or the read-only AHBicht MCP server (from Hochfrequenz/ahbicht-functions, ` +
-    `mounted at /mcp) which parses modal marks and condition expressions.`
+    `conditions, use ${familyReference('bedingungsbaum')}, which parses modal marks ` +
+    `and condition expressions. The Bedingungsbaum web UI (${bedingungsbaumBaseUrl}) is for humans.`
   );
 }

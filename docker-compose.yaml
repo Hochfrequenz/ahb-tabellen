@@ -40,5 +40,9 @@ services:
       APP_BEDINGUNGSBAUM_BASE_URL: https://bedingungsbaum-stage.hochfrequenz.app
       APP_EBD_BASE_URL: https://ebd-stage.hochfrequenz.app
       APP_FRISTENKALENDER_BASE_URL: https://fristenkalender-stage.hochfrequenz.app
+      APP_MAKO_PROZESSE_BASE_URL: https://mako-prozesse.hochfrequenz.app
       APP_ALLOW_SEARCH_INDEXING: 'false'
       APP_ENABLE_PRUEFI_COMPARISON: 'true'
+      # The MIG view needs the combined database (ahb_mig_<commithash>.db) at AHB_DB_PATH. With
+      # the AHB-only ahb.db from the README, the MIG pages show "keine MIGs".
+      APP_ENABLE_MIG_VIEW: 'true'

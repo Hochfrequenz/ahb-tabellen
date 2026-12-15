@@ -4,6 +4,8 @@ import { McpServices } from './services';
 import { toToolResult } from './result';
 import { EBD_JUMP_HINT } from './ebd-hint';
 import { buildBedingungJumpHint } from './bedingung-hint';
+import { createLinkBuilder, withAhbLinks, withDiffLinks, LINKS_DESCRIPTION } from './links';
+import { Ahb } from '../../app/core/api/models';
 import { SearchPayload } from '../repository/ahb';
 
 /**
@@ -33,36 +35,56 @@ export const MCP_TOOL_NAMES = [
 ] as const;
 
 const searchFilterCondition = z.object({
-  eq: z.string().optional(),
-  neq: z.string().optional(),
+  eq: z.string().optional().describe('Exact match (case-sensitive).'),
+  neq: z.string().optional().describe('Matches values not equal to this string.'),
   contains: z
     .string()
     .optional()
     .describe(
       'Case-insensitive match. Without * this is a substring match. A * makes the match prefix-anchored: text before the first * must be at the start of the field, * matches any text between segments, and text after the final segment may follow (for example, Änderung*TR matches values that start with Änderung and contain TR afterwards). * is treated as a literal character by the other operators (eq/neq/startsWith/endsWith/in).'
     ),
-  startsWith: z.string().optional(),
-  endsWith: z.string().optional(),
-  in: z.array(z.string()).optional(),
-  isNull: z.boolean().optional(),
-  isNotNull: z.boolean().optional(),
+  startsWith: z
+    .string()
+    .optional()
+    .describe('Value starts with this string. Case-insensitive, unlike eq.'),
+  endsWith: z
+    .string()
+    .optional()
+    .describe('Value ends with this string. Case-insensitive, unlike eq.'),
+  in: z.array(z.string()).optional().describe('Value equals any of these strings.'),
+  isNull: z
+    .boolean()
+    .optional()
+    .describe('true matches lines where the field is missing (NULL); an empty string is not NULL.'),
+  isNotNull: z
+    .boolean()
+    .optional()
+    .describe(
+      'true matches lines where the field is not NULL (an empty string counts as a value).'
+    ),
 });
 
 const searchFilters = z
   .object({
-    format_version: searchFilterCondition,
-    format: searchFilterCondition,
-    pruefidentifikator: searchFilterCondition,
-    description: searchFilterCondition,
-    segmentgroup_key: searchFilterCondition,
-    segment_code: searchFilterCondition,
-    data_element: searchFilterCondition,
-    qualifier: searchFilterCondition,
-    line_ahb_status: searchFilterCondition,
-    line_name: searchFilterCondition,
-    bedingung: searchFilterCondition,
-    sender: searchFilterCondition,
-    empfaenger: searchFilterCondition,
+    format_version: searchFilterCondition.describe('Filter on the format version (FVxxxx).'),
+    format: searchFilterCondition.describe('Filter on the message format, e.g. UTILMD.'),
+    pruefidentifikator: searchFilterCondition.describe('Filter on the Prüfidentifikator.'),
+    description: searchFilterCondition.describe('Filter on the description of the AHB.'),
+    segmentgroup_key: searchFilterCondition.describe('Filter on the segment group key.'),
+    segment_code: searchFilterCondition.describe('Filter on the segment code.'),
+    data_element: searchFilterCondition.describe('Filter on the data element.'),
+    qualifier: searchFilterCondition.describe('Filter on the qualifier.'),
+    line_ahb_status: searchFilterCondition.describe(
+      'Filter on the AHB status of the line (e.g. Muss, Soll, Kann, or a Bedingung expression).'
+    ),
+    line_name: searchFilterCondition.describe('Filter on the line name.'),
+    bedingung: searchFilterCondition.describe('Filter on the Bedingung of the line.'),
+    sender: searchFilterCondition.describe(
+      'Filter on the sender role (virtual direction field). Only `in` is supported here; values from list_directions.'
+    ),
+    empfaenger: searchFilterCondition.describe(
+      'Filter on the receiver role (virtual direction field). Only `in` is supported here; values from list_directions.'
+    ),
   })
   .partial();
 
@@ -75,6 +97,7 @@ export function registerAhbTools(server: McpServer, services: McpServices): void
   // Resolved here, not at import time, so the Bedingungsbaum URL is read after the process
   // environment is fully loaded regardless of module system. See `bedingung-hint.ts`.
   const bedingungJumpHint = buildBedingungJumpHint();
+  const links = createLinkBuilder();
 
   server.registerTool(
     'get_ahb',
@@ -85,7 +108,9 @@ export function registerAhbTools(server: McpServer, services: McpServices): void
         'given format version. ' +
         EBD_JUMP_HINT +
         ' ' +
-        bedingungJumpHint,
+        bedingungJumpHint +
+        ' ' +
+        LINKS_DESCRIPTION,
       inputSchema: {
         formatVersion: z.string().describe(FORMAT_VERSION_DESC),
         pruefi: z.string().describe(PRUEFI_DESC),
@@ -93,7 +118,15 @@ export function registerAhbTools(server: McpServer, services: McpServices): void
       annotations: { ...READ_ONLY, title: 'Get AHB' },
     },
     async ({ formatVersion, pruefi }) =>
-      toToolResult(async () => (await services.ahb.getAhb(pruefi, formatVersion, 'json')).content)
+      toToolResult(async () => {
+        const result = await services.ahb.getAhb(pruefi, formatVersion, 'json');
+        return withAhbLinks(
+          withoutIdPaths(result.content as Ahb),
+          result.formatVersion,
+          pruefi,
+          links
+        );
+      })
   );
 
   server.registerTool(
@@ -113,7 +146,15 @@ export function registerAhbTools(server: McpServer, services: McpServices): void
         page: z.number().int().min(1).describe('1-based page number.'),
         pageSize: z.number().int().min(1).max(500).describe('Results per page (1–500).'),
         sort: z
-          .array(z.object({ field: z.string(), direction: z.enum(['asc', 'desc']).optional() }))
+          .array(
+            z.object({
+              field: z.string().describe('Field to sort by, e.g. "format_version".'),
+              direction: z
+                .enum(['asc', 'desc'])
+                .optional()
+                .describe('Sort direction: asc or desc.'),
+            })
+          )
           .describe('Sort order; may be an empty array.'),
         filters: searchFilters.optional().describe('Optional per-field filter conditions.'),
       },
@@ -189,7 +230,9 @@ export function registerAhbTools(server: McpServer, services: McpServices): void
         'deleted / modified / unchanged lines with old and new values). ' +
         EBD_JUMP_HINT +
         ' ' +
-        bedingungJumpHint,
+        bedingungJumpHint +
+        ' ' +
+        LINKS_DESCRIPTION,
       inputSchema: {
         pruefi: z.string().describe(PRUEFI_DESC),
         formatVersionNew: z.string().describe('Newer ' + FORMAT_VERSION_DESC),
@@ -198,7 +241,12 @@ export function registerAhbTools(server: McpServer, services: McpServices): void
       annotations: { ...READ_ONLY, title: 'Get AHB diff' },
     },
     async ({ pruefi, formatVersionNew, formatVersionOld }) =>
-      toToolResult(() => services.ahbDiff.getDiff(pruefi, formatVersionNew, formatVersionOld))
+      toToolResult(async () =>
+        withDiffLinks(
+          await services.ahbDiff.getDiff(pruefi, formatVersionNew, formatVersionOld),
+          links
+        )
+      )
   );
 
   server.registerTool(
@@ -272,4 +320,17 @@ export function registerAhbTools(server: McpServer, services: McpServices): void
     async ({ formatVersion }) =>
       toToolResult(() => services.metadata.listPruefisByFormatVersion(formatVersion))
   );
+}
+
+/**
+ * The AHB lines' `id_path` serves the web UI (segment group brackets); MCP clients get the AHB
+ * as before, without spending tokens on it.
+ */
+function withoutIdPaths(ahb: Ahb): Ahb {
+  if (!Array.isArray(ahb?.lines)) return ahb;
+  return {
+    ...ahb,
+    // eslint-disable-next-line @typescript-eslint/no-unused-vars
+    lines: ahb.lines.map(({ id_path, ...line }) => line),
+  };
 }

@@ -165,18 +165,18 @@ The backend also exposes the same AHB features as a [Model Context Protocol](htt
 
 All tools are read-only:
 
-| Tool                             | Description                                                                           |
-| -------------------------------- | ------------------------------------------------------------------------------------- |
-| `get_ahb`                        | Retrieve a single AHB (JSON) by format version + Prüfidentifikator                    |
-| `search_ahb_lines`               | Full-text / filtered, paginated search; `Änderung*TR` matches a prefix and later text |
-| `search_bedingung_usage`         | Where is a condition (e.g. `[931]`) used? Direct and via packages / UB conditions     |
-| `get_ahb_diff`                   | Line-level diff of one Prüfidentifikator between two format versions                  |
-| `get_ahb_diff_summary`           | Per-Prüfidentifikator change counts between two format versions                       |
-| `list_format_versions`           | List all EDIFACT format versions (e.g. `FV2410`)                                      |
-| `list_formate`                   | List all EDIFACT formats (e.g. `UTILMD`, `MSCONS`)                                    |
-| `list_directions`                | List distinct sender / empfaenger direction values                                    |
-| `get_datenstand`                 | Latest publication date (Veröffentlichungsdatum) of the data set                      |
-| `list_pruefis_by_format_version` | List all Prüfidentifikatoren in a format version                                      |
+| Tool                             | Description                                                                                                                                                 |
+| -------------------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `get_ahb`                        | Retrieve a single AHB (JSON) by format version + Prüfidentifikator. Results carry a `links` object with ready-made URLs; give them to the user unchanged.   |
+| `search_ahb_lines`               | Full-text / filtered, paginated search; `Änderung*TR` matches a prefix and later text                                                                       |
+| `search_bedingung_usage`         | Where is a condition (e.g. `[931]`) used? Direct and via packages / UB conditions                                                                           |
+| `get_ahb_diff`                   | Line-level diff of one Prüfidentifikator between two format versions. Results carry a `links` object with ready-made URLs; give them to the user unchanged. |
+| `get_ahb_diff_summary`           | Per-Prüfidentifikator change counts between two format versions                                                                                             |
+| `list_format_versions`           | List all EDIFACT format versions (e.g. `FV2410`)                                                                                                            |
+| `list_formate`                   | List all EDIFACT formats (e.g. `UTILMD`, `MSCONS`)                                                                                                          |
+| `list_directions`                | List distinct sender / empfaenger direction values                                                                                                          |
+| `get_datenstand`                 | Latest publication date (Veröffentlichungsdatum) of the data set                                                                                            |
+| `list_pruefis_by_format_version` | List all Prüfidentifikatoren in a format version                                                                                                            |
 
 ### Endpoints
 
@@ -274,7 +274,7 @@ codex mcp login ahb-tabellen
 **Microsoft Copilot 365 agent (Entra ID)** — connect the MCP server as a tool in Copilot Studio so employees can use it with their Microsoft sign-in. Requires the `MCP_ENTRA_*` vars above (the Entra app registrations are provisioned as code with Pulumi — see `infra/`).
 
 1. Two Entra **app registrations** must exist: a **server** app that _Exposes an API_ (`api://…/access_as_user`, manifest `requestedAccessTokenVersion: 2`) and a **client** app that holds that delegated permission plus a client secret.
-2. In Copilot Studio: **Tools → Add a tool → Model Context Protocol**; Server URL `https://ahb-tabellen.hochfrequenz.de/mcp` (Streamable HTTP — SSE is unsupported). Choose auth **OAuth 2.0 → Manual** (Entra does not support open Dynamic Client Registration). Enter the v2.0 authorization endpoint `https://login.microsoftonline.com/<tenant>/oauth2/v2.0/authorize` and token endpoint `https://login.microsoftonline.com/<tenant>/oauth2/v2.0/token`, scope `api://<server-app-id>/access_as_user`, and the client app's ID + secret.
+2. In Copilot Studio: **Tools → Add a tool → Model Context Protocol**; Server URL `https://ahb-tabellen.hochfrequenz.app/mcp` (Streamable HTTP — SSE is unsupported). Choose auth **OAuth 2.0 → Manual** (Entra does not support open Dynamic Client Registration). Enter the v2.0 authorization endpoint `https://login.microsoftonline.com/<tenant>/oauth2/v2.0/authorize` and token endpoint `https://login.microsoftonline.com/<tenant>/oauth2/v2.0/token`, scope `api://<server-app-id>/access_as_user`, and the client app's ID + secret.
 3. After the tool is created, copy Copilot's generated **callback URL** (`https://global.consent.azure-apim.net/redirect/…`) into the **client app → Authentication → Web → Redirect URIs**, then grant admin consent.
 4. Ensure the agent uses **generative orchestration** and that the connector's **DLP** classification permits the target Power Platform environment.
 

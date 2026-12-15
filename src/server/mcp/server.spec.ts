@@ -54,12 +54,60 @@ describe('MCP server (in-memory integration)', () => {
     await client.close();
   });
 
+  describe('initialize', () => {
+    it('returns the server identity', () => {
+      expect(client.getServerVersion()).toMatchObject({
+        name: 'ahb-tabellen',
+        title: 'AHB-Tabellen',
+        version: 'test',
+        websiteUrl: 'https://ahb-tabellen.hochfrequenz.app',
+        icons: [
+          {
+            src: 'https://ahb-tabellen.hochfrequenz.app/assets/favicon/hf_logo_192x192.png',
+            mimeType: 'image/png',
+            sizes: ['192x192'],
+          },
+        ],
+      });
+    });
+
+    it('sends instructions of at most 2000 characters with the three Not here clauses', () => {
+      const instructions = client.getInstructions();
+      expect(instructions).toBeDefined();
+      expect(instructions!.length).toBeLessThanOrEqual(2000);
+      expect(instructions).toContain(
+        'Not here: evaluating a Bedingung expression such as [2] ∧ [3] → Bedingungsbaum (parse_expression, https://ahbicht.hochfrequenz.app/mcp); ' +
+          'decision tree behind an ebd_key → Entscheidungsbaumdiagramme (get_ebd, https://ebd.hochfrequenz.app/mcp); ' +
+          'processes that use a Prüfidentifikator → MaKo-Prozesse (search_processes, https://mako-prozesse.hochfrequenz.app/mcp).'
+      );
+      expect(instructions).toContain('FVxxxx, current or a date (YYYY-MM-DD)');
+    });
+  });
+
   describe('listTools', () => {
+    it('describes every input parameter', async () => {
+      const { tools } = await client.listTools();
+      const missing: string[] = [];
+      const walk = (node: unknown, path: string): void => {
+        if (!node || typeof node !== 'object') return;
+        const schema = node as Record<string, unknown>;
+        const props = schema['properties'] as Record<string, Record<string, unknown>> | undefined;
+        for (const [name, prop] of Object.entries(props ?? {})) {
+          if (!prop['description']) missing.push(`${path}.${name}`);
+          walk(prop, `${path}.${name}`);
+        }
+        walk(schema['items'], `${path}[]`);
+      };
+      for (const tool of tools) walk(tool.inputSchema, tool.name);
+      expect(missing).toEqual([]);
+    });
+
     it('exposes exactly the AHB tools, all annotated read-only', async () => {
       const { tools } = await client.listTools();
       expect(tools.map(t => t.name).sort()).toEqual([...MCP_TOOL_NAMES].sort());
       for (const tool of tools) {
         expect(tool.annotations?.readOnlyHint).toBe(true);
+        expect(tool.annotations?.openWorldHint).toBe(false);
         expect(tool.description).toBeTruthy();
       }
     });
@@ -73,9 +121,12 @@ describe('MCP server (in-memory integration)', () => {
         // EBD jump-off
         expect(tool.description).toContain('ebd_key');
         expect(tool.description).toContain('machine-readable_entscheidungsbaumdiagramme');
+        expect(tool.description).toContain(
+          'Not here: decision tree behind an ebd_key → Entscheidungsbaumdiagramme (get_ebd, https://ebd.hochfrequenz.app/mcp).'
+        );
         // Bedingung / AHBicht jump-off
         expect(tool.description).toContain('ahb_expression');
-        expect(tool.description).toContain('ahbicht-functions');
+        expect(tool.description).toContain('https://ahbicht.hochfrequenz.app/mcp');
       }
     });
 
@@ -90,7 +141,11 @@ describe('MCP server (in-memory integration)', () => {
   describe('tool calls delegate to the services', () => {
     it('get_ahb returns the JSON AHB content', async () => {
       const ahb = { meta: { pruefidentifikator: '11001' }, lines: [] };
-      services.ahb.getAhb.mockResolvedValue({ fileType: 'json', content: ahb });
+      services.ahb.getAhb.mockResolvedValue({
+        fileType: 'json',
+        formatVersion: 'FV2410',
+        content: ahb,
+      });
 
       const result = (await client.callTool({
         name: 'get_ahb',
@@ -99,7 +154,26 @@ describe('MCP server (in-memory integration)', () => {
 
       expect(services.ahb.getAhb).toHaveBeenCalledWith('11001', 'FV2410', 'json');
       expect(result.isError).toBeFalsy();
-      expect(parse(result)).toEqual(ahb);
+      expect(parse(result)).toEqual({
+        ...ahb,
+        links: {
+          app: 'https://ahb-tabellen.hochfrequenz.app/ahb/FV2410/11001',
+          mako_prozesse: 'https://mako-prozesse.hochfrequenz.app/prozesse?q=11001',
+        },
+      });
+    });
+
+    it('get_ahb leaves out the id_path the web UI uses', async () => {
+      const line = { guid: 'g', name: 'Nachrichten-Kopfsegment' };
+      services.ahb.getAhb.mockResolvedValue({
+        fileType: 'json',
+        content: { meta: {}, lines: [{ ...line, id_path: 'UNH>' }] },
+      });
+      const result = (await client.callTool({
+        name: 'get_ahb',
+        arguments: { formatVersion: 'FV2410', pruefi: '11001' },
+      })) as CallResult;
+      expect(parse(result)).toEqual(expect.objectContaining({ meta: {}, lines: [line] }));
     });
 
     it('search_ahb_lines forwards the validated payload', async () => {
@@ -151,7 +225,7 @@ describe('MCP server (in-memory integration)', () => {
       expect(tool?.description).toContain('default 200');
       expect(tool?.description).toContain('truncated');
       expect(tool?.description).toContain('totalLines');
-      expect(tool?.description).toContain('ahbicht-functions');
+      expect(tool?.description).toContain('https://ahbicht.hochfrequenz.app/mcp');
     });
 
     it('search_bedingung_usage rejects an out-of-range limit before calling the service', async () => {
@@ -224,6 +298,176 @@ describe('MCP server (in-memory integration)', () => {
       expect(result.isError).toBe(true);
       expect(result.content[0].text).toContain('validation');
       expect(services.ahb.getAhb).not.toHaveBeenCalled();
+    });
+  });
+
+  describe('links in get_ahb and get_ahb_diff results', () => {
+    const ahb = () => ({
+      meta: { pruefidentifikator: '11001' },
+      lines: [
+        { name: 'with ebd', ebd_key: 'E_0401' },
+        { name: 'without ebd', ebd_key: null },
+      ],
+    });
+    const diff = () => ({
+      meta: {
+        pruefidentifikator: '11001',
+        format_version_old: 'FV2404',
+        format_version_new: 'FV2410',
+      },
+      lines: [
+        {
+          diff_status: 'modified',
+          old: { qualifier: 'x', ebd_key: 'E_0401' },
+          new: { qualifier: 'y', ebd_key: 'E_0402' },
+        },
+        { diff_status: 'added', old: null, new: { qualifier: 'z', ebd_key: null } },
+      ],
+    });
+
+    async function build(env: Record<string, string | undefined>): Promise<Client> {
+      const saved = process.env['APP_BASE_URL'];
+      if (env['APP_BASE_URL'] === undefined) delete process.env['APP_BASE_URL'];
+      else process.env['APP_BASE_URL'] = env['APP_BASE_URL'];
+      try {
+        const server = buildMcpServer(services as unknown as McpServices, 'test');
+        const [c, s] = InMemoryTransport.createLinkedPair();
+        const own = new Client({ name: 'links-client', version: '1.0.0' });
+        await server.connect(s);
+        await own.connect(c);
+        return own;
+      } finally {
+        if (saved === undefined) delete process.env['APP_BASE_URL'];
+        else process.env['APP_BASE_URL'] = saved;
+      }
+    }
+
+    it('get_ahb links the app, the process search and each line with an ebd_key', async () => {
+      services.ahb.getAhb.mockResolvedValue({
+        fileType: 'json',
+        formatVersion: 'FV2410',
+        content: ahb(),
+      });
+      const result = (await client.callTool({
+        name: 'get_ahb',
+        arguments: { formatVersion: 'FV2410', pruefi: '11001' },
+      })) as CallResult;
+      const body = parse(result) as { links: unknown; lines: { links?: unknown }[] };
+      expect(body.links).toEqual({
+        app: 'https://ahb-tabellen.hochfrequenz.app/ahb/FV2410/11001',
+        mako_prozesse: 'https://mako-prozesse.hochfrequenz.app/prozesse?q=11001',
+      });
+      expect(body.lines[0].links).toEqual({
+        ebd: 'https://ebd.hochfrequenz.app/ebd/?formatversion=FV2410&ebd=E_0401',
+      });
+      expect(body.lines[1]).not.toHaveProperty('links');
+    });
+
+    it.each(['current', '2024-10-15'])(
+      'get_ahb uses the resolved FVxxxx for input %s',
+      async input => {
+        services.ahb.getAhb.mockResolvedValue({
+          fileType: 'json',
+          formatVersion: 'FV2410',
+          content: ahb(),
+        });
+        const result = (await client.callTool({
+          name: 'get_ahb',
+          arguments: { formatVersion: input, pruefi: '11001' },
+        })) as CallResult;
+        const text = result.content[0].text;
+        expect(text).toContain('/ahb/FV2410/11001');
+        expect(text).toContain('formatversion=FV2410&ebd=E_0401');
+        expect(text).not.toContain(input);
+      }
+    );
+
+    it('does not write links into the service result (REST output stays unchanged)', async () => {
+      const content = ahb();
+      services.ahb.getAhb.mockResolvedValue({ fileType: 'json', formatVersion: 'FV2410', content });
+      await client.callTool({
+        name: 'get_ahb',
+        arguments: { formatVersion: 'FV2410', pruefi: '11001' },
+      });
+      expect(content).toEqual(ahb());
+      expect(content).not.toHaveProperty('links');
+      expect(content.lines[0]).not.toHaveProperty('links');
+    });
+
+    it('get_ahb_diff links the comparison and each side with an ebd_key', async () => {
+      const original = diff();
+      services.ahbDiff.getDiff.mockResolvedValue(original);
+      const result = (await client.callTool({
+        name: 'get_ahb_diff',
+        arguments: { pruefi: '11001', formatVersionNew: 'current', formatVersionOld: 'FV2404' },
+      })) as CallResult;
+      const body = parse(result) as {
+        links: unknown;
+        lines: { old: { links?: unknown } | null; new: { links?: unknown } | null }[];
+      };
+      expect(body.links).toEqual({
+        app: 'https://ahb-tabellen.hochfrequenz.app/compare/11001?fv-old=FV2404&fv-new=FV2410',
+      });
+      expect(body.lines[0].old?.links).toEqual({
+        ebd: 'https://ebd.hochfrequenz.app/ebd/?formatversion=FV2404&ebd=E_0401',
+      });
+      expect(body.lines[0].new?.links).toEqual({
+        ebd: 'https://ebd.hochfrequenz.app/ebd/?formatversion=FV2410&ebd=E_0402',
+      });
+      expect(body.lines[1].old).toBeNull();
+      expect(body.lines[1].new).not.toHaveProperty('links');
+      expect(original).toEqual(diff());
+    });
+
+    it('uses APP_BASE_URL for app links only, other apps stay on production hosts', async () => {
+      const stage = await build({ APP_BASE_URL: 'https://ahb-tabellen-stage.hochfrequenz.app/' });
+      services.ahb.getAhb.mockResolvedValue({
+        fileType: 'json',
+        formatVersion: 'FV2410',
+        content: ahb(),
+      });
+      services.ahbDiff.getDiff.mockResolvedValue(diff());
+      const a = parse(
+        (await stage.callTool({
+          name: 'get_ahb',
+          arguments: { formatVersion: 'FV2410', pruefi: '11001' },
+        })) as CallResult
+      ) as { links: { app: string; mako_prozesse?: string }; lines: { links?: { ebd: string } }[] };
+      expect(a.links.app).toBe('https://ahb-tabellen-stage.hochfrequenz.app/ahb/FV2410/11001');
+      expect(a.links.mako_prozesse).toBe('https://mako-prozesse.hochfrequenz.app/prozesse?q=11001');
+      expect(a.lines[0].links?.ebd).toMatch(/^https:\/\/ebd\.hochfrequenz\.app\//);
+      const d = parse(
+        (await stage.callTool({
+          name: 'get_ahb_diff',
+          arguments: { pruefi: '11001', formatVersionNew: 'FV2410', formatVersionOld: 'FV2404' },
+        })) as CallResult
+      ) as { links: { app: string; mako_prozesse?: string } };
+      expect(d.links.app).toMatch(/^https:\/\/ahb-tabellen-stage\.hochfrequenz\.app\/compare\//);
+      await stage.close();
+    });
+
+    it('adds no links to other tools', async () => {
+      services.ahb.searchAhbLines.mockResolvedValue({ items: [], total: 0 });
+      services.metadata.listFormatVersions.mockResolvedValue(['FV2410']);
+      const s = (await client.callTool({
+        name: 'search_ahb_lines',
+        arguments: { q: '', page: 1, pageSize: 5, sort: [] },
+      })) as CallResult;
+      const l = (await client.callTool({
+        name: 'list_format_versions',
+        arguments: {},
+      })) as CallResult;
+      expect(s.content[0].text).not.toContain('links');
+      expect(l.content[0].text).not.toContain('links');
+    });
+
+    it('mentions the links in the get_ahb and get_ahb_diff descriptions', async () => {
+      const { tools } = await client.listTools();
+      for (const name of ['get_ahb', 'get_ahb_diff']) {
+        expect(tools.find(t => t.name === name)?.description).toContain(
+          'Results carry a "links" object with ready-made URLs; give them to the user unchanged.'
+        );
+      }
     });
   });
 });
