@@ -1,3 +1,5 @@
+import { notHere, notHereClause } from './family';
+
 /**
  * EBD jump-off hint for MCP tools.
  *
@@ -15,4 +17,5 @@ export const EBD_JUMP_HINT =
   `${EBD_REPO_RAW_BASE}/{formatVersion}/{ebd_key}.json (structured JSON — reason over this; a ` +
   `{ebd_key}.puml graph may also exist). Not every EBD provides every file type — prefer .json ` +
   `and consult the access contract at ${EBD_REPO_RAW_BASE}/llms.txt (and the per-version ` +
-  `index.json) if a file is missing.`;
+  `index.json) if a file is missing. ` +
+  notHere([notHereClause('decision tree behind an ebd_key', 'ebd')]);

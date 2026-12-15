@@ -54,12 +54,60 @@ describe('MCP server (in-memory integration)', () => {
     await client.close();
   });
 
+  describe('initialize', () => {
+    it('returns the server identity', () => {
+      expect(client.getServerVersion()).toMatchObject({
+        name: 'ahb-tabellen',
+        title: 'AHB-Tabellen',
+        version: 'test',
+        websiteUrl: 'https://ahb-tabellen.hochfrequenz.app',
+        icons: [
+          {
+            src: 'https://ahb-tabellen.hochfrequenz.app/assets/favicon/hf_logo_192x192.png',
+            mimeType: 'image/png',
+            sizes: ['192x192'],
+          },
+        ],
+      });
+    });
+
+    it('sends instructions of at most 2000 characters with the three Not here clauses', () => {
+      const instructions = client.getInstructions();
+      expect(instructions).toBeDefined();
+      expect(instructions!.length).toBeLessThanOrEqual(2000);
+      expect(instructions).toContain(
+        'Not here: evaluating a Bedingung expression such as [2] ∧ [3] → Bedingungsbaum (parse_expression, https://ahbicht.hochfrequenz.app/mcp); ' +
+          'decision tree behind an ebd_key → Entscheidungsbaumdiagramme (get_ebd, https://ebd.hochfrequenz.app/mcp); ' +
+          'processes that use a Prüfidentifikator → MaKo-Prozesse (search_processes, https://mako-prozesse.hochfrequenz.app/mcp).'
+      );
+      expect(instructions).toContain('FVxxxx, current or a date (YYYY-MM-DD)');
+    });
+  });
+
   describe('listTools', () => {
+    it('describes every input parameter', async () => {
+      const { tools } = await client.listTools();
+      const missing: string[] = [];
+      const walk = (node: unknown, path: string): void => {
+        if (!node || typeof node !== 'object') return;
+        const schema = node as Record<string, unknown>;
+        const props = schema['properties'] as Record<string, Record<string, unknown>> | undefined;
+        for (const [name, prop] of Object.entries(props ?? {})) {
+          if (!prop['description']) missing.push(`${path}.${name}`);
+          walk(prop, `${path}.${name}`);
+        }
+        walk(schema['items'], `${path}[]`);
+      };
+      for (const tool of tools) walk(tool.inputSchema, tool.name);
+      expect(missing).toEqual([]);
+    });
+
     it('exposes exactly the AHB tools, all annotated read-only', async () => {
       const { tools } = await client.listTools();
       expect(tools.map(t => t.name).sort()).toEqual([...MCP_TOOL_NAMES].sort());
       for (const tool of tools) {
         expect(tool.annotations?.readOnlyHint).toBe(true);
+        expect(tool.annotations?.openWorldHint).toBe(false);
         expect(tool.description).toBeTruthy();
       }
     });
@@ -73,9 +121,12 @@ describe('MCP server (in-memory integration)', () => {
         // EBD jump-off
         expect(tool.description).toContain('ebd_key');
         expect(tool.description).toContain('machine-readable_entscheidungsbaumdiagramme');
+        expect(tool.description).toContain(
+          'Not here: decision tree behind an ebd_key → Entscheidungsbaumdiagramme (get_ebd, https://ebd.hochfrequenz.app/mcp).'
+        );
         // Bedingung / AHBicht jump-off
         expect(tool.description).toContain('ahb_expression');
-        expect(tool.description).toContain('ahbicht-functions');
+        expect(tool.description).toContain('https://ahbicht.hochfrequenz.app/mcp');
       }
     });
 
@@ -110,6 +161,19 @@ describe('MCP server (in-memory integration)', () => {
           mako_prozesse: 'https://mako-prozesse.hochfrequenz.app/prozesse?q=11001',
         },
       });
+    });
+
+    it('get_ahb leaves out the id_path the web UI uses', async () => {
+      const line = { guid: 'g', name: 'Nachrichten-Kopfsegment' };
+      services.ahb.getAhb.mockResolvedValue({
+        fileType: 'json',
+        content: { meta: {}, lines: [{ ...line, id_path: 'UNH>' }] },
+      });
+      const result = (await client.callTool({
+        name: 'get_ahb',
+        arguments: { formatVersion: 'FV2410', pruefi: '11001' },
+      })) as CallResult;
+      expect(parse(result)).toEqual(expect.objectContaining({ meta: {}, lines: [line] }));
     });
 
     it('search_ahb_lines forwards the validated payload', async () => {
@@ -161,7 +225,7 @@ describe('MCP server (in-memory integration)', () => {
       expect(tool?.description).toContain('default 200');
       expect(tool?.description).toContain('truncated');
       expect(tool?.description).toContain('totalLines');
-      expect(tool?.description).toContain('ahbicht-functions');
+      expect(tool?.description).toContain('https://ahbicht.hochfrequenz.app/mcp');
     });
 
     it('search_bedingung_usage rejects an out-of-range limit before calling the service', async () => {
