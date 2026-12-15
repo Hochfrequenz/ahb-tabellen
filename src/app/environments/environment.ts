@@ -27,7 +27,6 @@ const defaults: EnvironmentInterface = {
   entraAuthority: 'https://login.microsoftonline.com/fb2b0361-fa12-48a5-bade-533bf89760d9',
   entraScopes: ['openid', 'profile', 'email'],
   baseUrl: 'http://localhost:4200',
-  warmupUrl: 'https://ahbicht-stage.azurewebsites.net/api/ResolveConditionText/FV2504/UTILMDS/333',
   allowSearchIndexing: false,
   enablePruefiComparison: true,
   enableMigView: true,

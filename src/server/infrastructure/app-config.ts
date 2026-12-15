@@ -30,7 +30,6 @@ export const ENV_VARS = {
   entraAuthority: 'APP_ENTRA_AUTHORITY',
   entraScopes: 'APP_ENTRA_SCOPES',
   entraApiScope: 'APP_ENTRA_API_SCOPE',
-  warmupUrl: 'APP_WARMUP_URL',
   allowSearchIndexing: 'APP_ALLOW_SEARCH_INDEXING',
   enablePruefiComparison: 'APP_ENABLE_PRUEFI_COMPARISON',
   enableMigView: 'APP_ENABLE_MIG_VIEW',
@@ -106,7 +105,6 @@ export function buildRuntimeConfig(env: NodeJS.ProcessEnv = process.env): Runtim
   setIfPresent(config, 'entraScopes', readList(env, ENV_VARS.entraScopes));
   setIfPresent(config, 'auth0Audience', readString(env, ENV_VARS.auth0Audience));
   setIfPresent(config, 'entraApiScope', readString(env, ENV_VARS.entraApiScope));
-  setIfPresent(config, 'warmupUrl', readString(env, ENV_VARS.warmupUrl));
   setIfPresent(config, 'allowSearchIndexing', readBoolean(env, ENV_VARS.allowSearchIndexing));
   setIfPresent(config, 'enablePruefiComparison', readBoolean(env, ENV_VARS.enablePruefiComparison));
   setIfPresent(config, 'enableMigView', readBoolean(env, ENV_VARS.enableMigView));

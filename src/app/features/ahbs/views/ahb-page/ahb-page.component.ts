@@ -9,7 +9,6 @@ import {
   ChangeDetectionStrategy,
   inject,
 } from '@angular/core';
-import { HttpClient } from '@angular/common/http';
 import { Title } from '@angular/platform-browser';
 import { HeaderComponent } from '../../../../shared/components/header/header.component';
 import { FooterComponent } from '../../../../shared/components/footer/footer.component';
@@ -61,7 +60,6 @@ export class AhbPageComponent implements OnInit, OnDestroy {
   private readonly ahbService = inject(AhbService);
   private readonly route = inject(ActivatedRoute);
   private readonly router = inject(Router);
-  private readonly http = inject(HttpClient);
   private readonly title = inject(Title);
   private readonly migService = inject(MigService);
 
@@ -96,7 +94,6 @@ export class AhbPageComponent implements OnInit, OnDestroy {
   private destroy$ = new Subject<void>();
 
   ngOnInit() {
-    this.triggerWarmupIfNeeded();
     // Handle route parameters
     this.route.params.pipe(takeUntil(this.destroy$), distinctUntilChanged()).subscribe(params => {
       const formatVersion = params['formatVersion'];
@@ -263,26 +260,6 @@ export class AhbPageComponent implements OnInit, OnDestroy {
       return format;
     } catch {
       return '';
-    }
-  }
-
-  private triggerWarmupIfNeeded(): void {
-    try {
-      const storageKey = 'ahbicht-functions-warmup-triggered';
-      if (sessionStorage.getItem(storageKey)) {
-        return;
-      }
-      const warmupUrl = environment.warmupUrl;
-      if (!warmupUrl) {
-        return;
-      }
-      // Fire-and-forget; ignore result and errors
-      this.http
-        .get(warmupUrl, { responseType: 'text' })
-        .pipe(catchError(() => of(null)))
-        .subscribe(() => sessionStorage.setItem(storageKey, 'true'));
-    } catch {
-      // Access to sessionStorage can fail in some browsers modes; ignore
     }
   }
 }

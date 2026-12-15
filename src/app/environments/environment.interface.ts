@@ -23,7 +23,6 @@ export interface EnvironmentInterface {
   /** Entra scope to request API access tokens for, e.g. `api://<mcp-app-client-id>/access_as_user`. */
   entraApiScope?: string;
   baseUrl: string;
-  warmupUrl?: string;
   allowSearchIndexing: boolean;
   enablePruefiComparison: boolean;
   /** MIG structure view; needs a database with MIG data (the AHB-only one has none). */

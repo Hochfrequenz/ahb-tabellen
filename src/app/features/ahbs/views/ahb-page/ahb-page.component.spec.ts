@@ -5,7 +5,6 @@ import { ActivatedRoute, Router } from '@angular/router';
 import { of, throwError } from 'rxjs';
 import { AhbTableComponent } from '../../components/ahb-table/ahb-table.component';
 import { signal, computed } from '@angular/core';
-import { HttpClient } from '@angular/common/http';
 import { environment } from '../../../../environments/environment';
 
 describe('AhbPageComponent', () => {
@@ -70,12 +69,6 @@ describe('AhbPageComponent', () => {
       .provide({
         provide: Router,
         useValue: mockRouter,
-      })
-      .provide({
-        provide: HttpClient,
-        useValue: {
-          get: jest.fn(() => of('')),
-        },
       });
   });
 
@@ -111,12 +104,6 @@ describe('AhbPageComponent', () => {
       .provide({
         provide: Router,
         useValue: mockRouter,
-      })
-      .provide({
-        provide: HttpClient,
-        useValue: {
-          get: jest.fn(() => of('')),
-        },
       });
 
   it('loads the MIG links of the Prüfi', () => {
@@ -203,12 +190,6 @@ describe('AhbPageComponent', () => {
       .provide({
         provide: Router,
         useValue: mockRouter,
-      })
-      .provide({
-        provide: HttpClient,
-        useValue: {
-          get: jest.fn(() => of('')),
-        },
       })
       .then(() => {
         const fixture = MockRender(AhbPageComponent);
