@@ -4,12 +4,19 @@ import { RouterLink } from '@angular/router';
 import { IconLogoComponent } from '../icon-logo/icon-logo.component';
 import { LoginButtonComponent } from '../login-button/login-button.component';
 import { FeatureSwitcherComponent } from '../feature-switcher/feature-switcher.component';
+import { McpMenuComponent } from '../mcp-menu/mcp-menu.component';
 import { trigger, state, style, transition, animate } from '@angular/animations';
 
 @Component({
   selector: 'app-header',
   standalone: true,
-  imports: [RouterLink, IconLogoComponent, LoginButtonComponent, FeatureSwitcherComponent],
+  imports: [
+    RouterLink,
+    IconLogoComponent,
+    LoginButtonComponent,
+    FeatureSwitcherComponent,
+    McpMenuComponent,
+  ],
   templateUrl: './header.component.html',
   changeDetection: ChangeDetectionStrategy.Eager,
   animations: [

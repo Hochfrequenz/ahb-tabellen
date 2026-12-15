@@ -57,3 +57,8 @@ export const MCP_FAMILY: readonly McpFamilyEntry[] = [
     infoUrl: 'https://mako-prozesse.hochfrequenz.app/mcp-info',
   },
 ];
+
+/** The MCP endpoint of the environment the user is on (prod or stage): `/mcp` on the origin the app is served from. */
+export function ownMcpUrl(): string {
+  return `${window.location.origin}/mcp`;
+}

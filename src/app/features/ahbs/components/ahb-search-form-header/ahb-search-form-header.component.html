@@ -1,7 +1,9 @@
-<form [formGroup]="headerSearchForm" class="flex items-center">
-  <app-format-version-select class="inline-block me-3 h-16 w-64" formControlName="formatVersion" />
+<form [formGroup]="headerSearchForm" class="flex items-center lg:min-w-0">
+  <app-format-version-select
+    class="inline-block me-3 h-16 w-64 lg:min-w-32"
+    formControlName="formatVersion" />
   <app-pruefi-input
-    class="inline-block h-16 w-64"
+    class="inline-block h-16 w-64 lg:min-w-36"
     formControlName="pruefi"
     [formatVersion]="headerSearchForm.controls.formatVersion.value" />
 </form>
