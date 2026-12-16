@@ -12,6 +12,9 @@ export interface McpFamilyEntry {
   infoUrl: string;
 }
 
+/** Public client id of the Auth0 application "Cursor", ADR-0030 in hf-apps-collection. Not a secret; the same for all five servers. */
+export const CURSOR_CLIENT_ID = 'tpc_4u7VWpmW1MvEzjj9TcddvJ';
+
 export const OWN_SLUG = 'ahb-tabellen';
 
 export const MCP_FAMILY: readonly McpFamilyEntry[] = [

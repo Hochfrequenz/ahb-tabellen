@@ -249,7 +249,7 @@ A machine client needs an access token from one of the configured providers, for
 
 The endpoint URL is `https://ahb-tabellen.hochfrequenz.app/mcp` (production) or `https://ahb-tabellen-stage.hochfrequenz.app/mcp` (stage). The old `.hochfrequenz.de` endpoint is shut down on 2027-01-13. When auth is enabled the client will open a browser for the Auth0 login on first connect.
 
-Client registration: the Auth0 tenant uses OAuth **Client ID Metadata Documents** (CIMD). Claude (claude.ai / Desktop), Claude Code (v2.1.81 or newer), VS Code (GitHub Copilot) and opencode identify themselves with their published metadata URL and need no registration. Codex and ChatGPT derive their metadata URL from the server URL, so each `/mcp` URL has its own imported client; they are imported for the prod and stage `.app` endpoints. Dynamic Client Registration is **disabled** on the tenant (it created one Auth0 application per install and ran into the tenant's application limit), so a client without CIMD support fails with "does not support dynamic client registration": update it, or ask us for a pre-registered client id (`claude mcp add … --client-id`). A CIMD client that is not set up on the tenant fails with `Unknown client`; ask us to register it. The tenant setup is documented in the private repo ahbicht-functions (`docs/auth0-mcp-client-registration.md`).
+Client registration: the Auth0 tenant uses OAuth **Client ID Metadata Documents** (CIMD). Claude (claude.ai / Desktop), Claude Code (v2.1.81 or newer), VS Code (GitHub Copilot) and opencode identify themselves with their published metadata URL and need no registration. Codex and ChatGPT derive their metadata URL from the server URL, so each `/mcp` URL has its own imported client; they are imported for the prod and stage `.app` endpoints. Cursor has no CIMD support and uses a pre-registered client id, see its entry below. Dynamic Client Registration is **disabled** on the tenant (it created one Auth0 application per install and ran into the tenant's application limit), so a client without CIMD support fails with "does not support dynamic client registration": update it, or ask us for a pre-registered client id (`claude mcp add … --client-id`). A CIMD client that is not set up on the tenant fails with `Unknown client`; ask us to register it. The tenant setup is documented in the private repo ahbicht-functions (`docs/auth0-mcp-client-registration.md`).
 
 **Claude (Claude Code / Claude Desktop)** — add a remote MCP server:
 
@@ -290,6 +290,19 @@ Then enable the server in the Copilot Chat **Agent mode** tool picker.
 ```bash
 codex mcp add ahb-tabellen --url https://ahb-tabellen.hochfrequenz.app/mcp
 codex mcp login ahb-tabellen
+```
+
+**Cursor** — add this entry to `~/.cursor/mcp.json` and log in under MCP in the Cursor settings. This configuration was verified against AHB-Tabellen production.
+
+```json
+{
+  "mcpServers": {
+    "ahb-tabellen": {
+      "url": "https://ahb-tabellen.hochfrequenz.app/mcp",
+      "auth": { "CLIENT_ID": "tpc_4u7VWpmW1MvEzjj9TcddvJ" }
+    }
+  }
+}
 ```
 
 **ChatGPT** — add a custom MCP connector with the same URL and OAuth authentication (depending on the plan/workspace, custom MCP connectors may have to be enabled first).

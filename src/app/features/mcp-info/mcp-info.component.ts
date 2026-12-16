@@ -5,16 +5,24 @@ import { FooterComponent } from '../../shared/components/footer/footer.component
 import { CopyButtonComponent } from '../../shared/components/copy-button/copy-button.component';
 import { CodeBlockComponent } from '../../shared/components/code-block/code-block.component';
 import { TabsComponent } from '../../shared/components/tabs/tabs.component';
-import { MCP_FAMILY, OWN_SLUG, ownMcpUrl } from '../../shared/mcp-family';
+import { CURSOR_CLIENT_ID, MCP_FAMILY, OWN_SLUG, ownMcpUrl } from '../../shared/mcp-family';
 import { MCP_QUESTIONS } from '../../shared/mcp-questions';
 
 /**
  * Clients shown on this page. Verified against this server, see Hochfrequenz/ahb-tabellen#1117
  * (comment of 2026-12-11: all four recognised again, login with Claude Code works).
  * Codex: verified on 2026-12-15 with Codex 0.177.4, Hochfrequenz/ahbicht-functions#818.
+ * Cursor: verified on 2026-12-16 with Cursor 3.35.4 against AHB-Tabellen, Hochfrequenz/hf-apps-collection#111.
  * A client may only be added with a link to its verifying issue.
  */
-export const MCP_CLIENTS = ['Claude', 'Claude Code', 'VS Code', 'opencode', 'Codex'] as const;
+export const MCP_CLIENTS = [
+  'Claude',
+  'Claude Code',
+  'VS Code',
+  'opencode',
+  'Codex',
+  'Cursor',
+] as const;
 
 const OWN_PROD_URL = MCP_FAMILY.find(e => e.slug === OWN_SLUG)!.mcpUrl;
 
@@ -55,6 +63,16 @@ export class McpInfoComponent implements OnInit {
 
   readonly codexAll = MCP_FAMILY.map(e => `codex mcp add ${e.slug} --url ${e.mcpUrl}`).join('\n');
 
+  readonly cursorAll = JSON.stringify(
+    {
+      mcpServers: Object.fromEntries(
+        MCP_FAMILY.map(e => [e.slug, { url: e.mcpUrl, auth: { CLIENT_ID: CURSOR_CLIENT_ID } }])
+      ),
+    },
+    null,
+    2
+  );
+
   readonly vscodeAll = JSON.stringify(
     {
       servers: Object.fromEntries(MCP_FAMILY.map(e => [e.slug, { type: 'http', url: e.mcpUrl }])),
@@ -82,6 +100,16 @@ export class McpInfoComponent implements OnInit {
    * (stage/preview) would fail with "Unknown client".
    */
   readonly codexOwn = `codex mcp add ${OWN_SLUG} --url ${OWN_PROD_URL}\ncodex mcp login ${OWN_SLUG}`;
+
+  /**
+   * Always the production URL, like Codex: the Cursor client id is only confirmed for the
+   * production servers, so stage/preview must not get their own URL here.
+   */
+  readonly cursorOwn = JSON.stringify(
+    { mcpServers: { [OWN_SLUG]: { url: OWN_PROD_URL, auth: { CLIENT_ID: CURSOR_CLIENT_ID } } } },
+    null,
+    2
+  );
 
   /** `.vscode/mcp.json` (or the user `mcp.json`). */
   readonly vscodeOwn = JSON.stringify(
