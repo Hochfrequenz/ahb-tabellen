@@ -28,7 +28,8 @@ import { FallbackPageComponent } from '../../../../shared/components/fallback-pa
 import { DvgwFallbackPageComponent } from '../../../../shared/components/dvgw-fallback-page/dvgw-fallback-page.component';
 import { MatProgressSpinnerModule } from '@angular/material/progress-spinner';
 import { environment } from '../../../../environments/environment';
-import { getFormatOfPruefidentifikator, getCurrentEdifactFormatVersion } from '@hochfrequenz/efoli';
+import { getFormatOfPruefidentifikator } from '@hochfrequenz/efoli';
+import { resolveFormatVersionParam } from '../../../../shared/utils/resolve-format-version';
 import { isDvgwPruefi } from '../../../../shared/utils/dvgw-pruefi.utils';
 
 @Component({
@@ -96,12 +97,14 @@ export class AhbPageComponent implements OnInit, OnDestroy {
       const pruefi = params['pruefi'];
 
       if (formatVersion && pruefi) {
-        if (formatVersion.toLowerCase() === 'current') {
-          const resolvedVersion = getCurrentEdifactFormatVersion();
+        // `current` or a date: continue with the FV code, also in the URL.
+        const resolvedVersion = resolveFormatVersionParam(formatVersion);
+        if (resolvedVersion !== formatVersion) {
           this.formatVersion.set(resolvedVersion);
           this.pruefi.set(pruefi);
           this.router.navigate(['/ahb', resolvedVersion, pruefi], {
             replaceUrl: true,
+            queryParamsHandling: 'preserve',
           });
           return;
         }

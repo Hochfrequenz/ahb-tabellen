@@ -1,0 +1,49 @@
+import { ActivatedRoute, Router } from '@angular/router';
+import { BreakpointObserver } from '@angular/cdk/layout';
+import { MockBuilder, MockRender } from 'ng-mocks';
+import { NEVER, of } from 'rxjs';
+import { AhbService, PrufidentifikatorenService } from '../../../../core/api';
+import { FormatVersionCacheService } from '../../../search/services/format-version-cache.service';
+import { ComparisonPageComponent } from './comparison-page.component';
+
+describe('ComparisonPageComponent', () => {
+  const navigate = jest.fn();
+  const getAhbDiff = jest.fn(() => NEVER);
+
+  const render = (queryParams: Record<string, string>) =>
+    MockBuilder(ComparisonPageComponent)
+      .provide({ provide: AhbService, useValue: { getAhbDiff } })
+      .provide({ provide: PrufidentifikatorenService, useValue: { getPruefis: () => NEVER } })
+      .provide({ provide: FormatVersionCacheService, useValue: { getFormatVersions: () => NEVER } })
+      .provide({ provide: BreakpointObserver, useValue: { observe: () => NEVER } })
+      .provide({ provide: Router, useValue: { navigate } })
+      .provide({
+        provide: ActivatedRoute,
+        useValue: { params: of({ pruefi: '55001' }), queryParams: of(queryParams) },
+      })
+      .then(() => MockRender(ComparisonPageComponent));
+
+  beforeEach(() => jest.clearAllMocks());
+
+  it.each([
+    ['2023-11-01', 'FV2504', 'FV2310', 'FV2504'],
+    ['FV2410', '2025-06-06', 'FV2410', 'FV2504'],
+    ['2023-11-01', '2024-10-01', 'FV2310', 'FV2410'],
+  ])('replaces dates in the URL (%s, %s) by %s and %s', async (fvOld, fvNew, oldFv, newFv) => {
+    await render({ 'fv-old': fvOld, 'fv-new': fvNew });
+
+    expect(navigate).toHaveBeenCalledTimes(1);
+    expect(navigate).toHaveBeenCalledWith(['/compare', '55001'], {
+      queryParams: { 'fv-old': oldFv, 'fv-new': newFv },
+      replaceUrl: true,
+    });
+    expect(getAhbDiff).not.toHaveBeenCalled();
+  });
+
+  it('loads the comparison without a redirect for FV codes', async () => {
+    await render({ 'fv-old': 'FV2410', 'fv-new': 'FV2504' });
+
+    expect(navigate).not.toHaveBeenCalled();
+    expect(getAhbDiff).toHaveBeenCalledTimes(1);
+  });
+});
