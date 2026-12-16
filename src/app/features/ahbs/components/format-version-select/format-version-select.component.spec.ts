@@ -1,4 +1,5 @@
-import { of } from 'rxjs';
+import { of, Subject } from 'rxjs';
+import { TestBed } from '@angular/core/testing';
 import { FormatVersionsService } from '../../../../core/api';
 import { FormatVersionSelectComponent } from './format-version-select.component';
 import { MockBuilder, MockRender, MockService } from 'ng-mocks';
@@ -17,6 +18,28 @@ describe('FormatVersionSelectComponent', () => {
 
   it('should render', () => {
     MockRender(FormatVersionSelectComponent);
+  });
+
+  it('does not report a value set by the form or emit when the options arrive', () => {
+    const versions = new Subject<string[]>();
+    TestBed.overrideProvider(FormatVersionsService, {
+      useValue: { getFormatVersions: () => versions },
+    });
+    const fixture = MockRender(FormatVersionSelectComponent);
+    const component = fixture.point.componentInstance;
+    const onChange = jest.fn();
+    component.registerOnChange(onChange);
+
+    component.writeValue('FV2410');
+    expect(onChange).not.toHaveBeenCalled();
+
+    versions.next(mockFormatVersions);
+    versions.complete();
+    fixture.detectChanges();
+
+    expect(component.control.value).toBe('FV2410');
+    expect(component.control.enabled).toBe(true);
+    expect(onChange).not.toHaveBeenCalled();
   });
 
   it('should set default format version (FV2410) when no value is provided', async () => {

@@ -40,19 +40,19 @@ describe('AHB page navigation', () => {
       add: { imports: [ProjectedHeaderComponent] },
     });
 
-    const initialUrl = '/ahb/FV2310/55001?query=foo';
-    const harness = await RouterTestingHarness.create(initialUrl);
+    const initialUrl = '/ahb/FV2310/55001?query=foo#frag';
     const router = TestBed.inject(Router);
     const navigations: string[] = [];
     router.events.subscribe(event => {
       if (event instanceof NavigationStart) navigations.push(event.url);
     });
+    const harness = await RouterTestingHarness.create(initialUrl);
 
     versions.next(['FV2310', 'FV2404']);
     versions.complete();
     harness.detectChanges();
     await harness.fixture.whenStable();
-    expect(navigations).toEqual([]);
+    expect(navigations).toEqual([initialUrl]);
     expect(router.url).toBe(initialUrl);
 
     const select = harness.routeNativeElement?.querySelector('app-format-version-select select');
@@ -68,6 +68,10 @@ describe('AHB page navigation', () => {
     input?.dispatchEvent(new Event('input'));
     await harness.fixture.whenStable();
     expect(router.url).toBe('/ahb/FV2404/55002?query=foo');
-    expect(navigations).toEqual(['/ahb/FV2404/55001?query=foo', '/ahb/FV2404/55002?query=foo']);
+    expect(navigations).toEqual([
+      initialUrl,
+      '/ahb/FV2404/55001?query=foo',
+      '/ahb/FV2404/55002?query=foo',
+    ]);
   });
 });
