@@ -1,5 +1,6 @@
 import { ENV_VARS } from '../infrastructure/app-config';
 import type { Ahb } from '../../app/core/api/models';
+import { hasEbdData } from '../../app/shared/utils/ebd-format-versions';
 import type { AhbDiffResult, AhbDiffSide } from '../repository/ahbDiff';
 
 /**
@@ -41,7 +42,7 @@ export function createLinkBuilder(env: NodeJS.ProcessEnv = process.env): LinkBui
   };
 }
 
-/** Copy of a `get_ahb` result with `links` on top level and on every line with an `ebd_key`. */
+/** Copy of a `get_ahb` result with `links` on top level and on every line with an `ebd_key` (unless the EBD app has no data for the format version). */
 export function withAhbLinks(
   ahb: Ahb,
   formatVersion: string,
@@ -51,7 +52,7 @@ export function withAhbLinks(
   return {
     ...ahb,
     lines: ahb.lines.map(line =>
-      line.ebd_key
+      line.ebd_key && hasEbdData(formatVersion)
         ? { ...line, links: { ebd: builder.ebdUrl(formatVersion, line.ebd_key) } }
         : { ...line }
     ),
@@ -64,7 +65,7 @@ export function withAhbLinks(
 
 function withSideLinks(side: AhbDiffSide | null, formatVersion: string, builder: LinkBuilder) {
   if (!side) return side;
-  return side.ebd_key
+  return side.ebd_key && hasEbdData(formatVersion)
     ? { ...side, links: { ebd: builder.ebdUrl(formatVersion, side.ebd_key) } }
     : { ...side };
 }

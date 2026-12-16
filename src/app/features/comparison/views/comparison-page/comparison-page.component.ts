@@ -24,7 +24,7 @@ import { ComparisonTableComponent } from '../../components/comparison-table/comp
 import { ComparisonSearchFormHeaderComponent } from '../../components/comparison-search-form-header/comparison-search-form-header.component';
 import { AhbService, AhbDiff, AhbDiffLine, PrufidentifikatorenService } from '../../../../core/api';
 import { FormatVersionCacheService } from '../../../search/services/format-version-cache.service';
-import { getCurrentEdifactFormatVersion } from '@hochfrequenz/efoli';
+import { resolveFormatVersionParam } from '../../../../shared/utils/resolve-format-version';
 
 export interface DiffStats {
   added: number;
@@ -205,13 +205,12 @@ export class ComparisonPageComponent implements OnInit, OnDestroy {
         const fvOld = queryParams['fv-old'];
         const fvNew = queryParams['fv-new'];
 
-        const resolvedFvOld =
-          fvOld?.toLowerCase() === 'current' ? getCurrentEdifactFormatVersion() : fvOld;
-        const resolvedFvNew =
-          fvNew?.toLowerCase() === 'current' ? getCurrentEdifactFormatVersion() : fvNew;
+        // `current` or a date: continue with the FV code, also in the URL.
+        const resolvedFvOld = fvOld && resolveFormatVersionParam(fvOld);
+        const resolvedFvNew = fvNew && resolveFormatVersionParam(fvNew);
 
         if (
-          (fvOld?.toLowerCase() === 'current' || fvNew?.toLowerCase() === 'current') &&
+          (resolvedFvOld !== fvOld || resolvedFvNew !== fvNew) &&
           resolvedFvOld &&
           resolvedFvNew
         ) {

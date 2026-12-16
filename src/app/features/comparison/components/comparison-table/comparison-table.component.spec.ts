@@ -1,6 +1,7 @@
 import { ComponentFixture, TestBed } from '@angular/core/testing';
 import { ComparisonTableComponent } from './comparison-table.component';
 import { AhbDiffLine } from '../../../../core/api';
+import { environment } from '../../../../environments/environment';
 
 function makeLine(overrides: Partial<AhbDiffLine> = {}): AhbDiffLine {
   return {
@@ -69,6 +70,29 @@ describe('ComparisonTableComponent', () => {
       const headerCells = fixture.nativeElement.querySelectorAll('thead tr:first-child th');
       expect(headerCells[0].textContent.trim()).toBe('Prüfi 55002');
       expect(headerCells[2].textContent.trim()).toBe('Prüfi 55003');
+    });
+  });
+
+  describe('EBD links', () => {
+    const ebdUrl = (fv: string) => `${environment.ebdBaseUrl}/ebd/?formatversion=${fv}&ebd=E_0401`;
+
+    it.each([
+      ['FV2310', 'FV2404', [ebdUrl('FV2404')]],
+      ['FV2404', 'FV2310', [ebdUrl('FV2404')]],
+      ['FV2304', 'FV2310', []],
+      ['FV2404', 'FV2410', [ebdUrl('FV2404'), ebdUrl('FV2410')]],
+    ])('links each side only if the EBD app has its version (%s/%s)', (fvOld, fvNew, hrefs) => {
+      const side = { qualifier: 'E_0401', ebd_key: 'E_0401' };
+      fixture.componentRef.setInput('formatVersionOld', fvOld);
+      fixture.componentRef.setInput('formatVersionNew', fvNew);
+      fixture.componentRef.setInput('lines', [makeLine({ old: side, new: side })]);
+      fixture.detectChanges();
+
+      const body: HTMLElement = fixture.nativeElement.querySelector('tbody');
+      const links = Array.from(body.querySelectorAll('a')).map(a => a.getAttribute('href'));
+      expect(links).toEqual(hrefs);
+      // Both sides keep showing the value, with or without a link.
+      expect(body.textContent?.match(/E_0401/g)).toHaveLength(2);
     });
   });
 

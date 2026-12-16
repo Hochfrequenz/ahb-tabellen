@@ -52,6 +52,25 @@ describe('AhbTableComponent', () => {
     ngMocks.formatHtml(fixture);
   });
 
+  it.each([
+    ['FV2310', null],
+    ['FV2404', `${environment.ebdBaseUrl}/ebd/?formatversion=FV2404&ebd=E_0401`],
+  ])(
+    'links the EBD only if the EBD app has the format version (%s)',
+    async (formatVersion, href) => {
+      await MockBuilder(AhbTableComponent).keep(HighlightPipe);
+      MockRender(AhbTableComponent, {
+        lines: [{ ...line, value_pool_entry: 'E_0401', ebd_key: 'E_0401' }],
+        formatVersion,
+        pruefi: '13002',
+      });
+      const links = ngMocks.findAll('a').map(a => a.nativeElement.getAttribute('href'));
+      expect(links).toEqual(href ? [href] : []);
+      // Without a link the value stays visible as plain text.
+      expect(ngMocks.formatText(ngMocks.find('tbody'))).toContain('E_0401');
+    }
+  );
+
   it('has no MIG column without MIG links', () => {
     MockRender(AhbTableComponent, { lines: [line], formatVersion: 'FV2610', pruefi: '13002' });
     expect(ngMocks.findAll('th').map(th => ngMocks.formatText(th))).not.toContain('MIG');
