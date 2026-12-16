@@ -13,10 +13,31 @@ const DEFAULT_APP_BASE_URL = 'https://ahb-tabellen.hochfrequenz.app';
 const EBD_BASE_URL = 'https://ebd.hochfrequenz.app';
 const MAKO_PROZESSE_BASE_URL = 'https://mako-prozesse.hochfrequenz.app';
 
+/**
+ * Format versions the EBD app has no data for: it drops them at build time and from its version
+ * list, so a link would open an empty page. Source: `EXCLUDED_FORMAT_VERSIONS` in
+ * `src/server/excluded-format-versions.ts` and `src/lib/data/retired-ebds.js` of
+ * Hochfrequenz/entscheidungsbaumdiagramme (FV2204 is only in the latter; it has no data there either).
+ * The web UI builds its EBD links in `ahb-table.component.ts` and `comparison-table.component.ts`,
+ * not from a shared place, and is not changed here.
+ */
+export const EBD_UNSUPPORTED_FORMAT_VERSIONS: readonly string[] = [
+  'FV2104',
+  'FV2110',
+  'FV2204',
+  'FV2210',
+  'FV2304',
+  'FV2310',
+];
+
 export const LINKS_DESCRIPTION =
   'Results carry a "links" object with ready-made URLs; give them to the user unchanged.';
 
 const enc = encodeURIComponent;
+
+function hasEbdData(formatVersion: string): boolean {
+  return !EBD_UNSUPPORTED_FORMAT_VERSIONS.includes(formatVersion);
+}
 
 export interface LinkBuilder {
   ahbUrl(formatVersion: string, pruefi: string): string;
@@ -41,7 +62,7 @@ export function createLinkBuilder(env: NodeJS.ProcessEnv = process.env): LinkBui
   };
 }
 
-/** Copy of a `get_ahb` result with `links` on top level and on every line with an `ebd_key`. */
+/** Copy of a `get_ahb` result with `links` on top level and on every line with an `ebd_key` (unless the EBD app has no data for the format version). */
 export function withAhbLinks(
   ahb: Ahb,
   formatVersion: string,
@@ -51,7 +72,7 @@ export function withAhbLinks(
   return {
     ...ahb,
     lines: ahb.lines.map(line =>
-      line.ebd_key
+      line.ebd_key && hasEbdData(formatVersion)
         ? { ...line, links: { ebd: builder.ebdUrl(formatVersion, line.ebd_key) } }
         : { ...line }
     ),
@@ -64,7 +85,7 @@ export function withAhbLinks(
 
 function withSideLinks(side: AhbDiffSide | null, formatVersion: string, builder: LinkBuilder) {
   if (!side) return side;
-  return side.ebd_key
+  return side.ebd_key && hasEbdData(formatVersion)
     ? { ...side, links: { ebd: builder.ebdUrl(formatVersion, side.ebd_key) } }
     : { ...side };
 }
