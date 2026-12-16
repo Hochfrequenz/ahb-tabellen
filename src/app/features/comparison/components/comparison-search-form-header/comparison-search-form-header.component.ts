@@ -97,35 +97,20 @@ export class ComparisonSearchFormHeaderComponent {
         // when multiple instances of this component exist (desktop + mobile)
       });
 
-    // Update form when inputs change (only if input has a value)
     effect(() => {
-      const newFormatVersionOld = this.formatVersionOld();
-      // Only update form if input has a value (don't overwrite defaults with empty string)
+      const controls = this.headerSearchForm.controls;
+      const formatVersionOld = this.formatVersionOld() || controls.formatVersionOld.value;
+      const formatVersionNew = this.formatVersionNew() || controls.formatVersionNew.value;
       if (
-        newFormatVersionOld &&
-        newFormatVersionOld !== this.headerSearchForm.get('formatVersionOld')?.value
+        formatVersionOld !== controls.formatVersionOld.value ||
+        formatVersionNew !== controls.formatVersionNew.value
       ) {
         this.headerSearchForm.patchValue(
-          { formatVersionOld: newFormatVersionOld },
+          { formatVersionOld, formatVersionNew },
           { emitEvent: false }
         );
+        untracked(() => this.onVersionsChanged());
       }
-      untracked(() => this.navigateIfAwaitingVersions());
-    });
-
-    effect(() => {
-      const newFormatVersionNew = this.formatVersionNew();
-      // Only update form if input has a value (don't overwrite defaults with empty string)
-      if (
-        newFormatVersionNew &&
-        newFormatVersionNew !== this.headerSearchForm.get('formatVersionNew')?.value
-      ) {
-        this.headerSearchForm.patchValue(
-          { formatVersionNew: newFormatVersionNew },
-          { emitEvent: false }
-        );
-      }
-      untracked(() => this.navigateIfAwaitingVersions());
     });
 
     effect(() => {
@@ -133,6 +118,7 @@ export class ComparisonSearchFormHeaderComponent {
       if (newPruefi && newPruefi !== this.headerSearchForm.get('pruefi')?.value) {
         this.headerSearchForm.patchValue({ pruefi: newPruefi }, { emitEvent: false });
         this.pruefiAwaitingVersions = null;
+        this.cancelValidation();
       }
     });
 
@@ -141,12 +127,14 @@ export class ComparisonSearchFormHeaderComponent {
       if (value) {
         this.formatVersionOldChange.emit(value);
       }
+      this.onVersionsChanged();
     });
 
     this.headerSearchForm.get('formatVersionNew')?.valueChanges.subscribe(value => {
       if (value) {
         this.formatVersionNewChange.emit(value);
       }
+      this.onVersionsChanged();
     });
 
     this.headerSearchForm.get('pruefi')?.valueChanges.subscribe(value => {
@@ -162,8 +150,9 @@ export class ComparisonSearchFormHeaderComponent {
   }
 
   private navigateToComparison(pruefi: string) {
-    const fvOld = this.headerSearchForm.value.formatVersionOld;
-    const fvNew = this.headerSearchForm.value.formatVersionNew;
+    const controls = this.headerSearchForm.controls;
+    const fvOld = controls.formatVersionOld.value;
+    const fvNew = controls.formatVersionNew.value;
 
     // Navigate if we have all required values (pruefi must be 5 digits)
     if (pruefi?.match(/^\d{5}$/)) {
@@ -175,11 +164,13 @@ export class ComparisonSearchFormHeaderComponent {
     }
   }
 
-  private navigateIfAwaitingVersions(): void {
-    const pruefi = this.pruefiAwaitingVersions;
-    if (pruefi) {
-      this.pruefiAwaitingVersions = null;
-      // waits again if one of the two versions is still missing
+  private onVersionsChanged(): void {
+    const pruefi = this.isValidating()
+      ? this.headerSearchForm.controls.pruefi.value
+      : this.pruefiAwaitingVersions;
+    this.cancelValidation();
+    this.pruefiAwaitingVersions = null;
+    if (pruefi && this.navigateOnSubmit()) {
       this.navigateToComparison(pruefi);
     }
   }

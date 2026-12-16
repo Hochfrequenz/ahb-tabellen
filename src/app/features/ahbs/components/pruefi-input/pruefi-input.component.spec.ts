@@ -215,8 +215,13 @@ describe('PruefiInputComponent', () => {
         suggestions.push(values)
       );
 
+      responses['FV2504'].next([{ pruefidentifikator: '11001', name: 'Old' }]);
+      expect(suggestions.at(-1)).toEqual(['11001 - Old']);
+
       fixture.componentInstance.formatVersion = 'FV2510';
       fixture.detectChanges();
+      expect(suggestions.at(-1)).toEqual([]);
+
       responses['FV2510'].next([{ pruefidentifikator: '11002', name: 'New' }]);
       responses['FV2504'].next([{ pruefidentifikator: '11001', name: 'Old' }]);
 

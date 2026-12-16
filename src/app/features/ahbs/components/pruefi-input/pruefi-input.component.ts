@@ -76,10 +76,8 @@ export class PruefiInputComponent implements ControlValueAccessor {
   constructor() {
     effect(onCleanup => {
       const formatVersion = this.formatVersion();
-      if (!formatVersion) {
-        this.allPruefis$.next([]);
-        return;
-      }
+      this.allPruefis$.next([]);
+      if (!formatVersion) return;
       // The input stays usable while the list loads: the list only feeds the suggestions,
       // typing a Prüfi does not depend on it (issue #986).
       const subscription = this.prufidentifikatorenService

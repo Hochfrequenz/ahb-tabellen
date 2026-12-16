@@ -498,6 +498,27 @@ describe('ComparisonSearchFormHeaderComponent', () => {
       expect(mockRouter.navigate).toHaveBeenCalledWith(['/compare', '12345'], expect.anything());
     });
 
+    it('restarts pending validation with the new format version', () => {
+      setVersions();
+      const previous$ = new Subject<typeof mockPruefis>();
+      const current$ = new Subject<typeof mockPruefis>();
+      mockPrufidentifikatorenService.getPruefis.mockReturnValue(previous$);
+      typePruefi('11001');
+
+      mockPrufidentifikatorenService.getPruefis.mockReturnValue(current$);
+      component.headerSearchForm.controls.formatVersionOld.setValue('FV2404');
+      previous$.next(mockPruefis);
+      previous$.complete();
+      expect(mockRouter.navigate).not.toHaveBeenCalled();
+
+      current$.next(mockPruefis);
+      current$.complete();
+      expect(mockRouter.navigate).toHaveBeenCalledTimes(1);
+      expect(mockRouter.navigate).toHaveBeenCalledWith(['/compare', '11001'], {
+        queryParams: { 'fv-old': 'FV2404', 'fv-new': 'FV2504' },
+      });
+    });
+
     it('drops a running validation when the pruefi becomes incomplete', () => {
       setVersions();
       const response$ = new Subject<typeof mockPruefis>();
