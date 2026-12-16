@@ -28,7 +28,7 @@
  * live, deployed server, whereas the Jest specs cover the same behavior in-process.
  */
 
-const DEFAULT_URL = 'https://ahb-tabellen.stage.hochfrequenz.de/mcp';
+const DEFAULT_URL = 'https://ahb-tabellen-stage.hochfrequenz.app/mcp';
 const url = process.argv[2] || process.env.MCP_URL || DEFAULT_URL;
 
 const EXPECTED_TOOLS = [
