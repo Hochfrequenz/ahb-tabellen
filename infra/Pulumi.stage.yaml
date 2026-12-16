@@ -1,4 +1,6 @@
 config:
+  # Pinned so `pulumi up` fails instead of acting on another tenant when az is signed in elsewhere.
+  azuread:tenantId: fb2b0361-fa12-48a5-bade-533bf89760d9
   ahb-tabellen:environment: stage
   # The complete list: a redirect URI added by hand in the Entra portal is removed by `pulumi up`.
   ahb-tabellen:spaRedirectUris:

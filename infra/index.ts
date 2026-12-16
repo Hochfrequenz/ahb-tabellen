@@ -89,8 +89,7 @@ new azuread.ServicePrincipal(`ahb-tabellen-spa-${environment}-sp`, {
 });
 
 // Values for the Compose stack's .env in Hochfrequenz/hf-apps-collection.
-// The tenant is the one the azuread provider is signed in to, so it always matches the tenant
-// the registrations were created in.
+// The tenant is the one the azuread provider is signed in to: azuread:tenantId in Pulumi.<stack>.yaml.
 export const entraTenantIdOutput = azuread.getClientConfigOutput().tenantId;
 // → ENTRA_CLIENT_ID (ENTRA_AUTHORITY is https://login.microsoftonline.com/<entraTenantIdOutput>)
 export const entraSpaClientIdOutput = spaApp.clientId;
