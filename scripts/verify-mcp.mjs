@@ -5,7 +5,7 @@
  * ┌─ SCOPE ────────────────────────────────────────────────────────────────────┐
  * │ Verifies ONLY the *unauthenticated* MCP transport + tools:                   │
  * │   • Streamable HTTP reachability and the JSON-RPC / SSE round-trip through    │
- * │     the deployed reverse proxy (Azure App Service)                            │
+ * │     the deployed reverse proxy (hf-apps-collection)                           │
  * │   • the `initialize` handshake                                                │
  * │   • `tools/list` returns exactly the expected read-only tool set              │
  * │   • a few `tools/call` return real data from the live database                │

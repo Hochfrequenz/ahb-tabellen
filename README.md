@@ -355,13 +355,11 @@ stage and production and moves `latest`. `.github/workflows/deploy.yml` then
 > Until 2026-12 a pushed tag built the image and created the release itself, and an `-rc` in the
 > tag meant stage. Pushing a bare tag now does nothing.
 
-The former Azure App Service deployment is switched off (`deploy-stage` and `deploy-production` in
-`deploy.yml`, `if: false`): it cannot run the current image, which carries no database. The App
-Service is **left running its old image on purpose** as a rollback target. Retiring Azure for good
-— deleting those jobs, `infra/` and the Pulumi stacks — is its own change; until then leave the
-Pulumi config, including `db_7z_archive_password`, in place. The `ahb-tabellen/stage - preview
-deployment` check on pull requests comes from Pulumi Cloud's GitHub app, not from this repository;
-it currently fails on unrelated `azuread` credentials — see `infra/README.md`.
+The former Azure App Service deployment is retired: the App Service and its resources are
+deleted, and so are the deploy jobs. `infra/` now holds only the Microsoft Entra ID app
+registrations for Microsoft sign-in, see [`infra/README.md`](infra/README.md). The
+`ahb-tabellen/stage - preview deployment` check on pull requests comes from Pulumi Cloud's GitHub
+app, not from this repository; it fails while that app has no `azuread` credentials.
 
 ## Update the database
 
@@ -413,11 +411,6 @@ The archive password (`SQLITE_AHB_DB_7Z_ARCHIVE_PASSWORD`, in the Hochfrequenz 1
 and the GitHub organization-wide secrets) is not used anywhere in this repository any more. The
 image is built upstream from the _unencrypted_ release artifact, so no password reaches a
 container that runs this image, and none is needed to deploy it.
-
-`infra/` is the exception, and deliberately so: the Pulumi program still declares
-`db_7z_archive_password` and injects `DB_7Z_ARCHIVE_PASSWORD` into the Azure App Service. Leave
-both in place. Removing the Pulumi secret breaks `pulumi up`, and the Azure deployment is retired
-in its own change — see the note below.
 
 The `xml-migs-and-ahbs` package on GHCR holds the database unencrypted and **must be private**, for the same
 reason this application's image is: the underlying XML is paid for. The publishing workflow

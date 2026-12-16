@@ -34,7 +34,7 @@ const FOCUSABLE = 'a[href],button,input,select,textarea,summary,[tabindex]:not([
   imports: [CopyButtonComponent],
   changeDetection: ChangeDetectionStrategy.Eager,
   templateUrl: './mcp-menu.component.html',
-  host: { class: 'ml-auto shrink-0 sm:relative lg:ms-2', '(keydown.escape)': 'onEscape($event)' },
+  host: { class: 'ml-auto shrink-0 sm:relative lg:ms-2' },
 })
 export class McpMenuComponent {
   private readonly router = inject(Router);
@@ -67,8 +67,10 @@ export class McpMenuComponent {
     this.open.update(o => !o);
   }
 
+  // On the document, not the host: after a click on plain text in the panel the focus is on body.
+  @HostListener('document:keydown.escape', ['$event'])
   onEscape(event: Event): void {
-    if (!this.open()) return;
+    if (!this.open() || event.defaultPrevented) return;
     event.preventDefault();
     this.open.set(false);
     this.button().nativeElement.focus();
