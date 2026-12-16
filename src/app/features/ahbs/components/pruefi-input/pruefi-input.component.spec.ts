@@ -1,5 +1,7 @@
 import { PruefiInputComponent } from './pruefi-input.component';
 import { MockBuilder, MockRender, ngMocks } from 'ng-mocks';
+import { Subject } from 'rxjs';
+import { PrufidentifikatorenService } from '../../../../core/api';
 
 describe('PruefiInputComponent', () => {
   beforeEach(() => MockBuilder(PruefiInputComponent));
@@ -163,6 +165,33 @@ describe('PruefiInputComponent', () => {
       component.onInputChange(mockEvent);
 
       expect(onChangeSpy).toHaveBeenCalledWith('12345');
+    });
+  });
+
+  describe('while the Prüfi list is loading (issue #986)', () => {
+    const response$ = new Subject<{ pruefidentifikator: string; name: string }[]>();
+    beforeEach(() =>
+      MockBuilder(PruefiInputComponent).mock(PrufidentifikatorenService, {
+        getPruefis: jest.fn().mockReturnValue(response$),
+      } as unknown as PrufidentifikatorenService)
+    );
+
+    it('keeps the input enabled and keeps what the user typed when the list arrives', () => {
+      const fixture = MockRender(PruefiInputComponent, { formatVersion: 'FV2504' });
+      const component = fixture.point.componentInstance;
+      const input = fixture.nativeElement.querySelector('input') as HTMLInputElement;
+
+      expect(component.control.disabled).toBe(false);
+      expect(input.disabled).toBe(false);
+
+      input.value = '110';
+      input.dispatchEvent(new Event('input'));
+      response$.next([{ pruefidentifikator: '11001', name: 'Alpha' }]);
+      response$.complete();
+      fixture.detectChanges();
+
+      expect(input.disabled).toBe(false);
+      expect(input.value).toBe('110');
     });
   });
 });
