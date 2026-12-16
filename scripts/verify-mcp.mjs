@@ -5,7 +5,7 @@
  * ┌─ SCOPE ────────────────────────────────────────────────────────────────────┐
  * │ Verifies ONLY the *unauthenticated* MCP transport + tools:                   │
  * │   • Streamable HTTP reachability and the JSON-RPC / SSE round-trip through    │
- * │     the deployed reverse proxy (Azure App Service)                            │
+ * │     the deployed reverse proxy (hf-apps-collection)                           │
  * │   • the `initialize` handshake                                                │
  * │   • `tools/list` returns exactly the expected read-only tool set              │
  * │   • a few `tools/call` return real data from the live database                │
@@ -28,7 +28,7 @@
  * live, deployed server, whereas the Jest specs cover the same behavior in-process.
  */
 
-const DEFAULT_URL = 'https://ahb-tabellen.stage.hochfrequenz.de/mcp';
+const DEFAULT_URL = 'https://ahb-tabellen-stage.hochfrequenz.app/mcp';
 const url = process.argv[2] || process.env.MCP_URL || DEFAULT_URL;
 
 const EXPECTED_TOOLS = [

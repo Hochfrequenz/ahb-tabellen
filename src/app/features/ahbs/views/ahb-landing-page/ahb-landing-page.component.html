@@ -7,8 +7,9 @@
       class="flex-1"
       [formatVersion]="form.controls.formatVersion.value"
       [pruefi]="form.controls.pruefi.value"
-      (formatVersionChange)="form.controls.formatVersion.setValue($event)"
-      (pruefiChange)="form.controls.pruefi.setValue($event); onClickSubmit()" />
+      (formatVersionChange)="onFormatVersionChange($event)"
+      (pruefiChange)="onPruefiChange($event)"
+      (pruefiIncomplete)="navigateOnceVersionIsKnown = false" />
     <app-input-search-enhanced
       slot="search"
       class="inline-block w-full md:w-96 pointer-events-none opacity-50"
@@ -22,8 +23,9 @@
       class="w-full"
       [formatVersion]="form.controls.formatVersion.value"
       [pruefi]="form.controls.pruefi.value"
-      (formatVersionChange)="form.controls.formatVersion.setValue($event)"
-      (pruefiChange)="form.controls.pruefi.setValue($event); onClickSubmit()" />
+      (formatVersionChange)="onFormatVersionChange($event)"
+      (pruefiChange)="onPruefiChange($event)"
+      (pruefiIncomplete)="navigateOnceVersionIsKnown = false" />
     <app-input-search-enhanced
       slot="search-mobile"
       class="w-full"

@@ -6,6 +6,7 @@ import {
   output,
   effect,
   signal,
+  untracked,
   ChangeDetectionStrategy,
 } from '@angular/core';
 import {
@@ -22,7 +23,7 @@ import { takeUntilDestroyed } from '@angular/core/rxjs-interop';
 
 import { MatProgressSpinnerModule } from '@angular/material/progress-spinner';
 import { PrufidentifikatorenService } from '../../../../core/api';
-import { forkJoin, map } from 'rxjs';
+import { Subscription, forkJoin, map } from 'rxjs';
 
 @Component({
   selector: 'app-comparison-search-form-header',
@@ -30,6 +31,8 @@ import { forkJoin, map } from 'rxjs';
   imports: [FormsModule, ReactiveFormsModule, PruefiInputComponent, MatProgressSpinnerModule],
   changeDetection: ChangeDetectionStrategy.Eager,
   templateUrl: './comparison-search-form-header.component.html',
+  // lets the fields give way when the header is tight (see header.component.html)
+  host: { class: 'lg:min-w-0' },
 })
 export class ComparisonSearchFormHeaderComponent {
   private readonly router = inject(Router);
@@ -51,6 +54,9 @@ export class ComparisonSearchFormHeaderComponent {
   formatVersions: string[] = [];
   validationError = signal<string | null>(null);
   isValidating = signal<boolean>(false);
+  private validation?: Subscription;
+  /** The Prüfi the user typed before both format versions were known (issue #1165). */
+  private pruefiAwaitingVersions: string | null = null;
 
   headerSearchForm = new FormGroup({
     formatVersionOld: new FormControl('', Validators.required),
@@ -91,32 +97,19 @@ export class ComparisonSearchFormHeaderComponent {
         // when multiple instances of this component exist (desktop + mobile)
       });
 
-    // Update form when inputs change (only if input has a value)
     effect(() => {
-      const newFormatVersionOld = this.formatVersionOld();
-      // Only update form if input has a value (don't overwrite defaults with empty string)
+      const controls = this.headerSearchForm.controls;
+      const formatVersionOld = this.formatVersionOld() || controls.formatVersionOld.value;
+      const formatVersionNew = this.formatVersionNew() || controls.formatVersionNew.value;
       if (
-        newFormatVersionOld &&
-        newFormatVersionOld !== this.headerSearchForm.get('formatVersionOld')?.value
+        formatVersionOld !== controls.formatVersionOld.value ||
+        formatVersionNew !== controls.formatVersionNew.value
       ) {
         this.headerSearchForm.patchValue(
-          { formatVersionOld: newFormatVersionOld },
+          { formatVersionOld, formatVersionNew },
           { emitEvent: false }
         );
-      }
-    });
-
-    effect(() => {
-      const newFormatVersionNew = this.formatVersionNew();
-      // Only update form if input has a value (don't overwrite defaults with empty string)
-      if (
-        newFormatVersionNew &&
-        newFormatVersionNew !== this.headerSearchForm.get('formatVersionNew')?.value
-      ) {
-        this.headerSearchForm.patchValue(
-          { formatVersionNew: newFormatVersionNew },
-          { emitEvent: false }
-        );
+        untracked(() => this.onVersionsChanged());
       }
     });
 
@@ -124,6 +117,8 @@ export class ComparisonSearchFormHeaderComponent {
       const newPruefi = this.pruefi();
       if (newPruefi && newPruefi !== this.headerSearchForm.get('pruefi')?.value) {
         this.headerSearchForm.patchValue({ pruefi: newPruefi }, { emitEvent: false });
+        this.pruefiAwaitingVersions = null;
+        this.cancelValidation();
       }
     });
 
@@ -132,15 +127,19 @@ export class ComparisonSearchFormHeaderComponent {
       if (value) {
         this.formatVersionOldChange.emit(value);
       }
+      this.onVersionsChanged();
     });
 
     this.headerSearchForm.get('formatVersionNew')?.valueChanges.subscribe(value => {
       if (value) {
         this.formatVersionNewChange.emit(value);
       }
+      this.onVersionsChanged();
     });
 
     this.headerSearchForm.get('pruefi')?.valueChanges.subscribe(value => {
+      this.cancelValidation();
+      this.pruefiAwaitingVersions = null;
       if (value) {
         this.pruefiChange.emit(value);
         if (this.navigateOnSubmit()) {
@@ -151,12 +150,28 @@ export class ComparisonSearchFormHeaderComponent {
   }
 
   private navigateToComparison(pruefi: string) {
-    const fvOld = this.headerSearchForm.value.formatVersionOld;
-    const fvNew = this.headerSearchForm.value.formatVersionNew;
+    const controls = this.headerSearchForm.controls;
+    const fvOld = controls.formatVersionOld.value;
+    const fvNew = controls.formatVersionNew.value;
 
     // Navigate if we have all required values (pruefi must be 5 digits)
-    if (pruefi?.match(/^\d{5}$/) && fvOld && fvNew) {
-      this.validateAndNavigate(pruefi, fvOld, fvNew);
+    if (pruefi?.match(/^\d{5}$/)) {
+      if (fvOld && fvNew) {
+        this.validateAndNavigate(pruefi, fvOld, fvNew);
+      } else {
+        this.pruefiAwaitingVersions = pruefi;
+      }
+    }
+  }
+
+  private onVersionsChanged(): void {
+    const pruefi = this.isValidating()
+      ? this.headerSearchForm.controls.pruefi.value
+      : this.pruefiAwaitingVersions;
+    this.cancelValidation();
+    this.pruefiAwaitingVersions = null;
+    if (pruefi && this.navigateOnSubmit()) {
+      this.navigateToComparison(pruefi);
     }
   }
 
@@ -169,7 +184,7 @@ export class ComparisonSearchFormHeaderComponent {
     // because no such endpoint currently exists in the API. The pruefi lists are relatively small
     // (~200-300 entries per format version) and are likely already cached by the browser from
     // the pruefi-input autocomplete, so the performance impact is minimal.
-    forkJoin({
+    this.validation = forkJoin({
       oldVersionPruefis: this.prufidentifikatorenService
         .getPruefis({ 'format-version': fvOld })
         .pipe(map(pruefis => pruefis.map(p => p.pruefidentifikator))),
@@ -219,6 +234,12 @@ export class ComparisonSearchFormHeaderComponent {
           this.setValidationError('Ein Fehler ist bei der Validierung aufgetreten.');
         },
       });
+  }
+
+  /** Only the last input counts: a late response must not navigate to an earlier one (issue #1165). */
+  private cancelValidation(): void {
+    this.validation?.unsubscribe();
+    this.isValidating.set(false);
   }
 
   private setValidationError(error: string | null): void {

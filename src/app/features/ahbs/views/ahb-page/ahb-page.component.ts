@@ -9,14 +9,13 @@ import {
   ChangeDetectionStrategy,
   inject,
 } from '@angular/core';
-import { HttpClient } from '@angular/common/http';
 import { Title } from '@angular/platform-browser';
 import { HeaderComponent } from '../../../../shared/components/header/header.component';
 import { FooterComponent } from '../../../../shared/components/footer/footer.component';
 import { SolutionsFooterComponent } from '../../../../shared/components/solutions-footer/solutions-footer.component';
 import { ActivatedRoute, Router } from '@angular/router';
 import { AhbTableComponent } from '../../components/ahb-table/ahb-table.component';
-import { Ahb, AhbService } from '../../../../core/api';
+import { Ahb, AhbMigLinks, AhbService, MigService } from '../../../../core/api';
 import { CommonModule } from '@angular/common';
 import { FormsModule, ReactiveFormsModule } from '@angular/forms';
 import { Observable, Subject, of } from 'rxjs';
@@ -29,7 +28,7 @@ import { FallbackPageComponent } from '../../../../shared/components/fallback-pa
 import { DvgwFallbackPageComponent } from '../../../../shared/components/dvgw-fallback-page/dvgw-fallback-page.component';
 import { MatProgressSpinnerModule } from '@angular/material/progress-spinner';
 import { environment } from '../../../../environments/environment';
-import { getFormatOfPruefidentifikator, getCurrentEdifactFormatVersion } from '@hochfrequenz/efoli';
+import { getFormatOfPruefidentifikator } from '@hochfrequenz/efoli';
 import { isDvgwPruefi } from '../../../../shared/utils/dvgw-pruefi.utils';
 
 @Component({
@@ -58,14 +57,18 @@ export class AhbPageComponent implements OnInit, OnDestroy {
   private readonly ahbService = inject(AhbService);
   private readonly route = inject(ActivatedRoute);
   private readonly router = inject(Router);
-  private readonly http = inject(HttpClient);
   private readonly title = inject(Title);
+  private readonly migService = inject(MigService);
 
   // State management
   formatVersion = signal<string>('');
   pruefi = signal<string>('');
   searchQuery = signal<string | undefined>('');
   edifactFormat = computed(() => this.getEdifactFormat(this.pruefi()));
+  /** Link to the processes of this Prüfidentifikator. */
+  makoProzesseUrl = computed(
+    () => `${environment.makoProzesseBaseUrl}/prozesse?q=${encodeURIComponent(this.pruefi())}`
+  );
 
   // Computed properties for fallback pages.
   // DVGW Prüfidentifikatoren (TSIMSG, SSQNOT) are only published as PDF by the DVGW and are
@@ -81,26 +84,19 @@ export class AhbPageComponent implements OnInit, OnDestroy {
   ahb$?: Observable<Ahb>;
   lines$?: Observable<Ahb['lines']>;
   errorOccurred = false;
+  /** MIG element of each line (null while loading, with the MIG view off, or without MIG data). */
+  migLinks = signal<AhbMigLinks | null>(null);
 
   private destroy$ = new Subject<void>();
 
   ngOnInit() {
-    this.triggerWarmupIfNeeded();
     // Handle route parameters
     this.route.params.pipe(takeUntil(this.destroy$), distinctUntilChanged()).subscribe(params => {
+      // resolveFormatVersionGuard has already replaced `current` and valid dates.
       const formatVersion = params['formatVersion'];
       const pruefi = params['pruefi'];
 
       if (formatVersion && pruefi) {
-        if (formatVersion.toLowerCase() === 'current') {
-          const resolvedVersion = getCurrentEdifactFormatVersion();
-          this.formatVersion.set(resolvedVersion);
-          this.pruefi.set(pruefi);
-          this.router.navigate(['/ahb', resolvedVersion, pruefi], {
-            replaceUrl: true,
-          });
-          return;
-        }
         this.formatVersion.set(formatVersion);
         this.pruefi.set(pruefi);
         this.loadAhbData(formatVersion, pruefi);
@@ -161,6 +157,25 @@ export class AhbPageComponent implements OnInit, OnDestroy {
       );
 
     this.lines$ = this.ahb$.pipe(map(ahb => ahb.lines));
+    this.loadMigLinks(formatVersion, pruefi);
+  }
+
+  /** Optional extra: without MIG data the table simply has no MIG column. */
+  private loadMigLinks(formatVersion: string, pruefi: string): void {
+    this.migLinks.set(null);
+    if (!environment.enableMigView) return;
+    this.migService
+      .getAhbMigLinks({ 'format-version': formatVersion, pruefi })
+      .pipe(
+        catchError(() => of(null)),
+        takeUntil(this.destroy$)
+      )
+      .subscribe(links => {
+        // Ignore a late answer for a Prüfi the user has already left.
+        if (this.pruefi() === pruefi && this.formatVersion() === formatVersion) {
+          this.migLinks.set(links);
+        }
+      });
   }
 
   onFormatVersionChange(newFormatVersion: string) {
@@ -233,26 +248,6 @@ export class AhbPageComponent implements OnInit, OnDestroy {
       return format;
     } catch {
       return '';
-    }
-  }
-
-  private triggerWarmupIfNeeded(): void {
-    try {
-      const storageKey = 'ahbicht-functions-warmup-triggered';
-      if (sessionStorage.getItem(storageKey)) {
-        return;
-      }
-      const warmupUrl = environment.warmupUrl;
-      if (!warmupUrl) {
-        return;
-      }
-      // Fire-and-forget; ignore result and errors
-      this.http
-        .get(warmupUrl, { responseType: 'text' })
-        .pipe(catchError(() => of(null)))
-        .subscribe(() => sessionStorage.setItem(storageKey, 'true'));
-    } catch {
-      // Access to sessionStorage can fail in some browsers modes; ignore
     }
   }
 }

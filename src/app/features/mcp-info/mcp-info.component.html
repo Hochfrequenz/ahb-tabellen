@@ -1,164 +1,220 @@
 <div class="min-h-screen flex flex-col">
   <section class="bg-hf-grell-rose flex-grow flex justify-center px-4 py-8 md:py-12">
     <div
-      class="rounded-3xl w-full max-w-2xl bg-hf-pastell-rose p-6 md:p-10 text-hf-weiches-schwarz">
+      class="rounded-3xl w-full max-w-2xl min-w-0 bg-hf-pastell-rose p-6 md:p-10 text-hf-weiches-schwarz">
       <h1 class="text-2xl md:text-3xl pb-3 md:pb-4">MCP-Integration</h1>
+
       <h2
-        class="text-base md:text-lg border-b-2 border-hf-grell-rose pb-2 md:pb-3 mb-4 md:mb-6 uppercase">
-        AHB-Tabellen in deinem KI-Assistenten
+        class="text-base md:text-lg border-b-2 border-hf-grell-rose pb-2 md:pb-3 mb-4 md:mb-6 mt-8 uppercase">
+        Fragen
       </h2>
-
-      <p class="text-sm md:text-base leading-relaxed mb-4">
-        Die AHB-Tabellen stehen zusätzlich als <strong>MCP-Server</strong> (Model Context Protocol)
-        bereit. Damit kannst du die AHB-Daten direkt in deinem KI-Assistenten – etwa Claude,
-        ChatGPT, GitHub Copilot, Codex oder opencode – abfragen, ohne diese Website zu öffnen.
-      </p>
-
-      <h3 class="text-sm md:text-base font-semibold uppercase tracking-wide mt-6 mb-2">
-        Was du damit tun kannst
-      </h3>
-      <p class="text-sm md:text-base leading-relaxed mb-2">
-        Kurz gesagt: <strong>alles, was auf dieser Website geht, geht auch per MCP</strong>, nur
-        eben direkt in deinem KI-Assistenten. Zum Beispiel:
-      </p>
-      <ul
-        class="list-disc list-outside pl-5 space-y-1 text-sm md:text-base marker:text-hf-dunkel-rose">
-        <li>einzelne AHBs mittels Prüfidentifikator abrufen,</li>
-        <li>über alle AHBs hinweg suchen und filtern,</li>
-        <li>zwei Formatversionen eines AHBs vergleichen.</li>
+      <ul class="space-y-2" data-testid="mcp-question-rows">
+        @for (q of questions; track q) {
+          <li
+            class="flex items-center gap-2 rounded-xl bg-hf-weiss-rose border border-hf-grell-rose px-3 py-2">
+            <span class="flex-1 min-w-0 text-xs md:text-sm break-words">{{ q }}</span>
+            <app-copy-button [text]="q" />
+          </li>
+        }
       </ul>
-      <p class="text-xs md:text-sm mt-2 opacity-70">
-        Der MCP-Server ist wie diese Website kostenfrei nutzbar. Du musst dich lediglich anmelden.
-      </p>
 
-      <h3 class="text-sm md:text-base font-semibold uppercase tracking-wide mt-6 mb-2">
+      <h2
+        class="text-base md:text-lg border-b-2 border-hf-grell-rose pb-2 md:pb-3 mb-4 md:mb-6 mt-8 uppercase">
         Server-Adresse
-      </h3>
-      <p class="text-sm md:text-base leading-relaxed mb-2">
-        Trage in deinem KI-Tool die folgende Adresse als Remote- bzw. HTTP-MCP-Server ein:
-      </p>
+      </h2>
       <div
         class="flex items-center gap-2 rounded-xl bg-hf-weiss-rose border border-hf-grell-rose px-3 py-2 md:px-4 md:py-3">
-        <code class="flex-1 font-mono text-xs md:text-sm break-all">{{ mcpUrl }}</code>
-        <button
-          type="button"
-          (click)="copyUrl()"
-          [attr.aria-label]="copied ? 'Kopiert' : 'Adresse kopieren'"
-          class="flex-none rounded-lg bg-hf-grell-rose hover:bg-hf-dunkel-rose transition-colors px-3 py-1.5 text-xs md:text-sm">
-          {{ copied ? 'Kopiert ✓' : 'Kopieren' }}
-        </button>
+        <code class="flex-1 min-w-0 font-mono text-xs md:text-sm break-all">{{ mcpUrl }}</code>
+        <app-copy-button [text]="mcpUrl" />
       </div>
       <p class="text-xs md:text-sm mt-2 opacity-70">
-        Beim ersten Verbinden öffnet sich gegebenenfalls ein Anmeldefenster. Melde dich dort mit
-        deinem gewohnten Hochfrequenz-Konto an (dasselbe Login wie für diese Website, ggf. lässt du
-        dir erneut einen 6stelligen Code per Email zuschicken).
-      </p>
-      <p class="text-xs md:text-sm mt-2 opacity-70">
-        Falls dein KI-Tool beim Verbinden einen Fehler wie „registration failed“ oder „dynamic
-        client registration“ meldet: Aktualisiere das Tool auf die aktuelle Version. Für Claude,
-        Claude Code (ab v2.1.81), ChatGPT, Codex, VS Code (GitHub Copilot) und opencode ist keine
-        Registrierung nötig. Hilft das nicht, melde dich bei uns.
+        Beim ersten Verbinden öffnet sich eine Anmeldung mit deinem Konto für diese App.
       </p>
 
-      <h3 class="text-sm md:text-base font-semibold uppercase tracking-wide mt-6 mb-2">
-        Einrichtung in deinem KI-Tool
-      </h3>
-      <p class="text-sm md:text-base leading-relaxed mb-3">
-        Die genauen Schritte unterscheiden sich je nach Tool. Folge der offiziellen Anleitung deines
-        KI-Assistenten und trage dort die oben genannte Server-Adresse ein:
+      <h2
+        class="text-base md:text-lg border-b-2 border-hf-grell-rose pb-2 md:pb-3 mb-4 md:mb-6 mt-8 uppercase">
+        Einrichtung
+      </h2>
+      <app-tabs [tabs]="ownTabs" label="Einrichtung" idPrefix="mcp-own" [(active)]="activeOwn">
+        @switch (activeOwn()) {
+          @case (0) {
+            <p class="text-xs md:text-sm mt-1 opacity-70">
+              In Claude (claude.ai oder Claude Desktop) unter Einstellungen → Konnektoren einen
+              benutzerdefinierten Konnektor hinzufügen und diese Adresse eintragen:
+            </p>
+            <div
+              class="mt-1 flex items-center gap-2 rounded-xl bg-hf-weiss-rose border border-hf-grell-rose px-3 py-2">
+              <code class="flex-1 min-w-0 font-mono text-xs md:text-sm break-all">{{
+                mcpUrl
+              }}</code>
+              <app-copy-button [text]="mcpUrl" />
+            </div>
+            <p class="mt-2 text-xs md:text-sm">
+              <a
+                class="font-medium text-hf-dunkel-blau hover:underline"
+                target="_blank"
+                rel="noopener noreferrer"
+                href="https://support.claude.com/en/articles/11175166-get-started-with-custom-connectors-using-remote-mcp"
+                >Anleitung</a
+              >
+            </p>
+          }
+          @case (1) {
+            <app-code-block [text]="claudeCodeOwn" />
+            <p class="text-xs md:text-sm mt-1 opacity-70">
+              Danach im Claude-Prompt <code class="font-mono">/mcp</code> öffnen und „Authenticate“
+              wählen (öffnet das Login-Fenster).
+            </p>
+            <p class="mt-2 text-xs md:text-sm">
+              <a
+                class="font-medium text-hf-dunkel-blau hover:underline"
+                target="_blank"
+                rel="noopener noreferrer"
+                href="https://code.claude.com/docs/en/mcp"
+                >Anleitung</a
+              >
+            </p>
+          }
+          @case (2) {
+            <p class="text-xs md:text-sm mt-1 opacity-70">
+              In <code class="font-mono">.vscode/mcp.json</code> (oder die
+              <code class="font-mono">mcp.json</code> des Benutzers) eintragen:
+            </p>
+            <app-code-block [text]="vscodeOwn" />
+            <p class="mt-2 text-xs md:text-sm">
+              <a
+                class="font-medium text-hf-dunkel-blau hover:underline"
+                target="_blank"
+                rel="noopener noreferrer"
+                href="https://code.visualstudio.com/docs/copilot/chat/mcp-servers"
+                >Anleitung</a
+              >
+            </p>
+          }
+          @case (3) {
+            <p class="text-xs md:text-sm mt-1 opacity-70">
+              In deine <code class="font-mono">opencode.json</code> eintragen (Repo-Root oder global
+              unter <code class="font-mono">~/.config/opencode/opencode.json</code>):
+            </p>
+            <app-code-block [text]="opencodeConfig" />
+            <p class="text-xs md:text-sm mt-1 opacity-70">Danach einmalig anmelden:</p>
+            <app-code-block [text]="opencodeAuth" />
+            <p class="mt-2 text-xs md:text-sm">
+              <a
+                class="font-medium text-hf-dunkel-blau hover:underline"
+                target="_blank"
+                rel="noopener noreferrer"
+                href="https://opencode.ai/docs/mcp-servers/"
+                >Anleitung</a
+              >
+            </p>
+          }
+          @case (4) {
+            <app-code-block [text]="codexOwn" />
+            <p class="text-xs md:text-sm mt-1 opacity-70">
+              Die Adresse genau so eintragen, ohne abschließenden Schrägstrich: Codex leitet daraus
+              seine Client-Kennung ab.
+            </p>
+            <p class="mt-2 text-xs md:text-sm">
+              <a
+                class="font-medium text-hf-dunkel-blau hover:underline"
+                target="_blank"
+                rel="noopener noreferrer"
+                href="https://developers.openai.com/codex/mcp"
+                >Anleitung</a
+              >
+            </p>
+          }
+          @case (5) {
+            <p class="text-xs md:text-sm mt-1 opacity-70">
+              In <code class="font-mono">~/.cursor/mcp.json</code> eintragen:
+            </p>
+            <app-code-block [text]="cursorOwn" />
+            <p class="text-xs md:text-sm mt-1 opacity-70">
+              Die Konfiguration verbindet Cursor mit dem Produktivserver. Danach in den
+              Cursor-Einstellungen unter MCP anmelden. Meldet der Chat trotzdem, dass die Anmeldung
+              fehlt, dort noch einmal anmelden.
+            </p>
+            <p class="mt-2 text-xs md:text-sm">
+              <a
+                class="font-medium text-hf-dunkel-blau hover:underline"
+                target="_blank"
+                rel="noopener noreferrer"
+                href="https://cursor.com/docs/mcp"
+                >Anleitung</a
+              >
+            </p>
+          }
+        }
+      </app-tabs>
+
+      <h2
+        class="text-base md:text-lg border-b-2 border-hf-grell-rose pb-2 md:pb-3 mb-4 md:mb-6 mt-8 uppercase">
+        Alle fünf
+      </h2>
+      <app-tabs [tabs]="allTabs" label="Alle fünf" idPrefix="mcp-all" [(active)]="activeAll">
+        @switch (activeAll()) {
+          @case (0) {
+            <ul class="space-y-2" data-testid="mcp-claude-rows">
+              @for (entry of family; track entry.slug) {
+                <li class="rounded-xl bg-hf-weiss-rose border border-hf-grell-rose px-3 py-2">
+                  <div class="text-xs md:text-sm font-semibold">{{ entry.displayName }}</div>
+                  <div class="mt-1 flex items-center gap-2">
+                    <code class="flex-1 min-w-0 font-mono text-xs md:text-sm break-all">{{
+                      entry.mcpUrl
+                    }}</code>
+                    <app-copy-button [text]="entry.mcpUrl" />
+                  </div>
+                </li>
+              }
+            </ul>
+          }
+          @case (1) {
+            <app-code-block [text]="claudeCodeAll" />
+          }
+          @case (2) {
+            <p class="text-xs md:text-sm mt-1 opacity-70">
+              <code class="font-mono">.vscode/mcp.json</code>
+            </p>
+            <app-code-block [text]="vscodeAll" />
+          }
+          @case (3) {
+            <p class="text-xs md:text-sm mt-1 opacity-70">
+              <code class="font-mono">opencode.json</code>
+            </p>
+            <app-code-block [text]="opencodeAll" />
+          }
+          @case (4) {
+            <app-code-block [text]="codexAll" />
+          }
+          @case (5) {
+            <p class="text-xs md:text-sm mt-1 opacity-70">
+              <code class="font-mono">~/.cursor/mcp.json</code> für die fünf Produktivserver. Die
+              Anmeldung mit Cursor wurde bisher für AHB-Tabellen geprüft.
+            </p>
+            <app-code-block [text]="cursorAll" />
+          }
+        }
+      </app-tabs>
+
+      <p class="mt-8 text-xs md:text-sm" data-testid="mcp-family-row">
+        @for (entry of family; track entry.slug; let last = $last) {
+          @if (entry.slug === ownSlug) {
+            <span aria-current="page" class="font-semibold">{{ entry.label }}</span>
+          } @else {
+            <a
+              class="text-hf-dunkel-blau hover:underline"
+              target="_blank"
+              rel="noopener noreferrer"
+              [href]="entry.infoUrl"
+              >{{ entry.label }}</a
+            >
+          }
+          @if (!last) {
+            ·
+          }
+        }
       </p>
-      <ul class="space-y-4">
-        <li>
-          <a
-            class="inline-flex items-center gap-1 font-medium text-hf-dunkel-blau hover:underline"
-            target="_blank"
-            rel="noopener noreferrer"
-            href="https://modelcontextprotocol.io/docs/tutorials/use-remote-mcp-server">
-            Claude
-            <span class="opacity-60">(claude.ai &amp; Claude Desktop - „Custom Connectors")</span>
-            <span class="mdi mdi-open-in-new text-base"></span>
-          </a>
-        </li>
-        <li>
-          <a
-            class="inline-flex items-center gap-1 font-medium text-hf-dunkel-blau hover:underline"
-            target="_blank"
-            rel="noopener noreferrer"
-            href="https://code.claude.com/docs/en/mcp">
-            Claude Code (Terminal)
-            <span class="mdi mdi-open-in-new text-base"></span>
-          </a>
-          <pre
-            class="mt-1 rounded-lg bg-hf-weiss-rose border border-hf-grell-rose px-3 py-2 font-mono text-xs overflow-x-auto"><code>claude mcp add --transport http ahb-tabellen {{ mcpUrl }}</code></pre>
-          <p class="text-xs md:text-sm mt-1 opacity-70">
-            Danach im Claude-Prompt <code class="font-mono">/mcp</code> öffnen und „Authenticate"
-            wählen (öffnet das Login-Fenster).
-          </p>
-        </li>
-        <li>
-          <a
-            class="inline-flex items-center gap-1 font-medium text-hf-dunkel-blau hover:underline"
-            target="_blank"
-            rel="noopener noreferrer"
-            href="https://help.openai.com/en/articles/12584461">
-            ChatGPT
-            <span class="opacity-60">(Web &amp; Desktop - eigene MCP-Connectors)</span>
-            <span class="mdi mdi-open-in-new text-base"></span>
-          </a>
-          <p class="text-xs md:text-sm mt-1 opacity-70">
-            Je nach Tarif bzw. Workspace muss das Anlegen eigener MCP-Connectors erst freigeschaltet
-            werden. Als Authentifizierung OAuth wählen.
-          </p>
-        </li>
-        <li>
-          <a
-            class="inline-flex items-center gap-1 font-medium text-hf-dunkel-blau hover:underline"
-            target="_blank"
-            rel="noopener noreferrer"
-            href="https://developers.openai.com/codex/mcp">
-            Codex (Terminal)
-            <span class="mdi mdi-open-in-new text-base"></span>
-          </a>
-          <pre
-            class="mt-1 rounded-lg bg-hf-weiss-rose border border-hf-grell-rose px-3 py-2 font-mono text-xs overflow-x-auto"><code>codex mcp add ahb-tabellen --url {{ mcpUrl }}</code></pre>
-          <p class="text-xs md:text-sm mt-1 opacity-70">Danach einmalig anmelden:</p>
-          <pre
-            class="mt-1 rounded-lg bg-hf-weiss-rose border border-hf-grell-rose px-3 py-2 font-mono text-xs overflow-x-auto"><code>codex mcp login ahb-tabellen</code></pre>
-          <p class="text-xs md:text-sm mt-1 opacity-70">
-            Die Adresse bitte genau so übernehmen, ohne Schrägstrich am Ende. Codex leitet daraus
-            seine Anmelde-Kennung ab; eine abweichende Schreibweise endet mit „Unknown client“.
-          </p>
-        </li>
-        <li>
-          <a
-            class="inline-flex items-center gap-1 font-medium text-hf-dunkel-blau hover:underline"
-            target="_blank"
-            rel="noopener noreferrer"
-            href="https://code.visualstudio.com/docs/copilot/chat/mcp-servers">
-            GitHub Copilot in VS Code
-            <span class="mdi mdi-open-in-new text-base"></span>
-          </a>
-        </li>
-        <li>
-          <a
-            class="inline-flex items-center gap-1 font-medium text-hf-dunkel-blau hover:underline"
-            target="_blank"
-            rel="noopener noreferrer"
-            href="https://opencode.ai/docs/mcp-servers/">
-            opencode
-            <span class="mdi mdi-open-in-new text-base"></span>
-          </a>
-          <p class="text-xs md:text-sm mt-1 opacity-70">
-            In deine <code class="font-mono">opencode.json</code> eintragen (Repo-Root oder global
-            unter <code class="font-mono">~/.config/opencode/opencode.json</code>):
-          </p>
-          <pre
-            class="mt-1 rounded-lg bg-hf-weiss-rose border border-hf-grell-rose px-3 py-2 font-mono text-xs overflow-x-auto"><code>{{ opencodeConfig }}</code></pre>
-          <p class="text-xs md:text-sm mt-1 opacity-70">Danach einmalig anmelden:</p>
-          <pre
-            class="mt-1 rounded-lg bg-hf-weiss-rose border border-hf-grell-rose px-3 py-2 font-mono text-xs overflow-x-auto"><code>opencode mcp auth ahb-tabellen</code></pre>
-        </li>
-      </ul>
 
       <div class="mt-8 pt-4 border-t-2 border-dashed border-hf-grell-rose">
         <a routerLink="/" class="inline-flex items-center gap-1 text-sm hover:underline">

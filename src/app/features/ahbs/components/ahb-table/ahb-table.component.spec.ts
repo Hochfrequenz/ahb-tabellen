@@ -1,5 +1,46 @@
 import { AhbTableComponent } from './ahb-table.component';
 import { MockBuilder, MockRender, ngMocks } from 'ng-mocks';
+import { HighlightPipe } from '../../../../shared/pipes/highlight.pipe';
+import { environment } from '../../../../environments/environment';
+import { Ahb, AhbMigLinks } from '../../../../core/api';
+import { MigElementDetailsComponent } from '../../../mig/components/mig-element-details/mig-element-details.component';
+
+const line: Ahb['lines'][number] = {
+  ahb_expression: 'Muss',
+  conditions: '',
+  data_element: '',
+  guid: 'g1',
+  index: 0,
+  name: '',
+  section_name: 'Nachrichten-Kopfsegment',
+  segment_code: 'UNH',
+  segment_group_key: '',
+  value_pool_entry: '',
+  line_type: 'segment',
+};
+
+const migLinks: AhbMigLinks = {
+  mig: {
+    formatVersion: 'FV2610',
+    format: 'MSCONS',
+    versionsnummer: '2.5',
+    gueltigVon: null,
+    gueltigBis: null,
+  },
+  links: [
+    {
+      guid: 'g1',
+      node: '2',
+      exact: true,
+      element: {
+        type: 'segment',
+        key: 'UNH',
+        name: 'Nachrichten-Kopfsegment',
+        statusSpecification: 'M',
+      },
+    },
+  ],
+};
 
 describe('AhbTableComponent', () => {
   beforeEach(async () => MockBuilder(AhbTableComponent));
@@ -9,5 +50,229 @@ describe('AhbTableComponent', () => {
       lines: [],
     });
     ngMocks.formatHtml(fixture);
+  });
+
+  it.each([
+    ['FV2310', null],
+    ['FV2404', `${environment.ebdBaseUrl}/ebd/?formatversion=FV2404&ebd=E_0401`],
+  ])(
+    'links the EBD only if the EBD app has the format version (%s)',
+    async (formatVersion, href) => {
+      await MockBuilder(AhbTableComponent).keep(HighlightPipe);
+      MockRender(AhbTableComponent, {
+        lines: [{ ...line, value_pool_entry: 'E_0401', ebd_key: 'E_0401' }],
+        formatVersion,
+        pruefi: '13002',
+      });
+      const links = ngMocks.findAll('a').map(a => a.nativeElement.getAttribute('href'));
+      expect(links).toEqual(href ? [href] : []);
+      // Without a link the value stays visible as plain text.
+      expect(ngMocks.formatText(ngMocks.find('tbody'))).toContain('E_0401');
+    }
+  );
+
+  it('has no MIG column without MIG links', () => {
+    MockRender(AhbTableComponent, { lines: [line], formatVersion: 'FV2610', pruefi: '13002' });
+    expect(ngMocks.findAll('th').map(th => ngMocks.formatText(th))).not.toContain('MIG');
+    // Without id_path there are no segment group brackets either.
+    expect(ngMocks.findAll('td[data-guide]')).toHaveLength(0);
+  });
+
+  it('opens and closes the MIG details of a line', async () => {
+    const fixture = MockRender(AhbTableComponent, {
+      lines: [line],
+      formatVersion: 'FV2610',
+      pruefi: '13002',
+      migLinks,
+    });
+    expect(ngMocks.findAll('th').map(th => ngMocks.formatText(th))).toContain('MIG');
+    const button = ngMocks.find('button[aria-expanded]');
+    expect(ngMocks.formatText(button)).toContain('UNH');
+    expect(ngMocks.findAll(MigElementDetailsComponent)).toHaveLength(0);
+
+    ngMocks.click(button);
+    fixture.detectChanges();
+    await fixture.whenStable(); // the details are a deferred block
+    fixture.detectChanges();
+    const details = ngMocks.find(MigElementDetailsComponent);
+    expect(details.componentInstance.link()).toBe(migLinks.links[0]);
+
+    ngMocks.click(button);
+    fixture.detectChanges();
+    expect(ngMocks.findAll(MigElementDetailsComponent)).toHaveLength(0);
+  });
+
+  it('collapses only the clicked one of two neighbouring SG8', () => {
+    const rows: [string, string, string][] = [
+      // guid, segment, id_path
+      ['sg8a', '', 'SG4>SG8+Z79>'],
+      ['seqa', 'SEQ', 'SG4>SG8+Z79>SEQ>'],
+      ['sg8b', '', 'SG4>SG8+ZH0>'],
+      ['seqb', 'SEQ', 'SG4>SG8+ZH0>SEQ>'],
+    ];
+    const lines = rows.map(([guid, seg, id_path], index) => ({
+      ...line,
+      guid,
+      index,
+      id_path,
+      segment_group_key: 'SG8',
+      segment_code: seg,
+      line_type: seg ? 'segment' : 'segment_group',
+    }));
+    const links: AhbMigLinks = {
+      ...migLinks,
+      links: rows.map(([guid]) => ({
+        ...migLinks.links[0],
+        guid,
+        element: { ...migLinks.links[0].element, key: guid },
+      })),
+    };
+    const fixture = MockRender(AhbTableComponent, {
+      lines,
+      formatVersion: 'FV2610',
+      pruefi: '55001',
+      migLinks: links,
+    });
+    expect(ngMocks.findAll('td[data-guide]')).toHaveLength(4);
+    const visible = () =>
+      ngMocks
+        .findAll('tbody button[aria-expanded][title^="MIG"]')
+        .map(b => ngMocks.formatText(b).replace(' ▾', ''));
+    expect(visible()).toEqual(['sg8a', 'seqa', 'sg8b', 'seqb']);
+
+    const toggles = ngMocks.findAll('button[aria-label^="Einklappen"]');
+    expect(toggles).toHaveLength(2);
+    // WCAG 2.2 minimum target size: 24px.
+    expect(toggles[0].nativeElement.classList).toContain('h-6');
+    expect(toggles[0].nativeElement.classList).toContain('w-6');
+    ngMocks.click(toggles[0]);
+    fixture.detectChanges();
+    expect(visible()).toEqual(['sg8a', 'sg8b', 'seqb']); // first SG8 folded, second untouched
+
+    ngMocks.click(ngMocks.find('button[aria-label^="Ausklappen"]'));
+    fixture.detectChanges();
+    expect(visible()).toEqual(['sg8a', 'seqa', 'sg8b', 'seqb']);
+  });
+
+  describe('with the MIG view off', () => {
+    let original: boolean;
+    beforeEach(() => {
+      original = environment.enableMigView;
+      environment.enableMigView = false;
+    });
+    afterEach(() => (environment.enableMigView = original));
+
+    it('draws no segment group brackets, even for lines with id_path', () => {
+      const lines = [
+        { ...line, guid: 'sg8', id_path: 'SG4>SG8+Z79>', line_type: 'segment_group' },
+        { ...line, guid: 'seq', index: 1, id_path: 'SG4>SG8+Z79>SEQ>' },
+      ];
+      const fixture = MockRender(AhbTableComponent, {
+        lines,
+        formatVersion: 'FV2610',
+        pruefi: '55001',
+      });
+      const table = fixture.point.componentInstance;
+      expect(table.guides()).toEqual([]);
+      expect(table.hasGuides()).toBe(false);
+      expect(ngMocks.findAll('td[data-guide]')).toHaveLength(0);
+    });
+  });
+
+  describe('search hits and folding', () => {
+    beforeEach(() => MockBuilder(AhbTableComponent).keep(HighlightPipe));
+
+    // guid, line type, id_path, text
+    const rows: [string, string, string, string][] = [
+      ['sg8a', 'segment_group', 'SG4>SG8+Z79>', 'Kopf A'],
+      ['a1', 'segment', 'SG4>SG8+Z79>SEQ>', 'Treffer'],
+      ['sg8b', 'segment_group', 'SG4>SG8+ZH0>', 'Kopf B'],
+      ['b1', 'segment', 'SG4>SG8+ZH0>SEQ>', 'Treffer'],
+      ['b2', 'segment', 'SG4>SG8+ZH0>RFF>', 'Treffer'],
+    ];
+    const lines = rows.map(([guid, line_type, id_path, section_name], index) => ({
+      ...line,
+      guid,
+      index,
+      id_path,
+      line_type,
+      section_name,
+      segment_code: '',
+      segment_group_key: 'SG8',
+    }));
+
+    const render = async () => {
+      const fixture = MockRender(AhbTableComponent, {
+        lines,
+        formatVersion: 'FV2610',
+        pruefi: '55001',
+        highlight: 'Treffer',
+      });
+      await fixture.whenStable();
+      return fixture;
+    };
+
+    it('keeps the current hit when a group before it is folded', async () => {
+      const fixture = await render();
+      const table = fixture.point.componentInstance;
+      expect(table.markElements()).toHaveLength(3);
+      table.nextResult();
+      table.nextResult();
+      const current = table.markElements()[2];
+
+      ngMocks.click(ngMocks.findAll('button[aria-label^="Einklappen"]')[0]);
+      fixture.detectChanges();
+      await fixture.whenStable();
+
+      expect(table.markElements()).toHaveLength(2);
+      expect(table.markIndex()).toBe(1);
+      expect(table.markElements()[1]).toBe(current);
+    });
+
+    it('moves to the next visible hit and marks it when the current one is folded away', async () => {
+      const withGroupC = [
+        ...lines,
+        { ...lines[2], guid: 'sg8c', index: 5, id_path: 'SG4>SG8+Z01>', section_name: 'Kopf C' },
+        { ...lines[3], guid: 'c1', index: 6, id_path: 'SG4>SG8+Z01>SEQ>' },
+      ];
+      const fixture = MockRender(AhbTableComponent, {
+        lines: withGroupC,
+        formatVersion: 'FV2610',
+        pruefi: '55001',
+        highlight: 'Treffer',
+      });
+      await fixture.whenStable();
+      const table = fixture.point.componentInstance;
+      const scrolled = jest.fn();
+      table.scrollToElement.subscribe(scrolled);
+      expect(table.markElements()).toHaveLength(4); // a1, b1, b2, c1
+      table.nextResult(); // b1
+      const c1 = table.markElements()[3];
+      scrolled.mockClear();
+
+      // Fold the second SG8: b1 and b2 go, c1 is the next hit still visible.
+      ngMocks.click(ngMocks.findAll('button[aria-label^="Einklappen"]')[1]);
+      fixture.detectChanges();
+      await fixture.whenStable();
+
+      expect(table.markElements()).toHaveLength(2);
+      expect(table.markElements()[table.markIndex()]).toBe(c1);
+      expect(c1.classList).toContain('bg-orange-500');
+      expect(scrolled).toHaveBeenCalledWith(expect.objectContaining({ element: c1 }));
+    });
+
+    it('does not recount the hits when a condition text is expanded', async () => {
+      const fixture = await render();
+      const table = fixture.point.componentInstance;
+      table.nextResult();
+      const recounts = table['rowsRendered']();
+
+      table.toggleExpand(1);
+      fixture.detectChanges();
+      await fixture.whenStable();
+
+      expect(table['rowsRendered']()).toBe(recounts);
+      expect(table.markIndex()).toBe(1);
+    });
   });
 });

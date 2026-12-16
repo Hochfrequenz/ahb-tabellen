@@ -1,5 +1,7 @@
 import { PruefiInputComponent } from './pruefi-input.component';
 import { MockBuilder, MockRender, ngMocks } from 'ng-mocks';
+import { Subject } from 'rxjs';
+import { PrufidentifikatorenService } from '../../../../core/api';
 
 describe('PruefiInputComponent', () => {
   beforeEach(() => MockBuilder(PruefiInputComponent));
@@ -163,6 +165,68 @@ describe('PruefiInputComponent', () => {
       component.onInputChange(mockEvent);
 
       expect(onChangeSpy).toHaveBeenCalledWith('12345');
+    });
+  });
+
+  describe('while the Prüfi list is loading (issue #986)', () => {
+    const response$ = new Subject<{ pruefidentifikator: string; name: string }[]>();
+    beforeEach(() =>
+      MockBuilder(PruefiInputComponent).mock(PrufidentifikatorenService, {
+        getPruefis: jest.fn().mockReturnValue(response$),
+      } as unknown as PrufidentifikatorenService)
+    );
+
+    it('keeps the input enabled and keeps what the user typed when the list arrives', () => {
+      const fixture = MockRender(PruefiInputComponent, { formatVersion: 'FV2504' });
+      const component = fixture.point.componentInstance;
+      const input = fixture.nativeElement.querySelector('input') as HTMLInputElement;
+
+      expect(component.control.disabled).toBe(false);
+      expect(input.disabled).toBe(false);
+
+      input.value = '110';
+      input.dispatchEvent(new Event('input'));
+      response$.next([{ pruefidentifikator: '11001', name: 'Alpha' }]);
+      response$.complete();
+      fixture.detectChanges();
+
+      expect(input.disabled).toBe(false);
+      expect(input.value).toBe('110');
+    });
+  });
+
+  describe('when the format version changes while a list is loading (issue #1165)', () => {
+    const responses: Record<string, Subject<{ pruefidentifikator: string; name: string }[]>> = {
+      FV2504: new Subject(),
+      FV2510: new Subject(),
+    };
+    beforeEach(() =>
+      MockBuilder(PruefiInputComponent).mock(PrufidentifikatorenService, {
+        getPruefis: jest.fn((params: { 'format-version': string }) => {
+          return responses[params['format-version']];
+        }),
+      } as unknown as PrufidentifikatorenService)
+    );
+
+    it('ignores the late list of the previous version', () => {
+      const fixture = MockRender(PruefiInputComponent, { formatVersion: 'FV2504' });
+      const suggestions: string[][] = [];
+      const subscription = fixture.point.componentInstance.pruefis$.subscribe(values =>
+        suggestions.push(values)
+      );
+
+      responses['FV2504'].next([{ pruefidentifikator: '11001', name: 'Old' }]);
+      expect(suggestions.at(-1)).toEqual(['11001 - Old']);
+
+      fixture.componentInstance.formatVersion = 'FV2510';
+      fixture.detectChanges();
+      expect(suggestions.at(-1)).toEqual([]);
+
+      responses['FV2510'].next([{ pruefidentifikator: '11002', name: 'New' }]);
+      responses['FV2504'].next([{ pruefidentifikator: '11001', name: 'Old' }]);
+
+      expect(suggestions.at(-1)).toEqual(['11002 - New']);
+      subscription.unsubscribe();
     });
   });
 });

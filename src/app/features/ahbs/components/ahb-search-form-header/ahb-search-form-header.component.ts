@@ -15,6 +15,8 @@ import { FormatVersionSelectComponent } from '../format-version-select/format-ve
   imports: [FormsModule, ReactiveFormsModule, FormatVersionSelectComponent, PruefiInputComponent],
   changeDetection: ChangeDetectionStrategy.Eager,
   templateUrl: './ahb-search-form-header.component.html',
+  // lets the two fields give way when the header is tight (see header.component.html)
+  host: { class: 'lg:min-w-0' },
 })
 export class AhbSearchFormHeaderComponent {
   formatVersion = input.required<string>();
@@ -22,6 +24,8 @@ export class AhbSearchFormHeaderComponent {
 
   formatVersionChange = output<string>();
   pruefiChange = output<string>();
+  /** The user changed the input to something that is not a complete Prüfi. */
+  pruefiIncomplete = output<void>();
 
   headerSearchForm = new FormGroup({
     formatVersion: new FormControl('', Validators.required),
@@ -58,6 +62,8 @@ export class AhbSearchFormHeaderComponent {
     this.headerSearchForm.get('pruefi')?.valueChanges.subscribe(value => {
       if (value) {
         this.pruefiChange.emit(value);
+      } else {
+        this.pruefiIncomplete.emit();
       }
     });
   }

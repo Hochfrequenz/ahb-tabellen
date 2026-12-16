@@ -1,4 +1,5 @@
 import { Routes } from '@angular/router';
+import { resolveFormatVersionGuard } from '../../guards/resolve-format-version.guard';
 
 export const AHB_ROUTES: Routes = [
   {
@@ -8,6 +9,7 @@ export const AHB_ROUTES: Routes = [
   },
   {
     path: ':formatVersion/:pruefi',
+    canActivate: [resolveFormatVersionGuard],
     loadComponent: async () =>
       (await import('./views/ahb-page/ahb-page.component')).AhbPageComponent,
   },

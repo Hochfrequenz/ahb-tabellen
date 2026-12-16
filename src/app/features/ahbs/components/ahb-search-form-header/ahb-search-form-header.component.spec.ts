@@ -49,4 +49,24 @@ describe('AhbSearchFormHeaderComponent', () => {
     // ...and the header itself must not navigate (no stale self-navigation back to 55001).
     expect(routerSpy.navigate).not.toHaveBeenCalled();
   });
+
+  // Regression test for https://github.com/Hochfrequenz/ahb-tabellen/issues/1138
+  // In the tight desktop header (search slot min. 29rem) the fields shrink to their minimum width.
+  // The format version select must keep room for its longest label ("Oktober 2024": about 110 px
+  // of text plus 48 px padding and border), so its minimum is 10.5rem; the Pruefidentifikator
+  // field gives up the width (its label is truncated). Jest has no layout engine, so this pins
+  // the classes; the rendered widths were measured in a browser (see the PR).
+  it('keeps the format version select wide enough for its label in the tight header (#1138)', () => {
+    const fixture = MockRender(AhbSearchFormHeaderComponent, {
+      formatVersion: 'FV2410',
+      pruefi: '55001',
+    });
+    const element: HTMLElement = fixture.nativeElement;
+
+    const select = element.querySelector('app-format-version-select');
+    const pruefi = element.querySelector('app-pruefi-input');
+
+    expect(select?.classList).toContain('lg:min-w-[10.5rem]');
+    expect(pruefi?.classList).toContain('lg:min-w-[6.5rem]');
+  });
 });

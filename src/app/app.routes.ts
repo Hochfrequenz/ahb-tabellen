@@ -1,6 +1,7 @@
 import { Routes } from '@angular/router';
 import { AuthGuard } from './guards/auth.guard';
 import { pruefiComparisonEnabledGuard } from './guards/pruefi-comparison-enabled.guard';
+import { migViewEnabledGuard } from './guards/mig-view-enabled.guard';
 
 export const routes: Routes = [
   {
@@ -29,6 +30,11 @@ export const routes: Routes = [
     canActivate: [AuthGuard, pruefiComparisonEnabledGuard],
   },
   {
+    path: 'mig',
+    loadChildren: async () => (await import('./features/mig/mig.routes')).MIG_ROUTES,
+    canActivate: [AuthGuard, migViewEnabledGuard],
+  },
+  {
     path: '',
     loadChildren: async () =>
       (await import('./features/landingpage/landingpage.routes')).LANDINGPAGE_ROUTES,
@@ -39,10 +45,11 @@ export const routes: Routes = [
     canActivate: [AuthGuard],
   },
   {
-    path: 'mcp-integration',
+    path: 'mcp-info',
     loadComponent: async () =>
       (await import('./features/mcp-info/mcp-info.component')).McpInfoComponent,
   },
+  { path: 'mcp-integration', redirectTo: 'mcp-info', pathMatch: 'full' },
   {
     // Retired: the provider choice now lives on the landing page. Kept as a redirect so existing
     // bookmarks still resolve — Angular carries queryParams across a redirect, so ?target= rides

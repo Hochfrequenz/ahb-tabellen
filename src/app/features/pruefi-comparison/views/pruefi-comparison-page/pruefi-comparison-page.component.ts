@@ -28,7 +28,7 @@ import {
   AhbDiffLine,
   PrufidentifikatorenService,
 } from '../../../../core/api';
-import { getCurrentEdifactFormatVersion } from '@hochfrequenz/efoli';
+import { resolveFormatVersionParam } from '../../../../shared/utils/resolve-format-version';
 import { DiffStats } from '../../../comparison/views/comparison-page/comparison-page.component';
 
 @Component({
@@ -194,12 +194,11 @@ export class PruefiComparisonPageComponent implements OnInit, OnDestroy {
         const pruefiNew = params['pruefiNew'];
         const formatVersionParam = queryParams['format-version'];
 
+        // `current` or a date: continue with the FV code, also in the URL.
         const resolvedFormatVersion =
-          formatVersionParam?.toLowerCase() === 'current'
-            ? getCurrentEdifactFormatVersion()
-            : formatVersionParam;
+          formatVersionParam && resolveFormatVersionParam(formatVersionParam);
 
-        if (formatVersionParam?.toLowerCase() === 'current' && resolvedFormatVersion) {
+        if (resolvedFormatVersion !== formatVersionParam) {
           this.navigateToComparison(pruefiOld, pruefiNew, resolvedFormatVersion, true);
           return;
         }

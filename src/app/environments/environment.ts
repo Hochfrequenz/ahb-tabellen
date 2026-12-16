@@ -18,15 +18,18 @@ const defaults: EnvironmentInterface = {
   bedingungsbaumBaseUrl: 'https://bedingungsbaum-stage.hochfrequenz.app',
   ebdBaseUrl: 'https://ebd-stage.hochfrequenz.app',
   fristenkalenderBaseUrl: 'https://fristenkalender-stage.hochfrequenz.app',
+  // planned host (ADR-0007 in Hochfrequenz/hf-apps-collection), not live yet
+  // (see Hochfrequenz/mako_prozesse#65) - same URL as in every other environment
+  makoProzesseBaseUrl: 'https://mako-prozesse.hochfrequenz.app',
   auth0Domain: 'auth.hochfrequenz.de',
   auth0ClientId: 'Hku0EniRjy4B2krnx1sCwTIOzAiVta1B',
   entraClientId: 'e8418ff3-641e-4ef6-b407-30e36b867b9c',
   entraAuthority: 'https://login.microsoftonline.com/fb2b0361-fa12-48a5-bade-533bf89760d9',
   entraScopes: ['openid', 'profile', 'email'],
   baseUrl: 'http://localhost:4200',
-  warmupUrl: 'https://ahbicht-stage.azurewebsites.net/api/ResolveConditionText/FV2504/UTILMDS/333',
   allowSearchIndexing: false,
   enablePruefiComparison: true,
+  enableMigView: true,
 };
 
 export const environment: EnvironmentInterface = withRuntimeConfig(defaults);

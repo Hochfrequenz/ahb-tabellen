@@ -22,14 +22,17 @@ export const ENV_VARS = {
   bedingungsbaumBaseUrl: 'APP_BEDINGUNGSBAUM_BASE_URL',
   ebdBaseUrl: 'APP_EBD_BASE_URL',
   fristenkalenderBaseUrl: 'APP_FRISTENKALENDER_BASE_URL',
+  makoProzesseBaseUrl: 'APP_MAKO_PROZESSE_BASE_URL',
   auth0Domain: 'APP_AUTH0_DOMAIN',
   auth0ClientId: 'APP_AUTH0_CLIENT_ID',
+  auth0Audience: 'APP_AUTH0_AUDIENCE',
   entraClientId: 'APP_ENTRA_CLIENT_ID',
   entraAuthority: 'APP_ENTRA_AUTHORITY',
   entraScopes: 'APP_ENTRA_SCOPES',
-  warmupUrl: 'APP_WARMUP_URL',
+  entraApiScope: 'APP_ENTRA_API_SCOPE',
   allowSearchIndexing: 'APP_ALLOW_SEARCH_INDEXING',
   enablePruefiComparison: 'APP_ENABLE_PRUEFI_COMPARISON',
+  enableMigView: 'APP_ENABLE_MIG_VIEW',
 } as const satisfies Record<keyof RuntimeConfig, string>;
 
 function setIfPresent<K extends keyof RuntimeConfig>(
@@ -40,9 +43,14 @@ function setIfPresent<K extends keyof RuntimeConfig>(
   if (value !== undefined) config[key] = value;
 }
 
-/** An unset variable and an empty one both mean "keep the value compiled into the bundle". */
+/**
+ * An unset variable and an empty (or whitespace-only) one both mean "keep the value compiled into
+ * the bundle". Trimmed, so the SPA gets exactly the value the server-side startup checks compare
+ * (e.g. `APP_AUTH0_AUDIENCE` against `MCP_AUTH0_AUDIENCE` in api-auth.ts): a stray space in a
+ * `.env` would otherwise pass the check and still yield tokens the API rejects.
+ */
 function readString(env: NodeJS.ProcessEnv, name: string): string | undefined {
-  const value = env[name];
+  const value = env[name]?.trim();
   return value === undefined || value === '' ? undefined : value;
 }
 
@@ -89,16 +97,29 @@ export function buildRuntimeConfig(env: NodeJS.ProcessEnv = process.env): Runtim
   setIfPresent(config, 'bedingungsbaumBaseUrl', readString(env, ENV_VARS.bedingungsbaumBaseUrl));
   setIfPresent(config, 'ebdBaseUrl', readString(env, ENV_VARS.ebdBaseUrl));
   setIfPresent(config, 'fristenkalenderBaseUrl', readString(env, ENV_VARS.fristenkalenderBaseUrl));
+  setIfPresent(config, 'makoProzesseBaseUrl', readString(env, ENV_VARS.makoProzesseBaseUrl));
   setIfPresent(config, 'auth0Domain', readString(env, ENV_VARS.auth0Domain));
   setIfPresent(config, 'auth0ClientId', readString(env, ENV_VARS.auth0ClientId));
   setIfPresent(config, 'entraClientId', readString(env, ENV_VARS.entraClientId));
   setIfPresent(config, 'entraAuthority', readString(env, ENV_VARS.entraAuthority));
   setIfPresent(config, 'entraScopes', readList(env, ENV_VARS.entraScopes));
-  setIfPresent(config, 'warmupUrl', readString(env, ENV_VARS.warmupUrl));
+  setIfPresent(config, 'auth0Audience', readString(env, ENV_VARS.auth0Audience));
+  setIfPresent(config, 'entraApiScope', readString(env, ENV_VARS.entraApiScope));
   setIfPresent(config, 'allowSearchIndexing', readBoolean(env, ENV_VARS.allowSearchIndexing));
   setIfPresent(config, 'enablePruefiComparison', readBoolean(env, ENV_VARS.enablePruefiComparison));
+  setIfPresent(config, 'enableMigView', readBoolean(env, ENV_VARS.enableMigView));
 
   return config;
+}
+
+/**
+ * Whether the server offers the MIG view's data: the `/api/migs`, `/api/mig/…` and
+ * `/api/ahb-mig/…` routes and the AHB lines' `id_path`. Follows `APP_ENABLE_MIG_VIEW` like the
+ * bundle does; unset, it matches the bundle's compiled default: off in the production image
+ * (`NODE_ENV=production`), on for local development.
+ */
+export function isMigViewEnabled(env: NodeJS.ProcessEnv = process.env): boolean {
+  return readBoolean(env, ENV_VARS.enableMigView) ?? env['NODE_ENV'] !== 'production';
 }
 
 /**

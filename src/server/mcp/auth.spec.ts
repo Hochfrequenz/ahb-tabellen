@@ -24,19 +24,19 @@ const AUTH0_ISSUER = 'https://auth.hochfrequenz.de/';
 const ENTRA_ISSUER = 'https://login.microsoftonline.com/tenant-guid/v2.0';
 
 const auth0Config: McpAuthConfig = {
-  resource: 'https://ahb-tabellen.stage.hochfrequenz.de/mcp',
+  resource: 'https://ahb-tabellen-stage.hochfrequenz.app/mcp',
   providers: [
     {
       kind: 'auth0',
       issuer: AUTH0_ISSUER,
       issuerBaseURL: AUTH0_ISSUER,
-      audiences: ['https://ahb-tabellen.stage.hochfrequenz.de/mcp'],
+      audiences: ['https://ahb-tabellen-stage.hochfrequenz.app/mcp'],
     },
   ],
 };
 
 const dualConfig: McpAuthConfig = {
-  resource: 'https://ahb-tabellen.stage.hochfrequenz.de/mcp',
+  resource: 'https://ahb-tabellen-stage.hochfrequenz.app/mcp',
   providers: [
     ...auth0Config.providers,
     {
@@ -377,7 +377,7 @@ describe('mcp/auth', () => {
   describe('resourceMetadataUrl', () => {
     it('inserts the well-known segment before the resource path (RFC 9728 §3.1)', () => {
       expect(resourceMetadataUrl(auth0Config)).toBe(
-        'https://ahb-tabellen.stage.hochfrequenz.de/.well-known/oauth-protected-resource/mcp'
+        'https://ahb-tabellen-stage.hochfrequenz.app/.well-known/oauth-protected-resource/mcp'
       );
     });
 
@@ -391,7 +391,7 @@ describe('mcp/auth', () => {
   describe('wwwAuthenticateHeader', () => {
     it('includes the resource_metadata pointer', () => {
       expect(wwwAuthenticateHeader(auth0Config)).toBe(
-        'Bearer resource_metadata="https://ahb-tabellen.stage.hochfrequenz.de/.well-known/oauth-protected-resource/mcp"'
+        'Bearer resource_metadata="https://ahb-tabellen-stage.hochfrequenz.app/.well-known/oauth-protected-resource/mcp"'
       );
     });
 

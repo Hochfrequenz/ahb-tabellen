@@ -1,18 +1,30 @@
 import { AhbPageComponent } from './ahb-page.component';
 import { MockBuilder, MockRender, ngMocks } from 'ng-mocks';
-import { AhbService } from '../../../../core/api';
+import { AhbMigLinks, AhbService, MigService } from '../../../../core/api';
 import { ActivatedRoute, Router } from '@angular/router';
-import { of } from 'rxjs';
+import { of, throwError } from 'rxjs';
 import { AhbTableComponent } from '../../components/ahb-table/ahb-table.component';
 import { signal, computed } from '@angular/core';
-import { HttpClient } from '@angular/common/http';
+import { environment } from '../../../../environments/environment';
 
 describe('AhbPageComponent', () => {
   let mockRouter: { navigate: jest.Mock };
   let mockAhbService: { getAhb$Json: jest.Mock };
+  let mockMigService: { getAhbMigLinks: jest.Mock };
+  const migLinks: AhbMigLinks = {
+    mig: {
+      formatVersion: 'FV123',
+      format: 'MSCONS',
+      versionsnummer: '2.5',
+      gueltigVon: null,
+      gueltigBis: null,
+    },
+    links: [],
+  };
 
   beforeEach(() => {
     mockRouter = { navigate: jest.fn() };
+    mockMigService = { getAhbMigLinks: jest.fn(() => of(migLinks)) };
     mockAhbService = {
       getAhb$Json: jest.fn(params =>
         of({
@@ -44,6 +56,10 @@ describe('AhbPageComponent', () => {
         useValue: mockAhbService,
       })
       .provide({
+        provide: MigService,
+        useValue: mockMigService,
+      })
+      .provide({
         provide: ActivatedRoute,
         useValue: {
           queryParams: of({}),
@@ -53,12 +69,6 @@ describe('AhbPageComponent', () => {
       .provide({
         provide: Router,
         useValue: mockRouter,
-      })
-      .provide({
-        provide: HttpClient,
-        useValue: {
-          get: jest.fn(() => of('')),
-        },
       });
   });
 
@@ -81,6 +91,10 @@ describe('AhbPageComponent', () => {
         useValue: mockAhbService,
       })
       .provide({
+        provide: MigService,
+        useValue: mockMigService,
+      })
+      .provide({
         provide: ActivatedRoute,
         useValue: {
           queryParams: of({}),
@@ -90,13 +104,34 @@ describe('AhbPageComponent', () => {
       .provide({
         provide: Router,
         useValue: mockRouter,
-      })
-      .provide({
-        provide: HttpClient,
-        useValue: {
-          get: jest.fn(() => of('')),
-        },
       });
+
+  it('loads the MIG links of the Prüfi', () => {
+    const fixture = MockRender(AhbPageComponent);
+    expect(mockMigService.getAhbMigLinks).toHaveBeenCalledWith({
+      'format-version': 'FV123',
+      pruefi: '123',
+    });
+    expect(fixture.point.componentInstance.migLinks()).toBe(migLinks);
+  });
+
+  it('does not ask for MIG links with the MIG view off', () => {
+    const original = environment.enableMigView;
+    environment.enableMigView = false;
+    try {
+      const fixture = MockRender(AhbPageComponent);
+      expect(mockMigService.getAhbMigLinks).not.toHaveBeenCalled();
+      expect(fixture.point.componentInstance.migLinks()).toBeNull();
+    } finally {
+      environment.enableMigView = original;
+    }
+  });
+
+  it('shows no MIG column when the MIG links cannot be loaded', () => {
+    mockMigService.getAhbMigLinks.mockReturnValue(throwError(() => new Error('404')));
+    const fixture = MockRender(AhbPageComponent);
+    expect(fixture.point.componentInstance.migLinks()).toBeNull();
+  });
 
   it('should render', () => {
     const fixture = MockRender(AhbPageComponent, {
@@ -121,57 +156,6 @@ describe('AhbPageComponent', () => {
     component.onFormatVersionChange('FV2410');
 
     expect(navigateSpy).toHaveBeenCalledWith(['/ahb', 'FV2410', '123']);
-  });
-
-  it('should resolve "current" format version and preserve pruefi in URL', () => {
-    // Override the ActivatedRoute to simulate navigating with 'current'
-    MockBuilder(AhbPageComponent)
-      .keep(AhbTableComponent)
-      .provide({
-        provide: AhbTableComponent,
-        useValue: {
-          markIndex: signal(0),
-          markElements: computed(() => [] as HTMLElement[]),
-          nextResult: () => {},
-          previousResult: () => {},
-          resetMarkIndex: () => {},
-        },
-      })
-      .provide({
-        provide: AhbService,
-        useValue: mockAhbService,
-      })
-      .provide({
-        provide: ActivatedRoute,
-        useValue: {
-          queryParams: of({}),
-          params: of({ formatVersion: 'current', pruefi: '55001' }),
-        },
-      })
-      .provide({
-        provide: Router,
-        useValue: mockRouter,
-      })
-      .provide({
-        provide: HttpClient,
-        useValue: {
-          get: jest.fn(() => of('')),
-        },
-      })
-      .then(() => {
-        const fixture = MockRender(AhbPageComponent);
-        const component = fixture.point.componentInstance;
-
-        // Should have navigated with resolved format version AND pruefi
-        expect(mockRouter.navigate).toHaveBeenCalledWith(
-          ['/ahb', expect.stringMatching(/^FV\d{4}$/), '55001'],
-          { replaceUrl: true }
-        );
-
-        // Signals should be set so that race conditions with child components don't lose pruefi
-        expect(component.pruefi()).toBe('55001');
-        expect(component.formatVersion()).toMatch(/^FV\d{4}$/);
-      });
   });
 
   it.each(['44096', '44097'])(
@@ -205,6 +189,36 @@ describe('AhbPageComponent', () => {
 
       const html = ngMocks.formatHtml(fixture);
       expect(html).not.toContain('app-dvgw-fallback-page');
+    });
+  });
+  describe('Prozesse link to MaKo-Prozesse', () => {
+    const linkOf = (fixture: { nativeElement: HTMLElement }) =>
+      Array.from(fixture.nativeElement.querySelectorAll('a')).filter(
+        a => (a as HTMLAnchorElement).textContent?.trim() === 'Prozesse'
+      ) as HTMLAnchorElement[];
+
+    it('is rendered with the Prüfidentifikator in the URL', () => {
+      return buildWithPruefi('55001').then(() => {
+        const fixture = MockRender(AhbPageComponent);
+        const links = linkOf(fixture);
+        expect(links.length).toBe(1);
+        expect(links[0].getAttribute('href')).toBe(
+          `${environment.makoProzesseBaseUrl}/prozesse?q=55001`
+        );
+        expect(links[0].target).toBe('_blank');
+        expect(links[0].rel).toBe('noopener');
+        expect(links[0].getAttribute('aria-label')).toBe('Prozesse mit 55001 in MaKo-Prozesse');
+        expect(links[0].title).toBe('Prozesse mit 55001 in MaKo-Prozesse');
+      });
+    });
+
+    it('percent-encodes the Prüfidentifikator', () => {
+      return buildWithPruefi('55 0/1&x').then(() => {
+        const fixture = MockRender(AhbPageComponent);
+        expect(fixture.point.componentInstance.makoProzesseUrl()).toBe(
+          `${environment.makoProzesseBaseUrl}/prozesse?q=55%200%2F1%26x`
+        );
+      });
     });
   });
 });

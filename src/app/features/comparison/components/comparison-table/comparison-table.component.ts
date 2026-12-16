@@ -13,6 +13,7 @@ import { IconLinkComponent } from '../../../../shared/components/icon-link/icon-
 import { TruncationObserverDirective } from '../../../../shared/directives/truncation-observer.directive';
 import { environment } from '../../../../environments/environment';
 import { getFormatFromPruefi } from '../../../../shared/utils/pruefi-format.utils';
+import { hasEbdData } from '../../../../shared/utils/ebd-format-versions';
 
 @Component({
   selector: 'app-comparison-table',
@@ -381,7 +382,7 @@ export class ComparisonTableComponent implements OnChanges {
   }
 
   generateEbdDeepLink(ebdKey: string | null | undefined, formatVersion: string): string | null {
-    if (!ebdKey) {
+    if (!ebdKey || !hasEbdData(formatVersion)) {
       return null;
     }
     // EBD detection now happens in the backend (side.ebd_key); we only build the link.
