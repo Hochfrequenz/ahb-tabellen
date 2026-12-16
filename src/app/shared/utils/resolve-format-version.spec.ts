@@ -18,10 +18,16 @@ describe('resolveFormatVersionParam', () => {
     expect(resolveFormatVersion(date)).toBe(expected);
   });
 
-  it.each(['FV2310', 'FV9999', '2025-13-40', '2025-02-30', '2025-6-6', ''])(
-    'returns "%s" unchanged',
-    value => {
-      expect(resolveFormatVersionParam(value)).toBe(value);
-    }
-  );
+  it.each([
+    'FV2310',
+    'FV9999',
+    '2025-13-40',
+    '2025-02-30',
+    '2025-6-6',
+    '0023-11-01',
+    '0000-11-01',
+    '',
+  ])('returns "%s" unchanged', value => {
+    expect(resolveFormatVersionParam(value)).toBe(value);
+  });
 });

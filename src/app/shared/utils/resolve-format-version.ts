@@ -13,6 +13,13 @@ export function resolveFormatVersionParam(value: string): string {
   if (!match) return value;
   const [year, month, day] = match.slice(1).map(Number);
   const probe = new Date(Date.UTC(year, month - 1, day));
-  if (probe.getUTCMonth() !== month - 1 || probe.getUTCDate() !== day) return value;
+  // The year too: Date.UTC turns 0023 into 1923.
+  if (
+    probe.getUTCFullYear() !== year ||
+    probe.getUTCMonth() !== month - 1 ||
+    probe.getUTCDate() !== day
+  ) {
+    return value;
+  }
   return getEdifactFormatVersion({ year, month, day });
 }

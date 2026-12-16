@@ -29,7 +29,6 @@ import { DvgwFallbackPageComponent } from '../../../../shared/components/dvgw-fa
 import { MatProgressSpinnerModule } from '@angular/material/progress-spinner';
 import { environment } from '../../../../environments/environment';
 import { getFormatOfPruefidentifikator } from '@hochfrequenz/efoli';
-import { resolveFormatVersionParam } from '../../../../shared/utils/resolve-format-version';
 import { isDvgwPruefi } from '../../../../shared/utils/dvgw-pruefi.utils';
 
 @Component({
@@ -93,21 +92,11 @@ export class AhbPageComponent implements OnInit, OnDestroy {
   ngOnInit() {
     // Handle route parameters
     this.route.params.pipe(takeUntil(this.destroy$), distinctUntilChanged()).subscribe(params => {
+      // Always an FV code: resolveFormatVersionGuard has replaced `current` and dates.
       const formatVersion = params['formatVersion'];
       const pruefi = params['pruefi'];
 
       if (formatVersion && pruefi) {
-        // `current` or a date: continue with the FV code, also in the URL.
-        const resolvedVersion = resolveFormatVersionParam(formatVersion);
-        if (resolvedVersion !== formatVersion) {
-          this.formatVersion.set(resolvedVersion);
-          this.pruefi.set(pruefi);
-          this.router.navigate(['/ahb', resolvedVersion, pruefi], {
-            replaceUrl: true,
-            queryParamsHandling: 'preserve',
-          });
-          return;
-        }
         this.formatVersion.set(formatVersion);
         this.pruefi.set(pruefi);
         this.loadAhbData(formatVersion, pruefi);

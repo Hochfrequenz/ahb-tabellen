@@ -73,7 +73,7 @@ describe('AhbPageComponent', () => {
   });
 
   // Reconfigures the testing module so the route resolves to the given Prüfidentifikator.
-  const buildWithPruefi = (pruefi: string, formatVersion = 'FV2504') =>
+  const buildWithPruefi = (pruefi: string) =>
     MockBuilder(AhbPageComponent)
       .keep(AhbTableComponent)
       .provide({
@@ -98,7 +98,7 @@ describe('AhbPageComponent', () => {
         provide: ActivatedRoute,
         useValue: {
           queryParams: of({}),
-          params: of({ formatVersion, pruefi }),
+          params: of({ formatVersion: 'FV2504', pruefi }),
         },
       })
       .provide({
@@ -157,79 +157,6 @@ describe('AhbPageComponent', () => {
 
     expect(navigateSpy).toHaveBeenCalledWith(['/ahb', 'FV2410', '123']);
   });
-
-  it('should resolve "current" format version and preserve pruefi in URL', () => {
-    // Override the ActivatedRoute to simulate navigating with 'current'
-    return MockBuilder(AhbPageComponent)
-      .keep(AhbTableComponent)
-      .provide({
-        provide: AhbTableComponent,
-        useValue: {
-          markIndex: signal(0),
-          markElements: computed(() => [] as HTMLElement[]),
-          nextResult: () => {},
-          previousResult: () => {},
-          resetMarkIndex: () => {},
-        },
-      })
-      .provide({
-        provide: AhbService,
-        useValue: mockAhbService,
-      })
-      .provide({
-        provide: MigService,
-        useValue: mockMigService,
-      })
-      .provide({
-        provide: ActivatedRoute,
-        useValue: {
-          queryParams: of({}),
-          params: of({ formatVersion: 'current', pruefi: '55001' }),
-        },
-      })
-      .provide({
-        provide: Router,
-        useValue: mockRouter,
-      })
-      .then(() => {
-        const fixture = MockRender(AhbPageComponent);
-        const component = fixture.point.componentInstance;
-
-        // Should have navigated with resolved format version AND pruefi
-        expect(mockRouter.navigate).toHaveBeenCalledWith(
-          ['/ahb', expect.stringMatching(/^FV\d{4}$/), '55001'],
-          { replaceUrl: true, queryParamsHandling: 'preserve' }
-        );
-
-        // Signals should be set so that race conditions with child components don't lose pruefi
-        expect(component.pruefi()).toBe('55001');
-        expect(component.formatVersion()).toMatch(/^FV\d{4}$/);
-      });
-  });
-
-  it('replaces a date in the URL by its format version, so that the EBD links get an FV code', () =>
-    buildWithPruefi('55001', '2023-11-01').then(() => {
-      const fixture = MockRender(AhbPageComponent);
-
-      expect(mockRouter.navigate).toHaveBeenCalledTimes(1);
-      expect(mockRouter.navigate).toHaveBeenCalledWith(['/ahb', 'FV2310', '55001'], {
-        replaceUrl: true,
-        queryParamsHandling: 'preserve',
-      });
-      expect(fixture.point.componentInstance.formatVersion()).toBe('FV2310');
-      expect(mockAhbService.getAhb$Json).not.toHaveBeenCalled();
-    }));
-
-  it('passes an impossible date on to the API', () =>
-    buildWithPruefi('55001', '2025-13-40').then(() => {
-      MockRender(AhbPageComponent);
-
-      expect(mockRouter.navigate).not.toHaveBeenCalled();
-      expect(mockAhbService.getAhb$Json).toHaveBeenCalledWith({
-        'format-version': '2025-13-40',
-        pruefi: '55001',
-      });
-    }));
 
   it.each(['44096', '44097'])(
     'should show the DVGW fallback for TSIMSG Prüfidentifikator %s without fetching AHB data',
