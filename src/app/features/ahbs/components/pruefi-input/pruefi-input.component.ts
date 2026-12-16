@@ -15,7 +15,7 @@ import {
 } from '@angular/forms';
 import { PrufidentifikatorenService } from '../../../../core/api';
 import { CommonModule } from '@angular/common';
-import { BehaviorSubject, Observable, combineLatest, finalize, map } from 'rxjs';
+import { BehaviorSubject, Observable, combineLatest, map } from 'rxjs';
 
 interface PruefiOption {
   pruefidentifikator: string;
@@ -78,15 +78,14 @@ export class PruefiInputComponent implements ControlValueAccessor {
       const formatVersion = this.formatVersion();
       if (!formatVersion) {
         this.allPruefis$.next([]);
-        this.control.enable();
         return;
       }
-      this.control.disable();
+      // The input stays usable while the list loads: the list only feeds the suggestions,
+      // typing a Prüfi does not depend on it (issue #986).
       this.prufidentifikatorenService
         .getPruefis({
           'format-version': formatVersion,
         })
-        .pipe(finalize(() => this.control.enable()))
         .subscribe({
           next: pruefis => {
             this.allPruefis$.next(
