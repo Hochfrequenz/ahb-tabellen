@@ -92,7 +92,7 @@ export class AhbPageComponent implements OnInit, OnDestroy {
   ngOnInit() {
     // Handle route parameters
     this.route.params.pipe(takeUntil(this.destroy$), distinctUntilChanged()).subscribe(params => {
-      // Always an FV code: resolveFormatVersionGuard has replaced `current` and dates.
+      // resolveFormatVersionGuard has already replaced `current` and valid dates.
       const formatVersion = params['formatVersion'];
       const pruefi = params['pruefi'];
 
