@@ -62,9 +62,9 @@ export class SearchService {
     switchMap(([state]) =>
       this.performSearch(state).pipe(
         tap(() => this.loadingSubject.next(false)),
-        catchError(error => {
+        catchError(() => {
           this.loadingSubject.next(false);
-          this.errorSubject.next(error.message || 'Search failed');
+          this.errorSubject.next('Die Suche ist fehlgeschlagen. Bitte versuchen Sie es erneut.');
           // Return a fallback response for this request only; the outer stream stays alive
           return of({
             items: [],
@@ -100,6 +100,11 @@ export class SearchService {
 
   clearFilters(): void {
     this.updateState({ filters: {}, page: 1 });
+  }
+
+  /** Repeats the current search, with the same term, filters, sorting and page. */
+  retry(): void {
+    this.updateState({});
   }
 
   clearError(): void {

@@ -33,7 +33,7 @@
         <div class="results-header">
           <h2 class="text-xl font-medium text-hf-text-color">
             Ergebnisse
-            @if (searchResults) {
+            @if (searchResults && !loading && !error) {
               <span class="result-count"> ({{ searchResults.total }} items) </span>
             }
           </h2>
@@ -50,9 +50,12 @@
       }
 
       @if (error) {
-        <div class="error-container">
+        <div class="error-container" role="alert">
           <mat-icon color="warn" fontSet="mdi" fontIcon="mdi-alert"></mat-icon>
           <p>{{ error }}</p>
+          <button mat-stroked-button type="button" class="mt-4" (click)="onRetry()">
+            Erneut versuchen
+          </button>
         </div>
       }
 
