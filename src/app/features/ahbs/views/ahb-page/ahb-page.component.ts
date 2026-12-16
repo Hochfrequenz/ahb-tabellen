@@ -19,7 +19,7 @@ import { Ahb, AhbMigLinks, AhbService, MigService } from '../../../../core/api';
 import { CommonModule } from '@angular/common';
 import { FormsModule, ReactiveFormsModule } from '@angular/forms';
 import { Observable, Subject, of } from 'rxjs';
-import { map, shareReplay, catchError, takeUntil, distinctUntilChanged, tap } from 'rxjs/operators';
+import { map, catchError, takeUntil, distinctUntilChanged } from 'rxjs/operators';
 import { AhbSearchFormHeaderComponent } from '../../components/ahb-search-form-header/ahb-search-form-header.component';
 import { InputSearchEnhancedComponent } from '../../../../shared/components/input-search-enhanced/input-search-enhanced.component';
 import { ExportButtonComponent } from '../../components/export-button/export-button.component';
@@ -30,6 +30,8 @@ import { MatProgressSpinnerModule } from '@angular/material/progress-spinner';
 import { environment } from '../../../../environments/environment';
 import { getFormatOfPruefidentifikator } from '@hochfrequenz/efoli';
 import { isDvgwPruefi } from '../../../../shared/utils/dvgw-pruefi.utils';
+
+type AhbLoadResult = { kind: 'loaded'; ahb: Ahb } | { kind: 'not-found' } | { kind: 'error' };
 
 @Component({
   selector: 'app-ahb-page',
@@ -81,9 +83,7 @@ export class AhbPageComponent implements OnInit, OnDestroy {
   scroll = viewChild<ElementRef>('scroll');
 
   // Data streams
-  ahb$?: Observable<Ahb>;
-  lines$?: Observable<Ahb['lines']>;
-  errorOccurred = false;
+  ahbResult$?: Observable<AhbLoadResult>;
   /** MIG element of each line (null while loading, with the MIG view off, or without MIG data). */
   migLinks = signal<AhbMigLinks | null>(null);
 
@@ -122,41 +122,28 @@ export class AhbPageComponent implements OnInit, OnDestroy {
   }
 
   private loadAhbData(formatVersion: string, pruefi: string) {
-    this.errorOccurred = false;
-
     // Check if this is a DVGW Prüfidentifikator
     if (this.isDvgwPruefi()) {
-      this.errorOccurred = true;
-      this.ahb$ = of({} as Ahb);
-      this.lines$ = of([]);
+      this.ahbResult$ = undefined;
+      this.migLinks.set(null);
       return;
     }
 
-    this.ahb$ = this.ahbService
+    this.ahbResult$ = this.ahbService
       .getAhb$Json({
         'format-version': formatVersion,
         pruefi: pruefi,
       })
       .pipe(
-        tap(ahb => {
-          if (ahb && (ahb as Ahb).meta) {
-            this.updateTitle({
-              pruefi,
-              formatVersion,
-              description: (ahb as Ahb).meta.description,
-            });
-          }
+        map((ahb): AhbLoadResult => {
+          this.updateTitle({ pruefi, formatVersion, description: ahb.meta.description });
+          return { kind: 'loaded', ahb };
         }),
-        shareReplay(1),
-        catchError(error => {
-          if (error.status === 404) {
-            this.errorOccurred = true;
-          }
-          return of({} as Ahb);
-        })
+        catchError(error =>
+          of<AhbLoadResult>({ kind: error?.status === 404 ? 'not-found' : 'error' })
+        )
       );
 
-    this.lines$ = this.ahb$.pipe(map(ahb => ahb.lines));
     this.loadMigLinks(formatVersion, pruefi);
   }
 

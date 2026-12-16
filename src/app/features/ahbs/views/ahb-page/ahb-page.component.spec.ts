@@ -2,7 +2,8 @@ import { AhbPageComponent } from './ahb-page.component';
 import { MockBuilder, MockRender, ngMocks } from 'ng-mocks';
 import { AhbMigLinks, AhbService, MigService } from '../../../../core/api';
 import { ActivatedRoute, Router } from '@angular/router';
-import { of, throwError } from 'rxjs';
+import { of, Subject, throwError } from 'rxjs';
+import { HttpErrorResponse } from '@angular/common/http';
 import { AhbTableComponent } from '../../components/ahb-table/ahb-table.component';
 import { signal, computed } from '@angular/core';
 import { environment } from '../../../../environments/environment';
@@ -166,7 +167,6 @@ describe('AhbPageComponent', () => {
         const component = fixture.point.componentInstance;
 
         expect(component.isDvgwPruefi()).toBe(true);
-        expect(component.errorOccurred).toBe(true);
         expect(mockAhbService.getAhb$Json).not.toHaveBeenCalled();
 
         const html = ngMocks.formatHtml(fixture);
@@ -181,7 +181,6 @@ describe('AhbPageComponent', () => {
       const component = fixture.point.componentInstance;
 
       expect(component.isDvgwPruefi()).toBe(false);
-      expect(component.errorOccurred).toBe(false);
       expect(mockAhbService.getAhb$Json).toHaveBeenCalledWith({
         'format-version': 'FV2504',
         pruefi: '44001',
@@ -220,5 +219,34 @@ describe('AhbPageComponent', () => {
         );
       });
     });
+  });
+
+  it.each([400, 500, 0])('shows an error after an AHB request fails with status %s', status => {
+    const response = new Subject();
+    mockAhbService.getAhb$Json.mockReturnValue(response);
+    const fixture = MockRender(AhbPageComponent);
+    expect(fixture.nativeElement.querySelector('mat-spinner')).not.toBeNull();
+
+    response.error(new HttpErrorResponse({ status }));
+    fixture.detectChanges();
+
+    expect(fixture.nativeElement.querySelector('[role="alert"]')?.textContent).toContain(
+      'Die AHB-Tabelle konnte nicht geladen werden.'
+    );
+    expect(
+      fixture.nativeElement.querySelector('mat-spinner, app-ahb-table, app-fallback-page')
+    ).toBeNull();
+    expect(mockAhbService.getAhb$Json).toHaveBeenCalledTimes(1);
+  });
+
+  it('keeps the existing fallback for a missing AHB', () => {
+    mockAhbService.getAhb$Json.mockReturnValue(
+      throwError(() => new HttpErrorResponse({ status: 404 }))
+    );
+    const fixture = MockRender(AhbPageComponent);
+    fixture.detectChanges();
+
+    expect(fixture.nativeElement.querySelector('app-fallback-page')).not.toBeNull();
+    expect(fixture.nativeElement.querySelector('mat-spinner, app-ahb-table')).toBeNull();
   });
 });
