@@ -33,7 +33,7 @@
     </div>
     <nav aria-label="MCP-Server der Familie" class="flex gap-3 text-xs">
       <p class="min-w-0 flex-1">
-        @for (m of family(); track m.slug; let i = $index) {
+        @for (m of family; track m.slug; let i = $index) {
           <span>
             @if (i > 0) {
               <span aria-hidden="true"> · </span>

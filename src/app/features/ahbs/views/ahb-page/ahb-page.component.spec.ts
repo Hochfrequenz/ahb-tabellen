@@ -246,10 +246,7 @@ describe('AhbPageComponent', () => {
         a => (a as HTMLAnchorElement).textContent?.trim() === 'Prozesse'
       ) as HTMLAnchorElement[];
 
-    afterEach(() => jest.useRealTimers());
-
-    it('is rendered after the go-live date with the Prüfidentifikator in the URL', () => {
-      jest.useFakeTimers({ now: new Date('2026-12-18T00:00:00+01:00') });
+    it('is rendered with the Prüfidentifikator in the URL', () => {
       return buildWithPruefi('55001').then(() => {
         const fixture = MockRender(AhbPageComponent);
         const links = linkOf(fixture);
@@ -264,17 +261,7 @@ describe('AhbPageComponent', () => {
       });
     });
 
-    it('is not rendered before the go-live date', () => {
-      jest.useFakeTimers({ now: new Date('2026-12-17T23:59:59+01:00') });
-      return buildWithPruefi('55001').then(() => {
-        const fixture = MockRender(AhbPageComponent);
-        expect(linkOf(fixture).length).toBe(0);
-        expect(fixture.nativeElement.textContent).not.toContain('MaKo-Prozesse');
-      });
-    });
-
     it('percent-encodes the Prüfidentifikator', () => {
-      jest.useFakeTimers({ now: new Date('2026-12-18T00:00:00+01:00') });
       return buildWithPruefi('55 0/1&x').then(() => {
         const fixture = MockRender(AhbPageComponent);
         expect(fixture.point.componentInstance.makoProzesseUrl()).toBe(

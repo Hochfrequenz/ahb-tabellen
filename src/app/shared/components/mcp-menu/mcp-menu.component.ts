@@ -12,7 +12,6 @@ import { takeUntilDestroyed } from '@angular/core/rxjs-interop';
 import { NavigationStart, Router } from '@angular/router';
 import { filter } from 'rxjs';
 import { CopyButtonComponent } from '../copy-button/copy-button.component';
-import { isMakoProzesseLive } from '../solutions-footer/solutions-footer.component';
 import { MCP_FAMILY, OWN_SLUG, ownMcpUrl } from '../../mcp-family';
 import { mcpQuestionForUrl } from '../../mcp-questions';
 
@@ -45,6 +44,7 @@ export class McpMenuComponent {
   readonly label = LABEL;
   readonly linkRing = LINK_RING;
   readonly ownSlug = OWN_SLUG;
+  readonly family = MCP_FAMILY;
   readonly panelId = 'mcp-menu-panel';
   readonly open = signal(false);
   readonly mcpUrl = ownMcpUrl();
@@ -60,12 +60,6 @@ export class McpMenuComponent {
         takeUntilDestroyed(inject(DestroyRef))
       )
       .subscribe(() => this.open.set(false));
-  }
-
-  /** The family as the panel shows it: MaKo-Prozesse only from its go-live date. */
-  family() {
-    const live = isMakoProzesseLive(new Date());
-    return MCP_FAMILY.filter(m => live || m.slug !== 'mako-prozesse');
   }
 
   toggle(): void {
