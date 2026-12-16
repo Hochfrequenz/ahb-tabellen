@@ -80,6 +80,33 @@ describe('McpMenuComponent', () => {
     expect(document.activeElement).toBe(button());
   });
 
+  it('closes on Escape when the focus is on body after a click on plain text in the panel', async () => {
+    await create();
+    open();
+    (document.activeElement as HTMLElement | null)?.blur();
+    expect(document.activeElement).toBe(document.body);
+    document.body.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true }));
+    fixture.detectChanges();
+    expect(isOpen()).toBe(false);
+    expect(document.activeElement).toBe(button());
+  });
+
+  it('does not swallow Escape while closed or when another handler already prevented it', async () => {
+    await create();
+    const closed = new KeyboardEvent('keydown', { key: 'Escape', bubbles: true, cancelable: true });
+    document.body.dispatchEvent(closed);
+    expect(closed.defaultPrevented).toBe(false);
+    open();
+    const other = (e: Event) => e.preventDefault();
+    document.body.addEventListener('keydown', other);
+    document.body.dispatchEvent(
+      new KeyboardEvent('keydown', { key: 'Escape', bubbles: true, cancelable: true })
+    );
+    document.body.removeEventListener('keydown', other);
+    fixture.detectChanges();
+    expect(isOpen()).toBe(true);
+  });
+
   it('closes on a press outside, not on a press inside', async () => {
     await create();
     open();

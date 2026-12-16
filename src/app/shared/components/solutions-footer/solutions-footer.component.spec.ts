@@ -35,7 +35,7 @@ describe('SolutionsFooterComponent', () => {
       ['AHB-Tabellen', environment.apiUrl],
       ['Fristenkalender', environment.fristenkalenderBaseUrl],
       ['Bedingungsbaum', environment.bedingungsbaumBaseUrl],
-      ['Entscheidungsbaumdiagramm', environment.ebdBaseUrl],
+      ['Entscheidungsbaumdiagramme', environment.ebdBaseUrl],
       ['MaKo-Prozesse', environment.makoProzesseBaseUrl],
     ]);
   });

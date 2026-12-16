@@ -6,7 +6,7 @@ import { EBD_JUMP_HINT } from './ebd-hint';
 import { buildBedingungJumpHint } from './bedingung-hint';
 import { createLinkBuilder, withAhbLinks, withDiffLinks, LINKS_DESCRIPTION } from './links';
 import { Ahb } from '../../app/core/api/models';
-import { SearchPayload } from '../repository/ahb';
+import { MAX_SEARCH_PAGE_SIZE, SearchPayload } from '../repository/ahb';
 
 /**
  * All AHB tools are read-only queries over a fixed data set.
@@ -144,7 +144,14 @@ export function registerAhbTools(server: McpServer, services: McpServices): void
             'Full-text query. Without * this is a substring match. A * makes the match prefix-anchored: text before the first * must be at the start of the field, * matches any text between segments, and text after the final segment may follow (for example, Änderung*TR matches values that start with Änderung and contain TR afterwards). Use an empty string to match all lines.'
           ),
         page: z.number().int().min(1).describe('1-based page number.'),
-        pageSize: z.number().int().min(1).max(500).describe('Results per page (1–500).'),
+        pageSize: z
+          .number()
+          .int()
+          .min(1)
+          .max(MAX_SEARCH_PAGE_SIZE)
+          .describe(
+            `Results per page (1–${MAX_SEARCH_PAGE_SIZE}). A larger value is rejected, not capped; page through the result with "page" and compare "total".`
+          ),
         sort: z
           .array(
             z.object({

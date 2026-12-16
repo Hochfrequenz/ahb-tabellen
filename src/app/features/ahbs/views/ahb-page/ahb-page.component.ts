@@ -28,7 +28,7 @@ import { FallbackPageComponent } from '../../../../shared/components/fallback-pa
 import { DvgwFallbackPageComponent } from '../../../../shared/components/dvgw-fallback-page/dvgw-fallback-page.component';
 import { MatProgressSpinnerModule } from '@angular/material/progress-spinner';
 import { environment } from '../../../../environments/environment';
-import { getFormatOfPruefidentifikator, getCurrentEdifactFormatVersion } from '@hochfrequenz/efoli';
+import { getFormatOfPruefidentifikator } from '@hochfrequenz/efoli';
 import { isDvgwPruefi } from '../../../../shared/utils/dvgw-pruefi.utils';
 
 @Component({
@@ -92,19 +92,11 @@ export class AhbPageComponent implements OnInit, OnDestroy {
   ngOnInit() {
     // Handle route parameters
     this.route.params.pipe(takeUntil(this.destroy$), distinctUntilChanged()).subscribe(params => {
+      // resolveFormatVersionGuard has already replaced `current` and valid dates.
       const formatVersion = params['formatVersion'];
       const pruefi = params['pruefi'];
 
       if (formatVersion && pruefi) {
-        if (formatVersion.toLowerCase() === 'current') {
-          const resolvedVersion = getCurrentEdifactFormatVersion();
-          this.formatVersion.set(resolvedVersion);
-          this.pruefi.set(pruefi);
-          this.router.navigate(['/ahb', resolvedVersion, pruefi], {
-            replaceUrl: true,
-          });
-          return;
-        }
         this.formatVersion.set(formatVersion);
         this.pruefi.set(pruefi);
         this.loadAhbData(formatVersion, pruefi);
