@@ -566,7 +566,7 @@ describe('AuthFacade', () => {
 
       beforeEach(() => window.history.replaceState(null, '', '/some/page?x=1'));
 
-      it.each(['login_required', 'missing_refresh_token', 'consent_required'])(
+      it.each(['login_required', 'missing_refresh_token', 'invalid_grant', 'consent_required'])(
         'redirects to Auth0 sign-in on %s, keeping the target, and never settles',
         async code => {
           const { facade, auth0 } = createFacade(false, auth0Failing(auth0Error(code)));

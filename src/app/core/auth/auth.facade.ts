@@ -68,14 +68,15 @@ const REAUTH_REFUSED = Symbol('reauth-refused');
 
 /**
  * Auth0 errors from `getAccessTokenSilently` that only an interactive sign-in can resolve (the
- * session or refresh token is gone, or consent is missing). Anything else — network failures,
- * timeouts, configuration errors — is surfaced instead, since a redirect would not fix it.
+ * session or refresh token is gone or expired, or consent is missing). Anything else — network
+ * failures, timeouts, configuration errors — is surfaced instead, since a redirect would not fix it.
  */
 const AUTH0_RELOGIN_ERRORS = new Set([
   'login_required',
   'consent_required',
   'interaction_required',
   'missing_refresh_token',
+  'invalid_grant',
 ]);
 
 function isAuth0ReloginError(error: unknown): boolean {
