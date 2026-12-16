@@ -28,7 +28,7 @@ export const MSAL_CLIENT = new InjectionToken<IPublicClientApplication>('MSAL_CL
  * The all-zero GUID that `environment.prod.ts` ships for `entraClientId` / `entraAuthority`.
  *
  * It is a placeholder, not a value: the Entra app registrations are provisioned by the app's
- * Pulumi program only where `entraEnabled` is set, which today is the stage stack alone. See
+ * Pulumi program, which has only a `stage` stack, so production has no registration. See
  * https://github.com/Hochfrequenz/ahb-tabellen/issues/1095.
  */
 const UNCONFIGURED_GUID = '00000000-0000-0000-0000-000000000000';

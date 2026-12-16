@@ -107,7 +107,7 @@ describe('LandingPageComponent', () => {
 
     it('offers only Auth0 where no Entra app registration exists', async () => {
       // environment.prod.ts ships placeholder Entra credentials, because the registrations are
-      // provisioned only for stacks with `entraEnabled`. A rendered button there sends the user
+      // provisioned only for the `stage` Pulumi stack. A rendered button there sends the user
       // to Microsoft for an error they can do nothing about.
       await setup(false).provide({ provide: ENTRA_IS_CONFIGURED, useValue: false });
       const fixture = MockRender(LandingPageComponent);

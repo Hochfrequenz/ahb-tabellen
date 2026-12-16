@@ -1,151 +1,75 @@
-# Pulumi
+# Pulumi: Microsoft Entra ID app registrations
 
-Pulumi is a modern infrastructure as code tool that allows you to create, deploy, and manage infrastructure on any cloud using your favorite language.
+The app runs in the Compose stacks of
+[hf-apps-collection](https://github.com/Hochfrequenz/hf-apps-collection). This Pulumi program
+(TypeScript) manages only the Microsoft Entra ID app registrations behind Microsoft sign-in and
+the Copilot 365 agent's access to the MCP endpoint (see #951). The former Azure App Service
+hosting is gone.
 
-We chose TypeScript.
+There is one stack, `stage`. Production has no Entra registration yet (see #1095).
 
-## Requirements
+## What it creates
 
-You need to have the following tools installed on your machine:
+1. **MCP resource app** (`ahb-tabellen-mcp-<environment>`): exposes the delegated
+   `api://<clientId>/access_as_user` scope and issues **v2** access tokens. For v2 tokens the
+   token `aud` the backend validates is this app's **client id (GUID)**, not the
+   `api://<clientId>` URI. That URI is only what clients request as the scope.
+2. **SPA app** (`ahb-tabellen-spa-<environment>`): the Microsoft login of the frontend. Its
+   redirect URIs come from the `spaRedirectUris` config list.
 
-- [Pulumi](https://www.pulumi.com/docs/get-started/install/)
-- [Azure CLI](https://docs.microsoft.com/en-us/cli/azure/install-azure-cli)
-- [Node.js](https://nodejs.org/)
+Both get a service principal.
 
-## Setup
+> [!WARNING]
+> `spaRedirectUris` is the **complete** list. A redirect URI added by hand in the Entra portal is
+> removed by the next `pulumi up`. Add it to `Pulumi.<stack>.yaml` instead.
+>
+> Don't rename the resources in `index.ts`: a new logical name replaces the app registration,
+> which gives it a new client id and breaks every deployment that uses it.
 
-Install the dependencies:
+## Prerequisites
+
+- [Pulumi](https://www.pulumi.com/docs/get-started/install/), [Azure CLI](https://learn.microsoft.com/cli/azure/install-azure-cli), [Node.js](https://nodejs.org/)
+- `npm install` in this directory
+- `pulumi login`
+- `az login` as a user or service principal with **Directory-write** permissions (for example the
+  Graph app role `Application.ReadWrite.OwnedBy`) in the Hochfrequenz tenant. The `azuread`
+  provider uses these credentials, or `ARM_*` environment variables.
+
+There is no CI deployment: whoever holds those credentials runs `pulumi up` by hand. Pulumi
+Cloud's GitHub app only runs a preview on pull requests (the `ahb-tabellen/stage - preview
+deployment` check); push-to-deploy is off. That preview fails while the app has no `azuread`
+credentials.
+
+## Change the registrations
 
 ```bash
-npm install
+pulumi stack select stage
+pulumi preview --refresh --diff   # compare with what is live in Entra first
+pulumi up --refresh
 ```
 
-## Regular Used Commands
+Always use `--refresh`: it reads the live registrations, so a change made in the portal shows up
+in the preview instead of being overwritten silently.
 
-Before you start you need to login to your pulumi account and your cloud provider.
+## Wire the outputs into the Compose stack
 
-### Login
+The stage stack's `.env` in hf-apps-collection takes these values:
 
-Use the following commands to login to your pulumi account and Azure.
+| `.env` variable | value |
+|---|---|
+| `ENTRA_CLIENT_ID` | `pulumi stack output entraSpaClientIdOutput` |
+| `ENTRA_AUTHORITY` | `https://login.microsoftonline.com/` + `pulumi stack output entraTenantIdOutput` |
+| `MCP_ENTRA_TENANT_ID` | `pulumi stack output entraTenantIdOutput` |
+| `MCP_ENTRA_AUDIENCE` | `pulumi stack output entraMcpResourceClientIdOutput` |
+| `APP_ENTRA_API_SCOPE` | `api://<entraMcpResourceClientIdOutput>/access_as_user` |
 
-#### Pulumi Login
-
-```bash
-pulumi login
-```
-
-#### Azure Login
-
-```bash
-az login
-```
-
-### Apply Pulumi Changes
-
-To apply the changes to your infrastructure use the following command.
-Don't be afraid to use, it will show you the changes before applying them.
+## Add a stack (for example production)
 
 ```bash
+pulumi stack init prod
+pulumi config set environment production
+pulumi config set --path 'spaRedirectUris[0]' https://ahb-tabellen.hochfrequenz.app/auth/msal-callback
 pulumi up
 ```
 
-### Destroy Pulumi Resources
-
-```bash
-pulumi destroy
-```
-
-### Config Commands
-
-#### Set Config Values
-
-```bash
-pulumi config set key value
-```
-
-#### Set Secret Config
-
-```bash
-pulumi config set --secret key value
-```
-
-#### Get Config Values
-
-```bash
-pulumi config get key
-```
-
-#### Remove Config Values
-
-```bash
-pulumi config rm key
-```
-
-### Stack Commands
-
-#### List Stacks
-
-```bash
-pulumi stack ls
-```
-
-#### Remove a stack
-
-```bash
-pulumi stack rm
-```
-
-#### Select a stack
-
-```bash
-pulumi stack select
-```
-
-#### Get Stack Outputs
-
-```bash
-pulumi stack output
-```
-
-## Microsoft Entra ID app registrations (optional)
-
-`index.ts` can provision the two Entra ID app registrations behind Microsoft (Entra) sign-in and
-the Copilot 365 agent's access to the MCP endpoint (see #951):
-
-1. **MCP resource app** — exposes the delegated `api://<clientId>/access_as_user` scope and issues
-   **v2** access tokens. Its **client id (GUID)** is injected into the container as
-   `MCP_ENTRA_AUDIENCE`, alongside `MCP_ENTRA_TENANT_ID`. Note: for v2 tokens the token `aud` the
-   backend validates is the resource app's client-id GUID, **not** the `api://<clientId>` URI (that
-   URI is only what clients request as the scope).
-2. **SPA app** — for the Angular login; redirect URI `<appBaseUrl>/auth/msal-callback`. Its client
-   id is exported (see below) and must be copied into `src/app/environments/environment.<env>.ts`
-   as `entraClientId` (with `entraAuthority` = `https://login.microsoftonline.com/<tenantId>`),
-   because Angular embeds it at build time.
-
-### Prerequisite: the `azuread` provider must be authenticated
-
-Unlike the `azure-native` resources (deployment service principal), the `azuread` provider needs a
-principal with **Directory-write** permissions (e.g. the Graph app role `Application.ReadWrite.OwnedBy`),
-operating in the **same tenant** as `azure-native:tenantId`. Authenticate it via `az login` (a
-user/SP with those permissions) or `ARM_*` / `AZURE_*` env vars. **Whoever holds those credentials
-must run `pulumi up` for this block** — it is intentionally left out of the per-PR `pulumi preview`
-unless enabled.
-
-### Enable it
-
-The block is **skipped entirely** until `entraEnabled` is `true`, so stacks that haven't opted in
-preview and deploy exactly as before. The Entra tenant is taken from `azure-native:tenantId` (Azure
-AD *is* Entra ID — no separate tenant to configure). To enable for a stack:
-
-```bash
-pulumi config set entraEnabled true                                    # turn the block on
-pulumi config set appBaseUrl https://ahb-tabellen.stage.hochfrequenz.de # for the SPA redirect URI
-pulumi up   # requires the azuread provider credentials described above
-```
-
-Then wire the exported SPA client id into the Angular environment and redeploy:
-
-```bash
-pulumi stack output entraSpaClientIdOutput        # → environment.<env>.ts: entraClientId
-pulumi stack output entraMcpResourceClientIdOutput # informational; already injected as MCP_ENTRA_AUDIENCE
-```
+Then set the outputs in that stack's `.env` as above.

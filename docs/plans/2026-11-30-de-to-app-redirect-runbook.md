@@ -4,12 +4,15 @@ Written 2026-11-30 as a spike for one host. Rewritten 2026-12-08 to cover every 
 state, and the steps still to come. It is part of
 [the domain migration plan](./2026-11-23-de-to-app-domain-migration.md).
 
-**Status on 2026-12-08:**
+**Status on 2026-12-16:**
 
 - **Prod:** all four `*.hochfrequenz.de` hosts point at Cloudflare and redirect to `.app`.
-- **ahb-tabellen MCP:** still served from Azure through a Worker until **2027-01-13**.
-- **Stage:** the `*.stage.hochfrequenz.de` hosts are not moved yet. They still serve the old
-  Azure builds.
+- **ahb-tabellen MCP:** `.de` MCP is proxied by a Worker to the `.app` server until
+  **2027-01-13**.
+- **Stage:** the four `*.stage.hochfrequenz.de` hosts redirect to their `-stage.hochfrequenz.app`
+  hosts.
+- **Azure:** every Azure resource of the HF apps was deleted on 2026-12-16. There is no Azure
+  rollback any more.
 
 The `.app` hosts are the real deployments: Compose stacks in
 [hf-apps-collection](https://github.com/Hochfrequenz/hf-apps-collection), deployed through Dockhand.
@@ -49,7 +52,7 @@ Cloudflare, zone hochfrequenz.app (custom hostname, certificate issued by Cloudf
       │
       └─ ahb-tabellen (until 2027-01-13):
             Worker ahb-tabellen-de-redirect
-              ├─ /mcp, /.well-known/oauth-protected-resource* → proxy to Azure App Service
+              ├─ /mcp, /.well-known/oauth-protected-resource* → proxy to .app (resource rewritten to .de)
               └─ everything else → 301 to .app
 ```
 
@@ -81,9 +84,10 @@ Three facts were measured, not taken from the docs:
 ### Prod
 
 All prod hosts were checked on 2026-12-08: CNAME at `ns.inwx.de`, certificate on the `.de` name.
-"Old target" is the rollback value.
+"Old target" is the Azure resource the host pointed at before; all of them were deleted on
+2026-12-16.
 
-| Host                              | INWX CNAME (TTL 300)           | Served by                | Old target (rollback)                           | Certificate                                                 |
+| Host                              | INWX CNAME (TTL 300)           | Served by                | Old target (deleted)                            | Certificate                                                 |
 | --------------------------------- | ------------------------------ | ------------------------ | ----------------------------------------------- | ----------------------------------------------------------- |
 | `bedingungsbaum.hochfrequenz.de`  | `de-redirect.hochfrequenz.app` | `de_to_app`, 301         | `white-cliff-0741d7b03.5.azurestaticapps.net`   | SSL.com (Cloudflare TLS Issuing ECC CA 4), until 2027-03-07 |
 | `ebd.hochfrequenz.de`             | `de-redirect.hochfrequenz.app` | `de_to_app`, 301         | `purple-pebble-028724203.5.azurestaticapps.net` | SSL.com, until 2027-03-07                                   |
@@ -119,15 +123,19 @@ TXT records at INWX (TTL 3600, names relative to the zone):
 
 ### Stage
 
-| Old host                                | INWX CNAME today (TTL 3600)                   | New host                                 |
+Checked on 2026-12-16: every old stage host has its INWX CNAME on `de-redirect.hochfrequenz.app` and
+answers 301 to its new host, path and query preserved. The new host name is not a TLD swap:
+`.stage.` becomes `-stage.`.
+
+| Old host                                | Old Azure target (deleted)                    | New host                                 |
 | --------------------------------------- | --------------------------------------------- | ---------------------------------------- |
 | `bedingungsbaum.stage.hochfrequenz.de`  | `purple-pond-040c90903.azurestaticapps.net`   | `bedingungsbaum-stage.hochfrequenz.app`  |
 | `ebd.stage.hochfrequenz.de`             | `white-water-047c71203.5.azurestaticapps.net` | `ebd-stage.hochfrequenz.app`             |
 | `fristenkalender.stage.hochfrequenz.de` | `brave-ocean-076b69903.4.azurestaticapps.net` | `fristenkalender-stage.hochfrequenz.app` |
 | `ahb-tabellen.stage.hochfrequenz.de`    | `ahb-tabellen1c6d8f3e.azurewebsites.net`      | `ahb-tabellen-stage.hochfrequenz.app`    |
 
-The old stage hosts still answer 200 from Azure and get no updates. The new host name is not a TLD
-swap: `.stage.` becomes `-stage.`.
+`POST https://ahb-tabellen.stage.hochfrequenz.de/mcp` also gets a 301, so stage MCP clients on the
+old URL fail. That is intended: nothing has to keep working on `.stage.de`.
 
 ### Monitoring
 
@@ -144,6 +152,7 @@ four `.app` hosts. The ahb-tabellen `.de` site, including its application health
 | 2026-12-08 | Auth0 API for `ahb-tabellen.hochfrequenz.app/mcp` created. Prod `.env` set to both audiences plus `MCP_RESOURCE`, deployed and verified. Oh Dear `.de` site deleted. Internal announcement sent, with the shutdown date.                                                                                                                      |
 | 2026-12-10 | Stage MCP fixed: Auth0 API for `ahb-tabellen-stage.hochfrequenz.app/mcp` created, stage `.env` set to it, deployed and verified (hf-apps-collection#24).                                                                                                                                                                                      |
 | 2026-12-11 | MCP logins failed with `Unknown client` since 2026-12-10 (#1117): the Auth0 cleanup (ahbicht-functions#814) had deleted the CIMD clients. Re-imported Claude, Claude Code, VS Code and opencode, and newly imported Codex and ChatGPT per MCP server (ahbicht-functions#874). Pulumi Cloud PR previews for `ahb-tabellen/stage` switched off. |
+| 2026-12-16 | All Azure resources of the HF apps deleted through Pulumi. The Worker still proxied `.de` MCP to the prod App Service, so `.de` MCP returned Cloudflare 530 until the Worker was switched to proxy to `.app` (version `59c67f21`), the same day. `infra/` reduced to the stage Entra app registrations (#1157).                               |
 | 2027-01-11 | Scheduled reminder (Kevin's Claude app): drafts a final reminder to the company and to-dos for Kevin.                                                                                                                                                                                                                                         |
 | 2027-01-13 | **Shutdown:** `.de` MCP endpoint and old stage hosts go away. Scheduled reminder with the checklist below.                                                                                                                                                                                                                                    |
 
@@ -238,7 +247,8 @@ Lowering the TTL an hour ahead only makes the switch faster. Resolvers that stil
 answer keep reaching the working Azure site. How fast a rollback takes effect depends on the new
 TTL (300).
 
-Leave the Azure resource and its custom-domain binding in place. They are the rollback.
+During the migration the Azure resource and its custom-domain binding stayed in place as the
+rollback. They are deleted now, so a new host has no rollback target.
 
 ### 6. Verify
 
@@ -258,50 +268,87 @@ Then:
 
 ahb-tabellen is different from the static apps in three ways:
 
-- **Separate deployments.** `.de` is a frozen Azure App Service (v1.9.2). `.app` is the Compose
-  stack `stacks/ahb-tabellen` (v2.1.0, DB seed `v2026.11.19.1`).
+- **One deployment.** Until 2026-12-16, `.de` MCP was served by a frozen Azure App Service
+  (v1.9.2). Now both hostnames reach the Compose stack `stacks/ahb-tabellen`.
 - **MCP endpoint with Auth0.** `/mcp` has an OAuth audience that is tied to the hostname.
 - **Redirects break MCP.** fetch drops the `Authorization` header on a cross-origin redirect. A
   client configured for `.de` would also reject `.app` metadata, because MCP clients refuse
   resource metadata from a different origin. A redirect therefore can't move MCP clients. They
   have to be reconfigured.
 
-That's why `.de` MCP stays on Azure until 2027-01-13, while the website already redirects.
+That's why `.de` MCP keeps its own URL until 2027-01-13, while the website already redirects. The
+Worker proxies it to `.app`, and `.app` accepts tokens for the `.de` audience
+([Auth0 and the server config](#auth0-and-the-server-config)).
 
 ### The Worker
 
-`ahb-tabellen-de-redirect`, deployed version `58a0693e`:
+`ahb-tabellen-de-redirect`, deployed version `59c67f21` (2026-12-16). It replaced `58a0693e`, which
+proxied to the Azure App Service `ahb-tabellen20188ac4` that no longer exists.
 
 ```js
-// ahb-tabellen.hochfrequenz.de: 301 the website to .app, proxy MCP to the frozen Azure app.
-// MCP clients on the .de URL must keep working until they move (ahb-tabellen#1110): a redirect
-// would drop their Authorization header. /mcp-integration is an SPA page, so match exactly.
-const ORIGIN = 'https://ahb-tabellen20188ac4.azurewebsites.net';
-const TARGET = 'https://ahb-tabellen.hochfrequenz.app';
+// ahb-tabellen.hochfrequenz.de: 301 the website to .app, proxy MCP to the .app server.
+// The Azure App Service this used to proxy to was deleted on 2026-12-16. The .app server accepts
+// tokens for the .de audience (MCP_AUTH0_AUDIENCE lists both, ahb-tabellen#1110), so .de MCP
+// clients keep working. They must still see their own resource URL, so the protected-resource
+// metadata and the 401 challenge are rewritten from .app to .de.
+// /mcp-integration is an SPA page, so match exactly.
+const DE = 'https://ahb-tabellen.hochfrequenz.de';
+const APP = 'https://ahb-tabellen.hochfrequenz.app';
 const isMcpPath = p =>
   p === '/mcp' ||
   p.startsWith('/mcp/') ||
   p === '/.well-known/oauth-protected-resource' ||
   p.startsWith('/.well-known/oauth-protected-resource/');
+
 export default {
   async fetch(request) {
     const url = new URL(request.url);
-    if (isMcpPath(url.pathname)) {
-      return fetch(new Request(new URL(url.pathname + url.search, ORIGIN), request));
+    if (!isMcpPath(url.pathname)) {
+      return Response.redirect(APP + url.pathname + url.search, 301);
     }
-    return Response.redirect(TARGET + url.pathname + url.search, 301);
+    const upstream = await fetch(new Request(new URL(url.pathname + url.search, APP), request), {
+      redirect: 'manual',
+    });
+    const headers = new Headers(upstream.headers);
+    const challenge = headers.get('www-authenticate');
+    if (challenge) headers.set('www-authenticate', challenge.split(APP).join(DE));
+
+    if (url.pathname.startsWith('/.well-known/oauth-protected-resource') && upstream.ok) {
+      const meta = await upstream.json();
+      if (typeof meta.resource === 'string') meta.resource = meta.resource.split(APP).join(DE);
+      headers.delete('content-length');
+      return new Response(JSON.stringify(meta), { status: upstream.status, headers });
+    }
+    return new Response(upstream.body, { status: upstream.status, headers });
   },
 };
 ```
 
-The proxy request uses the `azurewebsites.net` host, so it doesn't depend on Azure's `.de` custom
-domain binding. Workers Free covers the traffic: about 1.7k requests on the first day.
+Without the rewrite, `.de` clients would get `.app` metadata and refuse it (see above). Deploy a
+change as a new version (`wrangler versions upload`, then `wrangler versions deploy <id>@100%`), so
+the route and the other settings stay untouched. Workers Free covers the traffic: about 1.7k
+requests on the first day.
+
+Verify after every change:
+
+```bash
+curl -s https://ahb-tabellen.hochfrequenz.de/.well-known/oauth-protected-resource/mcp
+# want: "resource":"https://ahb-tabellen.hochfrequenz.de/mcp"
+curl -s -o /dev/null -D - -X POST https://ahb-tabellen.hochfrequenz.de/mcp \
+  -H 'content-type: application/json' -d '{}' | grep -iE '^HTTP|www-authenticate'
+# want: 401, resource_metadata on .de
+curl -s -o /dev/null -w '%{http_code} %{redirect_url}\n' 'https://ahb-tabellen.hochfrequenz.de/ahb/FV2504?x=1'
+# want: 301 to the same path and query on .app
+```
+
+Verified 2026-12-16 with these three checks. A full login with a real MCP client against `.de`
+was not tested.
 
 ### Auth0 and the server config
 
 | Auth0 API                                  | Identifier                                        | Notes                                                                                                                                                                                                                                                                                                                                                                                                                     |
 | ------------------------------------------ | ------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| AHB-Tabellen MCP (Prod)                    | `https://ahb-tabellen.hochfrequenz.de/mcp`        | Used by `.de` clients (Azure) and still accepted by `.app`                                                                                                                                                                                                                                                                                                                                                                |
+| AHB-Tabellen MCP (Prod)                    | `https://ahb-tabellen.hochfrequenz.de/mcp`        | Used by `.de` clients (via the Worker) and accepted by `.app`                                                                                                                                                                                                                                                                                                                                                             |
 | AHB-Tabellen MCP (prod, hochfrequenz.app)  | `https://ahb-tabellen.hochfrequenz.app/mcp`       | Created 2026-12-08 as a copy of the `.de` settings: RS256, access-token TTL 86400/7200, offline access on, skip consent on, RBAC off, user and client policy `require_client_grant`, third-party default grants (user and client) authorized, so Claude and other dynamically registered clients get tokens. "EddiAI - EGT" has a user-delegated grant, as on `.de`. Auth0 auto-created a "(Test Application)" M2M client |
 | AHB-Tabellen MCP (stage, hochfrequenz.app) | `https://ahb-tabellen-stage.hochfrequenz.app/mcp` | Created 2026-12-10 (id `6b18507612ec69ac606dec4c`) with the same settings as the old stage API: offline access on, skip consent on, RBAC off, `require_client_grant`, third-party default grants (user and client) authorized. No test application was auto-created                                                                                                                                                       |
 | AHB Tabellen MCP (Stage)                   | `https://ahb-tabellen.stage.hochfrequenz.de/mcp`  | Old stage                                                                                                                                                                                                                                                                                                                                                                                                                 |
@@ -345,7 +392,7 @@ curl -s -o /dev/null -D - -X POST https://ahb-tabellen.hochfrequenz.app/mcp \
 ```
 
 Verified 2026-12-08 for `.app`, and with a real Claude connector on `.app` (its calls did not show
-up in the Worker log). `.de` still advertises the `.de` resource from Azure, as intended.
+up in the Worker log). `.de` advertises the `.de` resource, rewritten by the Worker, as intended.
 
 ### Who still uses `.de` MCP
 
@@ -367,7 +414,7 @@ over the last 7 days. Open events to see `user-agent`, `cf-connecting-ip` and `a
 
 ## Stage hosts
 
-Not started. Since nobody should rely on them after the announcement, there are two options:
+The options as they were weighed. The redirect was chosen.
 
 - **Redirect (recommended):** repeat the [procedure](#procedure-move-one-host) for each of the four
   hosts, with target `https://<app>-stage.hochfrequenz.app/`. That's four more custom hostnames
@@ -377,11 +424,8 @@ Not started. Since nobody should rely on them after the announcement, there are 
 - **Just delete:** remove the four CNAMEs at INWX and the Azure resources. Old stage links then
   fail with a DNS error instead of redirecting.
 
-Either way, the Azure stage resources are removed afterwards:
-
-- Static Web Apps behind `purple-pond-040c90903`, `white-water-047c71203` and
-  `brave-ocean-076b69903`;
-- App Service `ahb-tabellen1c6d8f3e`.
+Done: the stage hosts redirect (see [Stage](#stage)), and their Azure resources were deleted on
+2026-12-16.
 
 ## Shutdown on 2027-01-13
 
@@ -389,12 +433,9 @@ Either way, the Azure stage resources are removed afterwards:
 
 1. **`.de` MCP traffic.** In the Worker log, filter on `hochfrequenz.de/mcp` over the last 7 days.
    Group by user agent and IP, and talk to whoever is left. The goal is zero.
-2. **Direct Azure traffic.** Check the HTTP logs and metrics of App Service `ahb-tabellen20188ac4`
-   for requests that reach `ahb-tabellen20188ac4.azurewebsites.net` directly, bypassing Cloudflare.
-   Also check the Entra/Copilot path ([Open points](#open-points)).
-3. **Azure dependencies.** Look through the resource group: database, storage, Key Vault, App
-   Insights. Is anything there still used elsewhere?
-4. **Auth0 clients.** "EddiAI - EGT" and other clients must be configured against the `.app` API.
+2. **Auth0 clients.** "EddiAI - EGT" and other clients must be configured against the `.app` API.
+
+The Azure checks that used to be here are gone with Azure (deleted 2026-12-16).
 
 ### Then, in this order
 
@@ -411,47 +452,30 @@ Either way, the Azure stage resources are removed afterwards:
 2. **Delete the Worker** `ahb-tabellen-de-redirect` and its route.
 3. **Prod `.env`:** set `MCP_AUTH0_AUDIENCE=https://ahb-tabellen.hochfrequenz.app/mcp` and deploy
    via Dockhand. `MCP_RESOURCE` can stay. Update `stacks/ahb-tabellen/.env.example`; stage already has only the `.app` audience.
-4. **Stop** App Service `ahb-tabellen20188ac4`, but don't delete it. If someone complains, it's back
-   in minutes.
-5. **Stage hosts:** redirect or delete them ([Stage hosts](#stage-hosts)).
-6. **A few weeks later:** delete the stopped App Service and the prod Static Web Apps
-   (`white-cliff-0741d7b03`, `purple-pebble-028724203`, `icy-stone-001be1b03`), using the infra
-   Pulumi program, not by hand. Delete the Auth0 API `https://ahb-tabellen.hochfrequenz.de/mcp`.
-7. **Retire the Pulumi side** in its own PR, after step 6: remove `infra/` and the disabled
-   `deploy-stage` / `deploy-production` jobs from `.github/workflows/deploy.yml`, then delete the
-   stacks `ahb-tabellen/stage` and `ahb-tabellen/prod` in Pulumi Cloud. The ahb-tabellen stack also
-   holds the Entra app registrations (#1095): move or delete those deliberately, not as a side effect
-   of `pulumi destroy`.
+4. **Auth0:** delete the API `https://ahb-tabellen.hochfrequenz.de/mcp`.
+5. **Pulumi:** remove the empty stacks `ahb-tabellen/prod` and `ahb-tabellen/dev`. The stack
+   `ahb-tabellen/stage` stays: since #1157 it holds only the stage Entra app registrations.
 
-### Pulumi state until then
+### Azure and Pulumi state
 
-Nothing deploys to Azure any more:
+All Azure hosting of the HF apps was deleted on 2026-12-16, through Pulumi:
 
-- **GitHub Actions:** `deploy-stage` and `deploy-production` in `.github/workflows/deploy.yml` have
-  `if: false` since the move to the Compose stacks.
-- **Pulumi Cloud:** the stack `Hochfrequenz/ahb-tabellen/stage` was connected to GitHub and ran a
-  `pulumi preview` on every PR (checks "ahb-tabellen/stage - Update (preview)" and "… preview
-  deployment"). These previews had all failed since at least 2026-12-07; none of the stage
-  deployments was a push deploy. "Run previews for pull requests" was switched off on 2026-12-11
-  (Stack → Settings → Deploy; API field `gitHub.previewPullRequests`). Repo link, installation and
-  stack config are unchanged, so it can be switched back on. No other stack in the Pulumi org
-  `Hochfrequenz` (25 stacks) has a GitHub integration.
-- The Pulumi checks were never required on `main` (only `test` is), so red ones on older PRs don't
-  block a merge.
-- The rollback below is unaffected: `pulumi up` by hand still works.
+- **ahb-tabellen:** `pulumi destroy` on the stacks `prod` and `dev`, and a targeted destroy of the
+  Azure resources in `stage`, which kept the Entra app registrations.
+- **The rest** (AHBicht, Fristenkalender, EBD, the old `ebd_parser`): the resource groups were
+  imported into the Pulumi project `Hochfrequenz/azure-hf-apps-retirement` and destroyed there.
+
+The disabled `deploy-stage` / `deploy-production` jobs and the hosting code in `infra/` were removed
+in #1157.
 
 ## Rollback
 
-| Host                              | Set the INWX CNAME back to                      |
-| --------------------------------- | ----------------------------------------------- |
-| `bedingungsbaum.hochfrequenz.de`  | `white-cliff-0741d7b03.5.azurestaticapps.net`   |
-| `ebd.hochfrequenz.de`             | `purple-pebble-028724203.5.azurestaticapps.net` |
-| `fristenkalender.hochfrequenz.de` | `icy-stone-001be1b03.4.azurestaticapps.net`     |
-| `ahb-tabellen.hochfrequenz.de`    | `ahb-tabellen20188ac4.azurewebsites.net`        |
+There is no rollback to Azure: the Static Web Apps and App Services the `.de` hosts used to point
+at were deleted on 2026-12-16. Setting an INWX CNAME back would only break the host.
 
-With TTL 300 it takes about five minutes. Leave the Cloudflare custom hostname in place: it follows
-the CNAME and goes into a `Moved` state by itself. A rollback works only while the Azure resource
-and its custom domain binding still exist, so until step 6 of the shutdown.
+The only rollback left is in the Worker: Dashboard → Workers → `ahb-tabellen-de-redirect` →
+Deployments, or `wrangler versions deploy <id>@100%`. Don't go back to `58a0693e`: it proxies MCP
+to the deleted App Service and returns 530.
 
 ## What stays forever
 
@@ -495,10 +519,11 @@ Kept short. The full reasoning is in the migration plan.
 - **Decision point B:** validation worked while Azure still served the hostname.
 - **Redirect engine:** Bulk Redirects (3a) worked. The Worker-only and Traefik-via-tunnel
   alternatives (3b/3c) weren't needed for the static apps. ahb-tabellen uses a Worker
-  temporarily, but only to keep MCP on Azure, not for the redirect itself.
+  temporarily, but only to keep `.de` MCP working (first on Azure, since 2026-12-16 proxied to
+  `.app`), not for the redirect itself.
 - **ahb-tabellen MCP:** made dual-audience in Hochfrequenz/ahb-tabellen#1110 (v2.1.0) so `.app`
   accepts tokens for both hostnames during the transition. Earlier versions treated `a,b` as a
   single audience and rejected every token. Never give the Azure `.de` deployments an audience
-  list.
+  list. (Moot since 2026-12-16: those deployments are deleted.)
 - **What a redirect doesn't fix:** the MCP audience, one forced re-login per user, and per-origin
   `localStorage`. These are independent of the redirect; see the migration plan.
