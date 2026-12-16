@@ -194,4 +194,39 @@ describe('PruefiInputComponent', () => {
       expect(input.value).toBe('110');
     });
   });
+
+  describe('when the format version changes while a list is loading (issue #1165)', () => {
+    const responses: Record<string, Subject<{ pruefidentifikator: string; name: string }[]>> = {
+      FV2504: new Subject(),
+      FV2510: new Subject(),
+    };
+    beforeEach(() =>
+      MockBuilder(PruefiInputComponent).mock(PrufidentifikatorenService, {
+        getPruefis: jest.fn((params: { 'format-version': string }) => {
+          return responses[params['format-version']];
+        }),
+      } as unknown as PrufidentifikatorenService)
+    );
+
+    it('ignores the late list of the previous version', () => {
+      const fixture = MockRender(PruefiInputComponent, { formatVersion: 'FV2504' });
+      const suggestions: string[][] = [];
+      const subscription = fixture.point.componentInstance.pruefis$.subscribe(values =>
+        suggestions.push(values)
+      );
+
+      responses['FV2504'].next([{ pruefidentifikator: '11001', name: 'Old' }]);
+      expect(suggestions.at(-1)).toEqual(['11001 - Old']);
+
+      fixture.componentInstance.formatVersion = 'FV2510';
+      fixture.detectChanges();
+      expect(suggestions.at(-1)).toEqual([]);
+
+      responses['FV2510'].next([{ pruefidentifikator: '11002', name: 'New' }]);
+      responses['FV2504'].next([{ pruefidentifikator: '11001', name: 'Old' }]);
+
+      expect(suggestions.at(-1)).toEqual(['11002 - New']);
+      subscription.unsubscribe();
+    });
+  });
 });

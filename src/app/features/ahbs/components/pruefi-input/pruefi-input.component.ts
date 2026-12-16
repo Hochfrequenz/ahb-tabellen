@@ -74,15 +74,13 @@ export class PruefiInputComponent implements ControlValueAccessor {
   public onChange?: (pruefi: string | null) => void;
 
   constructor() {
-    effect(() => {
+    effect(onCleanup => {
       const formatVersion = this.formatVersion();
-      if (!formatVersion) {
-        this.allPruefis$.next([]);
-        return;
-      }
+      this.allPruefis$.next([]);
+      if (!formatVersion) return;
       // The input stays usable while the list loads: the list only feeds the suggestions,
       // typing a Prüfi does not depend on it (issue #986).
-      this.prufidentifikatorenService
+      const subscription = this.prufidentifikatorenService
         .getPruefis({
           'format-version': formatVersion,
         })
@@ -99,6 +97,8 @@ export class PruefiInputComponent implements ControlValueAccessor {
             this.allPruefis$.next([]);
           },
         });
+      // A late list of the previous version must not replace the current one (issue #1165).
+      onCleanup(() => subscription.unsubscribe());
     });
   }
 

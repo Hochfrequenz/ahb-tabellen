@@ -22,7 +22,7 @@ import { takeUntilDestroyed } from '@angular/core/rxjs-interop';
 import { CommonModule } from '@angular/common';
 import { MatProgressSpinnerModule } from '@angular/material/progress-spinner';
 import { PrufidentifikatorenService } from '../../../../core/api';
-import { map } from 'rxjs';
+import { Subscription, map } from 'rxjs';
 
 @Component({
   selector: 'app-pruefi-comparison-search-form-header',
@@ -59,6 +59,7 @@ export class PruefiComparisonSearchFormHeaderComponent {
   formatVersions: string[] = [];
   validationError = signal<string | null>(null);
   isValidating = signal<boolean>(false);
+  private validation?: Subscription;
 
   headerSearchForm = new FormGroup({
     formatVersion: new FormControl('', Validators.required),
@@ -111,6 +112,8 @@ export class PruefiComparisonSearchFormHeaderComponent {
       if (value) {
         this.pruefiOldChange.emit(value);
         this.tryNavigate();
+      } else {
+        this.cancelValidation();
       }
     });
 
@@ -118,12 +121,21 @@ export class PruefiComparisonSearchFormHeaderComponent {
       if (value) {
         this.pruefiNewChange.emit(value);
         this.tryNavigate();
+      } else {
+        this.cancelValidation();
       }
     });
   }
 
   private tryNavigate(): void {
-    const { formatVersion, pruefiOld, pruefiNew } = this.headerSearchForm.value;
+    this.cancelValidation();
+
+    // Read the controls, not `headerSearchForm.value`: while a control emits `valueChanges`,
+    // the group's value still holds the previous entry.
+    const controls = this.headerSearchForm.controls;
+    const formatVersion = controls.formatVersion.value;
+    const pruefiOld = controls.pruefiOld.value;
+    const pruefiNew = controls.pruefiNew.value;
 
     if (!formatVersion || !pruefiOld?.match(/^\d{5}$/) || !pruefiNew?.match(/^\d{5}$/)) {
       return;
@@ -147,7 +159,7 @@ export class PruefiComparisonSearchFormHeaderComponent {
     // rather than using a dedicated existsPruefi() endpoint because no such endpoint currently
     // exists in the API; it's likely already cached by the browser from the pruefi-input
     // autocomplete, so the performance impact is minimal.
-    this.prufidentifikatorenService
+    this.validation = this.prufidentifikatorenService
       .getPruefis({ 'format-version': formatVersion })
       .pipe(
         map(pruefis => pruefis.map(p => p.pruefidentifikator)),
@@ -194,6 +206,12 @@ export class PruefiComparisonSearchFormHeaderComponent {
           this.setValidationError('Ein Fehler ist bei der Validierung aufgetreten.');
         },
       });
+  }
+
+  /** Only the last input counts: a late response must not navigate to an earlier one (issue #1165). */
+  private cancelValidation(): void {
+    this.validation?.unsubscribe();
+    this.isValidating.set(false);
   }
 
   private setValidationError(error: string | null): void {

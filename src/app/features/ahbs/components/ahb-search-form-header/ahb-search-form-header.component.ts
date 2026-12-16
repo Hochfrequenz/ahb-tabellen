@@ -24,6 +24,8 @@ export class AhbSearchFormHeaderComponent {
 
   formatVersionChange = output<string>();
   pruefiChange = output<string>();
+  /** The user changed the input to something that is not a complete Prüfi. */
+  pruefiIncomplete = output<void>();
 
   headerSearchForm = new FormGroup({
     formatVersion: new FormControl('', Validators.required),
@@ -60,6 +62,8 @@ export class AhbSearchFormHeaderComponent {
     this.headerSearchForm.get('pruefi')?.valueChanges.subscribe(value => {
       if (value) {
         this.pruefiChange.emit(value);
+      } else {
+        this.pruefiIncomplete.emit();
       }
     });
   }
