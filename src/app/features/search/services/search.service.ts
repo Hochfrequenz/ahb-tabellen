@@ -55,19 +55,22 @@ export class SearchService {
       this.loadingSubject.next(true);
       this.errorSubject.next(null); // Clear any previous errors
     }),
-    switchMap(([state]) => this.performSearch(state)),
-    tap(() => this.loadingSubject.next(false)),
-    catchError(error => {
-      this.loadingSubject.next(false);
-      this.errorSubject.next(error.message || 'Search failed');
-      // Return a fallback response to keep the stream alive
-      return of({
-        items: [],
-        total: 0,
-        page: 1,
-        pageSize: 25,
-      } as SearchQueryResponse);
-    })
+    switchMap(([state]) =>
+      this.performSearch(state).pipe(
+        tap(() => this.loadingSubject.next(false)),
+        catchError(error => {
+          this.loadingSubject.next(false);
+          this.errorSubject.next(error.message || 'Search failed');
+          // Return a fallback response for this request only; the outer stream stays alive
+          return of({
+            items: [],
+            total: 0,
+            page: 1,
+            pageSize: 25,
+          } as SearchQueryResponse);
+        })
+      )
+    )
   );
 
   updatePage(page: number): void {
