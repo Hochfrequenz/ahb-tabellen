@@ -1,7 +1,7 @@
 import { TestBed } from '@angular/core/testing';
-import { AuthService } from '@auth0/auth0-angular';
+import { Auth0ClientFactory, AuthClientConfig, AuthService } from '@auth0/auth0-angular';
 import { InteractionRequiredAuthError } from '@azure/msal-browser';
-import { firstValueFrom, Observable, Subject, of, throwError } from 'rxjs';
+import { firstValueFrom, from, Observable, Subject, of, throwError } from 'rxjs';
 import { environment } from '../../environments/environment';
 import { AuthFacade, POST_LOGIN_TARGET_KEY } from './auth.facade';
 import { AUTH_IS_DEVELOPMENT, MSAL_CLIENT } from './msal.tokens';
@@ -33,7 +33,7 @@ function makeAuth0(overrides: Partial<MockAuth0> = {}): MockAuth0 {
     isLoading$: of(false),
     user$: of(null),
     loginWithRedirect: jest.fn().mockReturnValue(of(undefined)),
-    logout: jest.fn(),
+    logout: jest.fn().mockReturnValue(of(undefined)),
     getAccessTokenSilently: jest.fn().mockReturnValue(of('auth0-token')),
     ...overrides,
   };
@@ -52,6 +52,33 @@ function makeMsal(overrides: Partial<MockMsal> = {}): MockMsal {
     acquireTokenRedirect: jest.fn().mockResolvedValue(undefined),
     ...overrides,
   };
+}
+
+const flushPromises = () => new Promise(resolve => setTimeout(resolve, 20));
+
+/** The real SDK client on localStorage, by default with a signed-in user stored there. */
+function storedAuth0Client(signedIn = true) {
+  // Missing in jsdom. The SDK only checks that they exist; nothing here hashes or fetches.
+  if (!window.crypto.subtle) {
+    Object.defineProperty(window.crypto, 'subtle', { value: {}, configurable: true });
+  }
+  window.fetch ??= jest.fn();
+  if (signedIn) {
+    localStorage.setItem(
+      '@@auth0spajs@@::client::@@user@@',
+      JSON.stringify({
+        id_token: 'id',
+        decodedToken: { claims: { __raw: 'id' }, user: { sub: 'auth0|1' } },
+      })
+    );
+  }
+  const config = new AuthClientConfig({
+    domain: 'auth.example',
+    clientId: 'client',
+    useRefreshTokens: true,
+    cacheLocation: 'localstorage',
+  });
+  return Auth0ClientFactory.createClient(config);
 }
 
 function createFacade(
@@ -258,8 +285,49 @@ describe('AuthFacade', () => {
       await facade.initializeMsal();
       // No ACTIVE_PROVIDER_KEY set on purpose — the live MSAL session must still drive logout.
       facade.logout();
+      await flushPromises();
       expect(msal.logoutRedirect).toHaveBeenCalledTimes(1);
-      expect(auth0.logout).not.toHaveBeenCalled();
+      // Only the local session: a second redirect to Auth0 would compete with the MSAL one.
+      expect(auth0.logout).toHaveBeenCalledTimes(1);
+      expect(auth0.logout).toHaveBeenCalledWith({ openUrl: false });
+    });
+
+    it('clears a stored Auth0 session before the MSAL redirect', async () => {
+      const client = storedAuth0Client();
+      await expect(client.isAuthenticated()).resolves.toBe(true);
+      let authenticatedAtRedirect: boolean | undefined;
+      const msal = makeMsal({
+        getAllAccounts: jest.fn().mockReturnValue([{ username: 'e@hf.de' }]),
+        logoutRedirect: jest.fn().mockImplementation(async () => {
+          // What the page finds after the redirect: a new client on the same localStorage.
+          authenticatedAtRedirect = await storedAuth0Client(false).isAuthenticated();
+        }),
+      });
+      const auth0 = makeAuth0({
+        isAuthenticated$: of(true),
+        logout: jest.fn().mockImplementation(options => from(client.logout(options))),
+      });
+      const { facade } = createFacade(false, auth0, msal);
+      await facade.initializeMsal();
+      facade.logout();
+      await flushPromises();
+      expect(authenticatedAtRedirect).toBe(false);
+    });
+
+    it('still logs out via MSAL when clearing the Auth0 session fails', async () => {
+      const errorSpy = jest.spyOn(console, 'error').mockImplementation(() => undefined);
+      const msal = makeMsal({
+        getAllAccounts: jest.fn().mockReturnValue([{ username: 'e@hf.de' }]),
+      });
+      const auth0 = makeAuth0({
+        logout: jest.fn().mockReturnValue(throwError(() => new Error('storage'))),
+      });
+      const { facade } = createFacade(false, auth0, msal);
+      await facade.initializeMsal();
+      facade.logout();
+      await flushPromises();
+      expect(msal.logoutRedirect).toHaveBeenCalledTimes(1);
+      errorSpy.mockRestore();
     });
 
     it('logs out via Auth0 when there is no MSAL account', () => {

@@ -16,6 +16,7 @@ import { provideAuth0 } from '@auth0/auth0-angular';
 import { apiAuthInterceptor } from './core/auth/api-auth.interceptor';
 import { AuthFacade } from './core/auth/auth.facade';
 import { computeAuthIsDevelopment } from './core/auth/msal.tokens';
+import { isLocalStorageAvailable } from './core/auth/safe-storage';
 
 // Stub the Auth0 SDK only when the shared dev-stub decision is active, so the `?realauth=1`
 // escape hatch flips BOTH the facade and the Auth0 SDK together (never one mocked, one real).
@@ -40,7 +41,8 @@ export const appConfig: ApplicationConfig = {
       useRefreshTokens: true,
       // The SDK default keeps the session in the memory of one tab: every deep link in a new tab and
       // every reload would then end on the landing page although the user is signed in.
-      cacheLocation: 'localstorage',
+      // Where storage is blocked the SDK would throw and the AuthGuard never answer, hence the check.
+      cacheLocation: isLocalStorageAvailable() ? 'localstorage' : 'memory',
       authorizationParams: {
         redirect_uri: window.location.origin,
         ...(environment.auth0Audience ? { audience: environment.auth0Audience } : {}),

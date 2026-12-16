@@ -199,7 +199,13 @@ export class AuthFacade {
     // a cached Microsoft account keeps `isAuthenticated$` true, so it must drive logout even when
     // the key is missing or stale (otherwise the user gets stuck in a "can't log out" loop).
     if (this.msalAuthenticated$.value) {
-      void this.msal.logoutRedirect({ postLogoutRedirectUri: window.location.origin });
+      // Both sessions are stored in the browser, so an Auth0 session next to the Microsoft one would
+      // survive the redirect and leave the user signed in. It must be gone before we navigate away.
+      void firstValueFrom(this.auth0.logout({ openUrl: false }), { defaultValue: undefined })
+        .catch((error: unknown) =>
+          console.error('[auth] Clearing the local Auth0 session failed:', error)
+        )
+        .then(() => this.msal.logoutRedirect({ postLogoutRedirectUri: window.location.origin }));
     } else {
       this.auth0.logout({ logoutParams: { returnTo: window.location.origin } });
     }
