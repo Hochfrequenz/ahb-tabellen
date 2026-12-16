@@ -22,8 +22,20 @@ const environment = config.require("environment");
 // Every URL the SPA may return to after sign-in. This is the complete list: any redirect URI
 // added by hand in the Entra portal is removed by the next `pulumi up`.
 const spaRedirectUris = config.requireObject<string[]>("spaRedirectUris");
-if (spaRedirectUris.length === 0) {
+if (!Array.isArray(spaRedirectUris) || spaRedirectUris.length === 0) {
     throw new Error("spaRedirectUris must list at least one redirect URI.");
+}
+for (const uri of spaRedirectUris) {
+    let url: URL;
+    try {
+        url = new URL(uri);
+    } catch {
+        throw new Error(`spaRedirectUris: "${uri}" is not an absolute URL.`);
+    }
+    const isLocalhost = url.hostname === "localhost" || url.hostname === "127.0.0.1";
+    if (url.protocol !== "https:" && !(url.protocol === "http:" && isLocalhost)) {
+        throw new Error(`spaRedirectUris: "${uri}" must use https (http only for localhost).`);
+    }
 }
 
 // Stable identifier for the exposed delegated scope — must not change across deploys.

@@ -35,7 +35,10 @@ Both get a service principal.
   Graph app role `Application.ReadWrite.OwnedBy`) in the Hochfrequenz tenant. The `azuread`
   provider uses these credentials, or `ARM_*` environment variables.
 
-There is no CI deployment: whoever holds those credentials runs `pulumi up` by hand.
+There is no CI deployment: whoever holds those credentials runs `pulumi up` by hand. Pulumi
+Cloud's GitHub app only runs a preview on pull requests (the `ahb-tabellen/stage - preview
+deployment` check); push-to-deploy is off. That preview fails while the app has no `azuread`
+credentials.
 
 ## Change the registrations
 
