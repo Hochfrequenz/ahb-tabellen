@@ -376,6 +376,26 @@ describe('MCP server (in-memory integration)', () => {
       expect(body.lines[1]).not.toHaveProperty('links');
     });
 
+    it.each(['FV2104', 'FV2110', 'FV2204', 'FV2210', 'FV2304', 'FV2310'])(
+      'get_ahb gives no EBD link in %s, the EBD app has no data for it',
+      async fv => {
+        services.ahb.getAhb.mockResolvedValue({
+          fileType: 'json',
+          formatVersion: fv,
+          content: ahb(),
+        });
+        const result = (await client.callTool({
+          name: 'get_ahb',
+          arguments: { formatVersion: fv, pruefi: '11001' },
+        })) as CallResult;
+        const body = parse(result) as { links: unknown; lines: { ebd_key: string | null }[] };
+        expect(body.lines[0].ebd_key).toBe('E_0401');
+        expect(body.lines[0]).not.toHaveProperty('links');
+        expect(result.content[0].text).not.toContain('ebd.hochfrequenz.app');
+        expect(body.links).toHaveProperty('app');
+      }
+    );
+
     it.each(['current', '2024-10-15'])(
       'get_ahb uses the resolved FVxxxx for input %s',
       async input => {
@@ -432,6 +452,27 @@ describe('MCP server (in-memory integration)', () => {
       expect(original).toEqual(diff());
     });
 
+    it('get_ahb_diff gives an EBD link only for the side whose format version the EBD app has', async () => {
+      const d = diff();
+      d.meta.format_version_old = 'FV2310';
+      services.ahbDiff.getDiff.mockResolvedValue(d);
+      const result = (await client.callTool({
+        name: 'get_ahb_diff',
+        arguments: { pruefi: '11001', formatVersionNew: 'FV2410', formatVersionOld: 'FV2310' },
+      })) as CallResult;
+      const body = parse(result) as {
+        lines: {
+          old: { ebd_key: string; links?: unknown } | null;
+          new: { links?: unknown } | null;
+        }[];
+      };
+      expect(body.lines[0].old?.ebd_key).toBe('E_0401');
+      expect(body.lines[0].old).not.toHaveProperty('links');
+      expect(body.lines[0].new?.links).toEqual({
+        ebd: 'https://ebd.hochfrequenz.app/ebd/?formatversion=FV2410&ebd=E_0402',
+      });
+    });
+
     it('uses APP_BASE_URL for app links only, other apps stay on production hosts', async () => {
       const stage = await build({ APP_BASE_URL: 'https://ahb-tabellen-stage.hochfrequenz.app/' });
       services.ahb.getAhb.mockResolvedValue({
@@ -454,7 +495,15 @@ describe('MCP server (in-memory integration)', () => {
           name: 'get_ahb_diff',
           arguments: { pruefi: '11001', formatVersionNew: 'FV2410', formatVersionOld: 'FV2404' },
         })) as CallResult
-      ) as { links: { app: string; mako_prozesse?: string } };
+      ) as {
+        links: { app: string; mako_prozesse?: string };
+        lines: {
+          old: { links?: { ebd: string } } | null;
+          new: { links?: { ebd: string } } | null;
+        }[];
+      };
+      expect(d.lines[0].old?.links?.ebd).toMatch(/^https:\/\/ebd\.hochfrequenz\.app\//);
+      expect(d.lines[0].new?.links?.ebd).toMatch(/^https:\/\/ebd\.hochfrequenz\.app\//);
       expect(d.links.app).toMatch(/^https:\/\/ahb-tabellen-stage\.hochfrequenz\.app\/compare\//);
       await stage.close();
     });
