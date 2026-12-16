@@ -56,10 +56,16 @@
   } @else if (result?.kind === 'error') {
     <div class="flex-1 flex items-center justify-center">
       <section
-        role="alert"
         class="w-11/12 max-w-4xl rounded-lg bg-hf-grell-rose p-8 text-center text-hf-weiches-schwarz">
-        <h2 class="mb-4 text-2xl font-bold">Die AHB-Tabelle konnte nicht geladen werden.</h2>
-        <p>Prüfen Sie Formatversion und Prüfidentifikator oder versuchen Sie es später erneut.</p>
+        <div role="alert">
+          <h2 class="mb-4 text-2xl font-bold">Die AHB-Tabelle konnte nicht geladen werden.</h2>
+        </div>
+        <button
+          type="button"
+          class="rounded-full bg-hf-weiches-schwarz px-5 py-3 font-bold text-white"
+          (click)="retryLoad()">
+          Erneut versuchen
+        </button>
       </section>
     </div>
   } @else {

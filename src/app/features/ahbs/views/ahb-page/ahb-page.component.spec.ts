@@ -236,7 +236,36 @@ describe('AhbPageComponent', () => {
     expect(
       fixture.nativeElement.querySelector('mat-spinner, app-ahb-table, app-fallback-page')
     ).toBeNull();
+    expect(fixture.nativeElement.querySelector('[role="alert"]')?.textContent).not.toContain(
+      'Prüfen Sie Formatversion'
+    );
     expect(mockAhbService.getAhb$Json).toHaveBeenCalledTimes(1);
+  });
+
+  it('retries the same table after an error and shows the new result', () => {
+    const retry = new Subject();
+    mockAhbService.getAhb$Json
+      .mockReturnValueOnce(throwError(() => new HttpErrorResponse({ status: 500 })))
+      .mockReturnValueOnce(retry);
+    const fixture = MockRender(AhbPageComponent);
+    const button = fixture.nativeElement.querySelector('button') as HTMLButtonElement;
+    expect(button.textContent?.trim()).toBe('Erneut versuchen');
+    button.click();
+    fixture.detectChanges();
+
+    expect(mockAhbService.getAhb$Json.mock.calls).toEqual([
+      [{ 'format-version': 'FV123', pruefi: '123' }],
+      [{ 'format-version': 'FV123', pruefi: '123' }],
+    ]);
+    expect(mockRouter.navigate).not.toHaveBeenCalled();
+    expect(fixture.nativeElement.querySelector('mat-spinner')).not.toBeNull();
+
+    retry.next({ meta: { pruefidentifikator: '123' }, lines: [] });
+    retry.complete();
+    fixture.detectChanges();
+
+    expect(fixture.nativeElement.querySelector('app-ahb-table')).not.toBeNull();
+    expect(fixture.nativeElement.querySelector('[role="alert"], mat-spinner')).toBeNull();
   });
 
   it('keeps the existing fallback for a missing AHB', () => {

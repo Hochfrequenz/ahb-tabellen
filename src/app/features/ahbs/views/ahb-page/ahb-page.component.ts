@@ -173,6 +173,10 @@ export class AhbPageComponent implements OnInit, OnDestroy {
     this.router.navigate(['/ahb', this.formatVersion(), newPruefi]);
   }
 
+  retryLoad(): void {
+    this.loadAhbData(this.formatVersion(), this.pruefi());
+  }
+
   triggerSearch(query: string | undefined) {
     if (!query) return;
   }
