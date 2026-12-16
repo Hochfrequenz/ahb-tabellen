@@ -292,6 +292,19 @@ codex mcp add ahb-tabellen --url https://ahb-tabellen.hochfrequenz.app/mcp
 codex mcp login ahb-tabellen
 ```
 
+**Cursor** — add to `~/.cursor/mcp.json` (the client id is the public id of the Auth0 application "Cursor"), then log in under MCP in the Cursor settings:
+
+```jsonc
+{
+  "mcpServers": {
+    "ahb-tabellen": {
+      "url": "https://ahb-tabellen.hochfrequenz.app/mcp",
+      "auth": { "CLIENT_ID": "tpc_4u7VWpmW1MvEzjj9TcddvJ" },
+    },
+  },
+}
+```
+
 **ChatGPT** — add a custom MCP connector with the same URL and OAuth authentication (depending on the plan/workspace, custom MCP connectors may have to be enabled first).
 
 **opencode** — add to `opencode.json`:
