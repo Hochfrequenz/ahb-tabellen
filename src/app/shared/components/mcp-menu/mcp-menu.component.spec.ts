@@ -8,29 +8,6 @@ import { MCP_QUESTION_DEFAULT } from '../../mcp-questions';
 @Component({ standalone: true, template: '' })
 class DummyComponent {}
 
-/** Only the clock is faked: promises and the router keep running. */
-const FAKE_EXCEPT: (
-  | 'nextTick'
-  | 'setImmediate'
-  | 'queueMicrotask'
-  | 'setTimeout'
-  | 'clearTimeout'
-  | 'setInterval'
-  | 'clearInterval'
-  | 'requestAnimationFrame'
-  | 'cancelAnimationFrame'
-)[] = [
-  'nextTick',
-  'setImmediate',
-  'queueMicrotask',
-  'setTimeout',
-  'clearTimeout',
-  'setInterval',
-  'clearInterval',
-  'requestAnimationFrame',
-  'cancelAnimationFrame',
-];
-
 describe('McpMenuComponent', () => {
   let fixture: ComponentFixture<McpMenuComponent>;
   let el: HTMLElement;
@@ -55,14 +32,12 @@ describe('McpMenuComponent', () => {
   }
 
   beforeEach(() => {
-    jest.useRealTimers();
     writeText = jest.fn().mockResolvedValue(undefined);
     Object.assign(navigator, { clipboard: { writeText } });
   });
 
   afterEach(() => {
     fixture?.nativeElement.remove();
-    jest.useRealTimers();
   });
 
   const open = () => {
@@ -125,7 +100,6 @@ describe('McpMenuComponent', () => {
   });
 
   it('has exactly three rows and no other text', async () => {
-    jest.useFakeTimers({ now: new Date('2026-12-15T12:00:00+01:00'), doNotFake: FAKE_EXCEPT });
     await create();
     open();
     expect(panel().querySelectorAll(':scope > div, :scope > nav').length).toBe(3);
@@ -136,7 +110,7 @@ describe('McpMenuComponent', () => {
     expect(rows).toEqual([
       `${window.location.origin}/mcp`,
       MCP_QUESTION_DEFAULT,
-      'AHB-Tabellen · Fristenkalender · Bedingungsbaum · EBDEinrichten →',
+      'AHB-Tabellen · Fristenkalender · Bedingungsbaum · EBD · MaKo-ProzesseEinrichten →',
     ]);
     expect(panel().querySelectorAll('h1,h2,h3,h4')).toHaveLength(0);
   });
@@ -188,31 +162,7 @@ describe('McpMenuComponent', () => {
       return Array.from(nav.querySelectorAll('p > span > a, p > span > span[aria-current]'));
     };
 
-    it('before 2026-12-18 has four entries without MaKo-Prozesse, separators in between', async () => {
-      jest.useFakeTimers({
-        now: new Date('2026-12-17T23:59:59+01:00'),
-        doNotFake: FAKE_EXCEPT,
-      });
-      await create();
-      open();
-      expect(entries().map(e => e.textContent!.trim())).toEqual([
-        'AHB-Tabellen',
-        'Fristenkalender',
-        'Bedingungsbaum',
-        'EBD',
-      ]);
-      const p = panel().querySelector('nav p')!;
-      expect(p.querySelectorAll('[aria-hidden="true"]').length).toBe(3);
-      expect(p.textContent!.replace(/\s+/g, ' ').trim()).toBe(
-        'AHB-Tabellen · Fristenkalender · Bedingungsbaum · EBD'
-      );
-    });
-
-    it('from 2026-12-18 has five entries in table order', async () => {
-      jest.useFakeTimers({
-        now: new Date('2026-12-18T00:00:00+01:00'),
-        doNotFake: FAKE_EXCEPT,
-      });
+    it('has five entries in table order', async () => {
       await create();
       open();
       expect(entries().map(e => e.textContent!.trim())).toEqual(MCP_FAMILY.map(m => m.label));
@@ -222,10 +172,6 @@ describe('McpMenuComponent', () => {
     });
 
     it('marks the own entry as current page, not a link; the others link to /mcp-info', async () => {
-      jest.useFakeTimers({
-        now: new Date('2026-12-20T12:00:00+01:00'),
-        doNotFake: FAKE_EXCEPT,
-      });
       await create();
       open();
       const own = MCP_FAMILY.find(m => m.slug === OWN_SLUG)!;
