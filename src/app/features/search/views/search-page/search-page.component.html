@@ -62,7 +62,7 @@
           [totalItems]="searchResults.total || 0"
           [page]="searchResults.page || 1"
           [pageSize]="searchResults.pageSize || 25"
-          [query]="query"
+          [query]="searchResults.q"
           (pageChange)="onPageChange($event)"
           (pageSizeChange)="onPageSizeChange($event)"
           (sortChange)="onSortChange($event)">

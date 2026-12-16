@@ -192,7 +192,7 @@
 
 <ng-template #highlightedText let-value>
   <span class="min-w-0">
-    @for (part of highlightParts(value); track $index) {
+    @for (part of value | highlightParts: (value === placeholder ? '' : query); track $index) {
       @if (part.match) {
         <mark class="bg-yellow-200 text-inherit rounded-sm">{{ part.text }}</mark>
       } @else {

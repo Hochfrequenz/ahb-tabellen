@@ -17,11 +17,7 @@ import { MatSortModule, MatSort, Sort } from '@angular/material/sort';
 import { MatButtonModule } from '@angular/material/button';
 import { MatIconModule } from '@angular/material/icon';
 import { SearchItem } from '../../../../core/api/models';
-
-export interface HighlightPart {
-  text: string;
-  match: boolean;
-}
+import { HighlightPartsPipe } from '../../pipes/highlight-parts.pipe';
 
 @Component({
   selector: 'app-search-table',
@@ -34,6 +30,7 @@ export interface HighlightPart {
     MatButtonModule,
     MatIconModule,
     NgTemplateOutlet,
+    HighlightPartsPipe,
   ],
   changeDetection: ChangeDetectionStrategy.Eager,
   standalone: true,
@@ -45,6 +42,7 @@ export class SearchTableComponent implements OnChanges {
   @Input() totalItems = 0;
   @Input() page = 1;
   @Input() pageSize = 25;
+  /** The term that led to `data`; it is marked in the cells. */
   @Input() query = '';
 
   @Output() pageChange = new EventEmitter<PageEvent>();
@@ -53,6 +51,9 @@ export class SearchTableComponent implements OnChanges {
 
   @ViewChild(MatPaginator) paginator!: MatPaginator;
   @ViewChild(MatSort) sort!: MatSort;
+
+  /** Shown for a missing value; never marked, even when searching for it. */
+  readonly placeholder = '-';
 
   dataSource = new MatTableDataSource<SearchItem>([]);
   displayedColumns: string[] = [
@@ -106,14 +107,14 @@ export class SearchTableComponent implements OnChanges {
 
   formatCellValue(value: string | number | boolean | null | undefined): string {
     if (value === null || value === undefined) {
-      return '-';
+      return this.placeholder;
     }
     return String(value);
   }
 
   formatDataElement(value: string | null | undefined): string {
     if (value === null || value === undefined) {
-      return '-';
+      return this.placeholder;
     }
     // Remove "D_" prefix if present
     if (value.startsWith('D_')) {
@@ -125,33 +126,16 @@ export class SearchTableComponent implements OnChanges {
   formatDirection(
     direction: string | { sender: string; empfaenger: string }[] | null | undefined
   ): string[] {
-    if (!direction) return ['-'];
+    if (!direction) return [this.placeholder];
     try {
       const directions = typeof direction === 'string' ? JSON.parse(direction) : direction;
-      if (!Array.isArray(directions) || directions.length === 0) return ['-'];
+      if (!Array.isArray(directions) || directions.length === 0) return [this.placeholder];
       return directions.map(
         (d: { sender: string; empfaenger: string }) => `${d.sender} → ${d.empfaenger}`
       );
     } catch {
       return [String(direction)];
     }
-  }
-
-  /**
-   * Splits a cell value into plain and matching parts so the searched term can be
-   * rendered as <mark>. Matching is case-insensitive and treats the query literally.
-   */
-  highlightParts(value: string): HighlightPart[] {
-    const term = this.query.trim();
-    if (!term || !value) {
-      return [{ text: value, match: false }];
-    }
-    const escaped = term.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
-    // split with a capturing group: odd indices are the matches
-    return value
-      .split(new RegExp(`(${escaped})`, 'gi'))
-      .map((text, index) => ({ text, match: index % 2 === 1 }))
-      .filter(part => part.text !== '');
   }
 
   onPruefidentifikatorClick(item: SearchItem): void {

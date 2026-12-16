@@ -201,30 +201,6 @@ describe('SearchTableComponent', () => {
       expect(windowOpenSpy).not.toHaveBeenCalled();
     });
   });
-
-  describe('highlightParts', () => {
-    it('should return the whole value unmarked when there is no query', () => {
-      component.query = '';
-      expect(component.highlightParts('Abc')).toEqual([{ text: 'Abc', match: false }]);
-    });
-
-    it('should mark the searched term case-insensitively', () => {
-      component.query = 'bc';
-      expect(component.highlightParts('aBcd')).toEqual([
-        { text: 'a', match: false },
-        { text: 'Bc', match: true },
-        { text: 'd', match: false },
-      ]);
-    });
-
-    it('should treat regex characters in the query literally', () => {
-      component.query = 'a.b';
-      expect(component.highlightParts('axb a.b')).toEqual([
-        { text: 'axb ', match: false },
-        { text: 'a.b', match: true },
-      ]);
-    });
-  });
 });
 
 describe('SearchTableComponent template', () => {
@@ -266,6 +242,14 @@ describe('SearchTableComponent template', () => {
   it('renders no mark when the query is empty', () => {
     const cell = render('', 'aBcd');
     expect(cell.querySelectorAll('mark').length).toBe(0);
+  });
+
+  it('does not mark the placeholder of empty cells', () => {
+    render('-', 'a-b');
+    const marks = fixture.nativeElement.querySelectorAll('mark') as NodeListOf<HTMLElement>;
+    expect(Array.from(marks, mark => mark.closest('mat-cell')?.className)).toEqual([
+      expect.stringContaining('mat-column-description'),
+    ]);
   });
 
   it('adds no whitespace around the cell text in pre-wrap cells', () => {
