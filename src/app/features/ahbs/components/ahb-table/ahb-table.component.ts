@@ -18,6 +18,7 @@ import { environment } from '../../../../environments/environment';
 import { IconLinkComponent } from '../../../../shared/components/icon-link/icon-link.component';
 import { DomSanitizer } from '@angular/platform-browser';
 import { getFormatFromPruefi } from '../../../../shared/utils/pruefi-format.utils';
+import { hasEbdData } from '../../../../shared/utils/ebd-format-versions';
 import { RowGuide, hiddenRows, treeGuides } from '../../ahb-tree-guides';
 import { MigElementDetailsComponent } from '../../../mig/components/mig-element-details/mig-element-details.component';
 
@@ -303,7 +304,7 @@ export class AhbTableComponent {
   }
 
   generateEbdDeepLink(ebdKey: string | null | undefined): string | null {
-    if (!ebdKey) {
+    if (!ebdKey || !hasEbdData(this.formatVersion())) {
       return null;
     }
     // EBD detection now happens in the backend (line.ebd_key); we only build the link.

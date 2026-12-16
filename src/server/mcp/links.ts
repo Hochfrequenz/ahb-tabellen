@@ -1,5 +1,6 @@
 import { ENV_VARS } from '../infrastructure/app-config';
 import type { Ahb } from '../../app/core/api/models';
+import { hasEbdData } from '../../app/shared/utils/ebd-format-versions';
 import type { AhbDiffResult, AhbDiffSide } from '../repository/ahbDiff';
 
 /**
@@ -13,31 +14,10 @@ const DEFAULT_APP_BASE_URL = 'https://ahb-tabellen.hochfrequenz.app';
 const EBD_BASE_URL = 'https://ebd.hochfrequenz.app';
 const MAKO_PROZESSE_BASE_URL = 'https://mako-prozesse.hochfrequenz.app';
 
-/**
- * Format versions the EBD app has no data for: it drops them at build time and from its version
- * list, so a link would open an empty page. Source: `EXCLUDED_FORMAT_VERSIONS` in
- * `src/server/excluded-format-versions.ts` and `src/lib/data/retired-ebds.js` of
- * Hochfrequenz/entscheidungsbaumdiagramme (FV2204 is only in the latter; it has no data there either).
- * The web UI builds its EBD links in `ahb-table.component.ts` and `comparison-table.component.ts`,
- * not from a shared place, and is not changed here.
- */
-export const EBD_UNSUPPORTED_FORMAT_VERSIONS: readonly string[] = [
-  'FV2104',
-  'FV2110',
-  'FV2204',
-  'FV2210',
-  'FV2304',
-  'FV2310',
-];
-
 export const LINKS_DESCRIPTION =
   'Results carry a "links" object with ready-made URLs; give them to the user unchanged.';
 
 const enc = encodeURIComponent;
-
-function hasEbdData(formatVersion: string): boolean {
-  return !EBD_UNSUPPORTED_FORMAT_VERSIONS.includes(formatVersion);
-}
 
 export interface LinkBuilder {
   ahbUrl(formatVersion: string, pruefi: string): string;
