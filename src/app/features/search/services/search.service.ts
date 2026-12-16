@@ -5,6 +5,7 @@ import {
   combineLatest,
   debounceTime,
   distinctUntilChanged,
+  map,
   switchMap,
   tap,
   catchError,
@@ -25,6 +26,9 @@ export interface SearchState {
   q: string;
   filters: SearchFilters;
 }
+
+/** A response together with the term it was requested for. */
+export type SearchResults = SearchQueryResponse & { q: string };
 
 @Injectable({
   providedIn: 'root',
@@ -48,14 +52,16 @@ export class SearchService {
   public readonly loading$ = this.loadingSubject.asObservable();
   public readonly error$ = this.errorSubject.asObservable();
 
-  public readonly searchResults$: Observable<SearchQueryResponse> = combineLatest([
+  public readonly searchResults$: Observable<SearchResults> = combineLatest([
     this.state$.pipe(debounceTime(300), distinctUntilChanged()),
   ]).pipe(
     tap(() => {
       this.loadingSubject.next(true);
       this.errorSubject.next(null); // Clear any previous errors
     }),
-    switchMap(([state]) => this.performSearch(state)),
+    switchMap(([state]) =>
+      this.performSearch(state).pipe(map(response => ({ ...response, q: state.q })))
+    ),
     tap(() => this.loadingSubject.next(false)),
     catchError(error => {
       this.loadingSubject.next(false);
@@ -66,7 +72,8 @@ export class SearchService {
         total: 0,
         page: 1,
         pageSize: 25,
-      } as SearchQueryResponse);
+        q: '',
+      });
     })
   );
 
