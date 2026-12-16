@@ -161,7 +161,7 @@ jobs:
       - name: Token to trigger the platform deploy
         id: trigger
         if: vars.HF_APPS_DEPLOY_TRIGGER_APP_ID != ''
-        uses: actions/create-github-app-token@v2
+        uses: actions/create-github-app-token@v3
         with:
           app-id: ${{ vars.HF_APPS_DEPLOY_TRIGGER_APP_ID }}
           private-key: ${{ secrets.HF_APPS_DEPLOY_TRIGGER_PRIVATE_KEY }}
