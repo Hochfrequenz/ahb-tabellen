@@ -38,6 +38,9 @@ export const appConfig: ApplicationConfig = {
       domain: environment.auth0Domain,
       clientId: environment.auth0ClientId,
       useRefreshTokens: true,
+      // The SDK default keeps the session in the memory of one tab: every deep link in a new tab and
+      // every reload would then end on the landing page although the user is signed in.
+      cacheLocation: 'localstorage',
       authorizationParams: {
         redirect_uri: window.location.origin,
         ...(environment.auth0Audience ? { audience: environment.auth0Audience } : {}),
