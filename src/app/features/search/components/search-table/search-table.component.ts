@@ -9,6 +9,7 @@ import {
   inject,
 } from '@angular/core';
 
+import { NgTemplateOutlet } from '@angular/common';
 import { Router } from '@angular/router';
 import { MatTableModule, MatTableDataSource } from '@angular/material/table';
 import { MatPaginatorModule, MatPaginator, PageEvent } from '@angular/material/paginator';
@@ -16,12 +17,21 @@ import { MatSortModule, MatSort, Sort } from '@angular/material/sort';
 import { MatButtonModule } from '@angular/material/button';
 import { MatIconModule } from '@angular/material/icon';
 import { SearchItem } from '../../../../core/api/models';
+import { HighlightPartsPipe } from '../../pipes/highlight-parts.pipe';
 
 @Component({
   selector: 'app-search-table',
   templateUrl: './search-table.component.html',
   styleUrls: ['./search-table.component.scss'],
-  imports: [MatTableModule, MatPaginatorModule, MatSortModule, MatButtonModule, MatIconModule],
+  imports: [
+    MatTableModule,
+    MatPaginatorModule,
+    MatSortModule,
+    MatButtonModule,
+    MatIconModule,
+    NgTemplateOutlet,
+    HighlightPartsPipe,
+  ],
   changeDetection: ChangeDetectionStrategy.Eager,
   standalone: true,
 })
@@ -32,6 +42,8 @@ export class SearchTableComponent implements OnChanges {
   @Input() totalItems = 0;
   @Input() page = 1;
   @Input() pageSize = 25;
+  /** The term that led to `data`; it is marked in the cells. */
+  @Input() query = '';
 
   @Output() pageChange = new EventEmitter<PageEvent>();
   @Output() pageSizeChange = new EventEmitter<PageEvent>();
@@ -39,6 +51,9 @@ export class SearchTableComponent implements OnChanges {
 
   @ViewChild(MatPaginator) paginator!: MatPaginator;
   @ViewChild(MatSort) sort!: MatSort;
+
+  /** Shown for a missing value; never marked, even when searching for it. */
+  readonly placeholder = '-';
 
   dataSource = new MatTableDataSource<SearchItem>([]);
   displayedColumns: string[] = [
@@ -92,14 +107,14 @@ export class SearchTableComponent implements OnChanges {
 
   formatCellValue(value: string | number | boolean | null | undefined): string {
     if (value === null || value === undefined) {
-      return '-';
+      return this.placeholder;
     }
     return String(value);
   }
 
   formatDataElement(value: string | null | undefined): string {
     if (value === null || value === undefined) {
-      return '-';
+      return this.placeholder;
     }
     // Remove "D_" prefix if present
     if (value.startsWith('D_')) {
@@ -111,10 +126,10 @@ export class SearchTableComponent implements OnChanges {
   formatDirection(
     direction: string | { sender: string; empfaenger: string }[] | null | undefined
   ): string[] {
-    if (!direction) return ['-'];
+    if (!direction) return [this.placeholder];
     try {
       const directions = typeof direction === 'string' ? JSON.parse(direction) : direction;
-      if (!Array.isArray(directions) || directions.length === 0) return ['-'];
+      if (!Array.isArray(directions) || directions.length === 0) return [this.placeholder];
       return directions.map(
         (d: { sender: string; empfaenger: string }) => `${d.sender} → ${d.empfaenger}`
       );

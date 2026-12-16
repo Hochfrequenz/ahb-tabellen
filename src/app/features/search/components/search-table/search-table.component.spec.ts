@@ -1,6 +1,7 @@
 import { SearchTableComponent } from './search-table.component';
 import { MockBuilder, MockRender } from 'ng-mocks';
-import { Router } from '@angular/router';
+import { ComponentFixture, TestBed } from '@angular/core/testing';
+import { Router, provideRouter } from '@angular/router';
 import { SearchItem } from '../../../../core/api/models';
 
 describe('SearchTableComponent', () => {
@@ -199,5 +200,89 @@ describe('SearchTableComponent', () => {
       expect(mockRouter.createUrlTree).not.toHaveBeenCalled();
       expect(windowOpenSpy).not.toHaveBeenCalled();
     });
+  });
+});
+
+describe('SearchTableComponent template', () => {
+  let fixture: ComponentFixture<SearchTableComponent>;
+
+  const render = (query: string, description: string) => {
+    fixture.componentRef.setInput('data', [
+      {
+        format_version: 'FV2510',
+        pruefidentifikator: '11001',
+        description,
+        bedingung: 'Muss [1] U [2]',
+        direction: [
+          { sender: 'LF', empfaenger: 'MSB' },
+          { sender: 'MSB', empfaenger: 'NB' },
+        ],
+      },
+    ]);
+    fixture.componentRef.setInput('query', query);
+    fixture.detectChanges();
+    return fixture.nativeElement.querySelector('mat-cell.mat-column-description') as HTMLElement;
+  };
+
+  beforeEach(async () => {
+    await TestBed.configureTestingModule({
+      imports: [SearchTableComponent],
+      providers: [provideRouter([])],
+    }).compileComponents();
+    fixture = TestBed.createComponent(SearchTableComponent);
+  });
+
+  it('renders the searched term inside a mark element', () => {
+    const cell = render('bc', 'aBcd');
+    const marks = cell.querySelectorAll('mark');
+    expect(marks.length).toBe(1);
+    expect(marks[0].textContent).toBe('Bc');
+  });
+
+  it('renders no mark when the query is empty', () => {
+    const cell = render('', 'aBcd');
+    expect(cell.querySelectorAll('mark').length).toBe(0);
+  });
+
+  it('does not mark the placeholder of empty cells', () => {
+    render('-', 'a-b');
+    const marks = fixture.nativeElement.querySelectorAll('mark') as NodeListOf<HTMLElement>;
+    expect(Array.from(marks, mark => mark.closest('mat-cell')?.className)).toEqual([
+      expect.stringContaining('mat-column-description'),
+    ]);
+  });
+
+  it('adds no whitespace around the cell text in pre-wrap cells', () => {
+    const cell = render('bc', 'aBc');
+    expect(cell.textContent).toBe('aBc');
+  });
+
+  it('keeps the pieces of each cell in one flex item and preserves spaces around the match', () => {
+    render('[1]', 'Text [1] danach');
+    const cells = fixture.nativeElement.querySelectorAll('mat-cell') as NodeListOf<HTMLElement>;
+    expect(cells).toHaveLength(fixture.componentInstance.displayedColumns.length);
+    for (const cell of cells) {
+      expect(cell.children).toHaveLength(1);
+      expect(Array.from(cell.childNodes).filter(node => node.nodeType === Node.TEXT_NODE)).toEqual(
+        []
+      );
+    }
+
+    const condition = fixture.nativeElement.querySelector('mat-cell.mat-column-bedingung');
+    expect(condition.firstElementChild.textContent).toBe('Muss [1] U [2]');
+    expect(condition.firstElementChild.querySelector('mark').textContent).toBe('[1]');
+  });
+
+  it('keeps the Prüfidentifikator in one flex item beside its icon', () => {
+    render('100', '');
+    const button = fixture.nativeElement.querySelector(
+      'mat-cell.mat-column-pruefidentifikator button'
+    );
+    expect(Array.from(button.children, (child: Element) => child.localName)).toEqual([
+      'span',
+      'mat-icon',
+    ]);
+    expect(button.firstElementChild.textContent).toBe('11001');
+    expect(button.firstElementChild.querySelector('mark').textContent).toBe('100');
   });
 });
