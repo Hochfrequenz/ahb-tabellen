@@ -41,6 +41,9 @@ export class AhbLandingPageComponent implements OnInit {
     pruefi: new FormControl<string>('', { nonNullable: true, validators: [Validators.required] }),
   });
 
+  /** A complete Prüfi was typed before the format version was known (issue #1165). */
+  navigateOnceVersionIsKnown = false;
+
   constructor() {
     // Subscribe to pruefi value changes
     this.form.controls.pruefi.valueChanges.subscribe(value => {
@@ -53,6 +56,21 @@ export class AhbLandingPageComponent implements OnInit {
 
   ngOnInit(): void {
     this.title.setTitle('AHB-Tabellen - Anwendungshandbücher für Menschen');
+  }
+
+  onPruefiChange(pruefi: string): void {
+    this.form.controls.pruefi.setValue(pruefi);
+    this.navigateOnceVersionIsKnown = !this.form.controls.formatVersion.value;
+    this.onClickSubmit();
+  }
+
+  onFormatVersionChange(formatVersion: string): void {
+    this.form.controls.formatVersion.setValue(formatVersion);
+    // Both headers (desktop and mobile) report the version, so navigate only for the first one.
+    if (this.navigateOnceVersionIsKnown) {
+      this.navigateOnceVersionIsKnown = false;
+      this.onClickSubmit();
+    }
   }
 
   onClickSubmit() {

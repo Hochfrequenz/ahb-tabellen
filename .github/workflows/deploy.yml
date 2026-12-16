@@ -1,29 +1,43 @@
-name: Deploy on Version Tag
+name: Publish and deploy a release
+
+# A published GitHub release builds the image and hands it to the platform (Hochfrequenz/hf-apps-collection,
+# ADR-0027, docs/RELEASING.md): "Deploy image" there opens one bump PR that merges itself, and
+# Dockhand deploys it. The release's *pre-release* checkbox decides where it goes:
+#   pre-release -> stage only
+#   release     -> stage and production, in the same PR (the release itself is the approval)
+#
+# Until 2026-12 this ran on a pushed tag and created the release itself; the release's name then
+# decided the channel ("-rc" in the tag). Now the release comes first, as for every other HF app.
 
 env:
   REGISTRY: ghcr.io
-  IMAGE_NAME: ${{ github.repository }}
-  BUILD_DATE: 'set by build_release_info step'
-  COMMIT_DATE: 'set by build_release_info step'
-  COMMIT_HASH: 'set by build_release_info step'
-  VERSION_TAG: 'set by build_release_info step'
-  DOCKER_TAG: 'set by extract-tag step'
+  # Hardcoded lowercase: ${{ github.repository }} is "Hochfrequenz/ahb-tabellen", and OCI names
+  # must be lowercase. metadata-action lowercases its own input, the deploy request does not.
+  IMAGE: ghcr.io/hochfrequenz/ahb-tabellen
 
 on:
-  push:
-    tags:
-      - 'v*.*.*'
+  release:
+    types: [published]
 
 jobs:
-  generate-changelog:
-    name: Generate changelog
+  # Quality gate. Releases are not restricted to main, so one can be cut from an unprotected
+  # branch, which branch protection does not cover. This calls the SAME workflow pull requests
+  # run, not a copy.
+  checks:
+    uses: ./.github/workflows/action_pull_request.yml
+
+  # Fills in the release notes from the commits (git-cliff, cliff.toml) — only when whoever
+  # published the release left them empty, never over notes someone wrote.
+  release-notes:
+    name: Release notes
     runs-on: ubuntu-latest
-    outputs:
-      release_body: ${{ steps.git-cliff.outputs.content }}
+    permissions:
+      contents: write
     steps:
       - name: Checkout
         uses: actions/checkout@v7
         with:
+          ref: ${{ github.event.release.tag_name }}
           fetch-depth: 0
 
       - name: Generate a changelog
@@ -34,38 +48,51 @@ jobs:
           args: --latest --github-repo ${{ github.repository }}
           github_token: ${{ secrets.GITHUB_TOKEN }}
 
-  build-stage:
-    name: Build Stage Docker Image
-    needs: generate-changelog
+      - name: Write it into an empty release
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          TAG: ${{ github.event.release.tag_name }}
+          BODY: ${{ github.event.release.body }}
+          NOTES: ${{ steps.git-cliff.outputs.content }}
+        run: |
+          if [ -n "${BODY//[[:space:]]/}" ]; then
+            echo "The release has notes already; leaving them."
+            exit 0
+          fi
+          printf '%s\n' "$NOTES" > notes.md
+          gh release edit "$TAG" --repo "$GITHUB_REPOSITORY" --notes-file notes.md
+
+  build:
+    name: Build and push the image
+    needs: [checks]
     runs-on: ubuntu-latest
-    # Only run for pre-release tags (e.g., v1.0.0-rc)
-    if: ${{ contains(github.ref_name, '-rc') }}
     permissions:
       contents: read
       packages: write
       attestations: write
       id-token: write
     outputs:
-      docker-tag: ${{ steps.extract-tag.outputs.tag }}
+      digest: ${{ steps.push.outputs.digest }}
     steps:
-      - name: Checkout repository
+      - name: Checkout the released tag
         uses: actions/checkout@v7
         with:
+          # A release can be cut from any branch, so check out the tag explicitly.
+          ref: ${{ github.event.release.tag_name }}
           submodules: recursive
 
       - name: Set build and release information
         id: build_release_info
+        env:
+          TAG: ${{ github.event.release.tag_name }}
         run: |
-          BUILD_DATE=$(date -u +'%Y-%m-%dT%H:%M:%SZ')
-          COMMIT_DATE=$(git log -1 --format='%cI')
-          COMMIT_HASH=$(git rev-parse HEAD)
-          BUILD_BRANCH=$GITHUB_REF_NAME
-          VERSION_TAG=${GITHUB_REF#refs/tags/}
-          echo "BUILD_DATE=$BUILD_DATE" >> $GITHUB_ENV
-          echo "COMMIT_DATE=$COMMIT_DATE" >> $GITHUB_ENV
-          echo "COMMIT_HASH=$COMMIT_HASH" >> $GITHUB_ENV
-          echo "BUILD_BRANCH=$BUILD_BRANCH" >> $GITHUB_ENV
-          echo "VERSION_TAG=$VERSION_TAG" >> $GITHUB_ENV
+          {
+            echo "BUILD_DATE=$(date -u +'%Y-%m-%dT%H:%M:%SZ')"
+            echo "COMMIT_DATE=$(git log -1 --format='%cI')"
+            echo "COMMIT_HASH=$(git rev-parse HEAD)"
+            echo "BUILD_BRANCH=$TAG"
+            echo "VERSION_TAG=$TAG"
+          } >> "$GITHUB_ENV"
 
       - name: Log in to the Container registry
         uses: docker/login-action@v4.8.0
@@ -78,32 +105,14 @@ jobs:
         id: meta
         uses: docker/metadata-action@v6.2.0
         with:
-          images: ${{ env.REGISTRY }}/${{ env.IMAGE_NAME }}
+          images: ${{ env.IMAGE }}
+          # "latest" follows the release's own pre-release flag, as the channel does.
           tags: |
             type=semver,pattern={{version}}
             type=raw,value=${{ env.VERSION_TAG }}
+            type=raw,value=latest,enable=${{ !github.event.release.prerelease }}
 
-      - name: Extract Docker Tag from JSON
-        id: extract-tag
-        run: |
-          FULL_TAG=$(echo '${{ steps.meta.outputs.json }}' | jq -r '.tags[0]')
-          if [ -z "$FULL_TAG" ] || [ "$FULL_TAG" = "null" ]; then
-            echo "Error: Failed to extract Docker tag (tags[0] missing or null)"
-            exit 1
-          fi
-          if [[ "$FULL_TAG" != *:* ]]; then
-            echo "Error: Extracted tag does not contain a colon: $FULL_TAG"
-            exit 1
-          fi
-          DOCKER_TAG=$(echo "$FULL_TAG" | cut -d':' -f2)
-          if [ -z "$DOCKER_TAG" ]; then
-            echo "Error: Docker tag part after colon is empty in: $FULL_TAG"
-            exit 1
-          fi
-          echo "Extracted Docker tag: $DOCKER_TAG"
-          echo "tag=$DOCKER_TAG" >> $GITHUB_OUTPUT
-
-      - name: Build and push Docker image for Stage
+      - name: Build and push
         id: push
         uses: docker/build-push-action@v7.4.0
         with:
@@ -121,189 +130,72 @@ jobs:
       - name: Generate artifact attestation
         uses: actions/attest-build-provenance@v4
         with:
-          subject-name: ${{ env.REGISTRY }}/${{ env.IMAGE_NAME }}
+          subject-name: ${{ env.IMAGE }}
           subject-digest: ${{ steps.push.outputs.digest }}
           push-to-registry: true
 
-  build-production:
-    name: Build Production Docker Image
-    needs: generate-changelog
+      - name: Pinned reference
+        env:
+          TAG: ${{ github.event.release.tag_name }}
+          DIGEST: ${{ steps.push.outputs.digest }}
+        run: |
+          {
+            echo "### Image"
+            echo
+            echo '```yaml'
+            echo "image: ${IMAGE}:${TAG}@${DIGEST}"
+            echo '```'
+          } >> "$GITHUB_STEP_SUMMARY"
+
+  # Hand the release to the platform (hf-apps-collection ADR-0027, docs/RELEASING.md). The trigger
+  # app may only *start* "Deploy image" (Actions: write); it cannot change anything in
+  # hf-apps-collection itself. Skipped until the app is set up for this repository, so a release
+  # never fails on a missing deploy key.
+  deploy:
+    name: Request the platform deploy
+    needs: [build]
     runs-on: ubuntu-latest
-    if: ${{ !contains(github.ref_name, '-rc') }}
-    permissions:
-      contents: read
-      packages: write
-      attestations: write
-      id-token: write
-    outputs:
-      docker-tag: ${{ steps.extract-tag.outputs.tag }}
+    permissions: {}
     steps:
-      - name: Checkout repository
-        uses: actions/checkout@v7
+      - name: Token to trigger the platform deploy
+        id: trigger
+        if: vars.HF_APPS_DEPLOY_TRIGGER_APP_ID != ''
+        uses: actions/create-github-app-token@v3
         with:
-          submodules: recursive
+          app-id: ${{ vars.HF_APPS_DEPLOY_TRIGGER_APP_ID }}
+          private-key: ${{ secrets.HF_APPS_DEPLOY_TRIGGER_PRIVATE_KEY }}
+          owner: Hochfrequenz
+          repositories: hf-apps-collection
+          # Narrow the token to what the step needs, whatever else the app may be granted later.
+          permission-actions: write
 
-      - name: Set build and release information
-        id: build_release_info
+      - name: Request the platform deploy
+        if: steps.trigger.outcome == 'success'
+        env:
+          GH_TOKEN: ${{ steps.trigger.outputs.token }}
+          TAG: ${{ github.event.release.tag_name }}
+          DIGEST: ${{ needs.build.outputs.digest }}
+          PRERELEASE: ${{ github.event.release.prerelease }}
+          RELEASE_URL: ${{ github.event.release.html_url }}
         run: |
-          BUILD_DATE=$(date -u +'%Y-%m-%dT%H:%M:%SZ')
-          COMMIT_DATE=$(git log -1 --format='%cI')
-          COMMIT_HASH=$(git rev-parse HEAD)
-          BUILD_BRANCH=$GITHUB_REF_NAME
-          VERSION_TAG=${GITHUB_REF#refs/tags/}
-          echo "BUILD_DATE=$BUILD_DATE" >> $GITHUB_ENV
-          echo "COMMIT_DATE=$COMMIT_DATE" >> $GITHUB_ENV
-          echo "COMMIT_HASH=$COMMIT_HASH" >> $GITHUB_ENV
-          echo "BUILD_BRANCH=$BUILD_BRANCH" >> $GITHUB_ENV
-          echo "VERSION_TAG=$VERSION_TAG" >> $GITHUB_ENV
+          set -euo pipefail
+          [[ "$DIGEST" =~ ^sha256:[0-9a-f]{64}$ ]] || { echo "::error::no digest from the push: '$DIGEST'"; exit 1; }
+          gh workflow run deploy-image.yml --repo Hochfrequenz/hf-apps-collection --ref main \
+            -f image="$IMAGE" \
+            -f tag="$TAG" \
+            -f digest="$DIGEST" \
+            -f prerelease="$PRERELEASE" \
+            -f source="$RELEASE_URL"
+          {
+            echo "Deploy requested: [hf-apps-collection → Deploy image](https://github.com/Hochfrequenz/hf-apps-collection/actions/workflows/deploy-image.yml)."
+            if [ "$PRERELEASE" = "true" ]; then
+              echo "Pre-release: stage only."
+            else
+              echo "Release: stage and production, in one PR that merges itself."
+            fi
+          } >> "$GITHUB_STEP_SUMMARY"
 
-      - name: Log in to the Container registry
-        uses: docker/login-action@v4.8.0
-        with:
-          registry: ${{ env.REGISTRY }}
-          username: ${{ github.actor }}
-          password: ${{ secrets.GITHUB_TOKEN }}
-
-      - name: Extract metadata (tags, labels) for Docker
-        id: meta
-        uses: docker/metadata-action@v6.2.0
-        with:
-          images: ${{ env.REGISTRY }}/${{ env.IMAGE_NAME }}
-          tags: |
-            type=semver,pattern={{version}}
-            type=raw,value=${{ env.VERSION_TAG }}
-            type=raw,value=latest
-
-      - name: Extract Docker Tag from JSON
-        id: extract-tag
+      - name: Note the skipped deploy
+        if: steps.trigger.outcome == 'skipped'
         run: |
-          FULL_TAG=$(echo '${{ steps.meta.outputs.json }}' | jq -r '.tags[0]')
-          if [ -z "$FULL_TAG" ] || [ "$FULL_TAG" = "null" ]; then
-            echo "Error: Failed to extract Docker tag (tags[0] missing or null)"
-            exit 1
-          fi
-          if [[ "$FULL_TAG" != *:* ]]; then
-            echo "Error: Extracted tag does not contain a colon: $FULL_TAG"
-            exit 1
-          fi
-          DOCKER_TAG=$(echo "$FULL_TAG" | cut -d':' -f2)
-          if [ -z "$DOCKER_TAG" ]; then
-            echo "Error: Docker tag part after colon is empty in: $FULL_TAG"
-            exit 1
-          fi
-          echo "Extracted Docker tag: $DOCKER_TAG"
-          echo "tag=$DOCKER_TAG" >> $GITHUB_OUTPUT
-
-      - name: Build and push Docker image for Production
-        id: push
-        uses: docker/build-push-action@v7.4.0
-        with:
-          context: .
-          push: true
-          tags: ${{ steps.meta.outputs.tags }}
-          labels: ${{ steps.meta.outputs.labels }}
-          build-args: |
-            BUILD_DATE=${{ env.BUILD_DATE }}
-            COMMIT_DATE=${{ env.COMMIT_DATE }}
-            COMMIT_HASH=${{ env.COMMIT_HASH }}
-            BUILD_BRANCH=${{ env.BUILD_BRANCH }}
-            VERSION=${{ env.VERSION_TAG }}
-
-      - name: Generate artifact attestation
-        uses: actions/attest-build-provenance@v4
-        with:
-          subject-name: ${{ env.REGISTRY }}/${{ env.IMAGE_NAME }}
-          subject-digest: ${{ steps.push.outputs.digest }}
-          push-to-registry: true
-
-  publish-release:
-    name: Publish GitHub Release
-    needs: [generate-changelog]
-    runs-on: ubuntu-latest
-    permissions:
-      contents: write
-    steps:
-      - name: Set version tag
-        run: |
-          VERSION_TAG=${GITHUB_REF#refs/tags/}
-          echo "VERSION_TAG=$VERSION_TAG" >> $GITHUB_ENV
-
-      - name: Publish GitHub Pre-release
-        if: ${{ contains(github.ref_name, '-rc') }}
-        uses: softprops/action-gh-release@v3
-        with:
-          tag_name: ${{ env.VERSION_TAG }}
-          name: 'Pre-release ${{ env.VERSION_TAG }}'
-          body: ${{ needs.generate-changelog.outputs.release_body }}
-          prerelease: true
-          draft: false
-
-      - name: Publish GitHub Release
-        if: ${{ !contains(github.ref_name, '-rc') }}
-        uses: softprops/action-gh-release@v3
-        with:
-          tag_name: ${{ env.VERSION_TAG }}
-          name: 'Release ${{ env.VERSION_TAG }}'
-          body: ${{ needs.generate-changelog.outputs.release_body }}
-          prerelease: false
-          draft: false
-
-  # DISABLED — the Azure App Service cannot run the current image.
-  #
-  # Since Hochfrequenz/ahb-tabellen#985 the image carries no database: it is seeded into a volume
-  # by a separate job, and App Service has no volume to seed and no AHB_DB_PATH. A deploy here
-  # would push a container that fails its startup check and exits.
-  #
-  # The App Service is deliberately left RUNNING its old image as the rollback target while the
-  # Compose stacks in Hochfrequenz/hf-apps-collection take over. Only new deployments are stopped.
-  #
-  # Re-enable by removing the `if: false` line (the original condition is preserved below it).
-  # Retiring Azure for good — deleting these jobs, infra/ and the Pulumi stacks — is its own PR,
-  # to be done once the Compose stack has served production traffic.
-  deploy-stage:
-    name: Deploy to Stage
-    needs: [build-stage]
-    if: false # && ${{ contains(github.ref_name, '-rc') }}
-    permissions:
-      contents: read
-      id-token: write
-    uses: Hochfrequenz/reusable-workflows/.github/workflows/deploy.yaml@34fe37930a5982285b67a7a9dc180805baee4e0f
-    with:
-      pulumi_stack_name: stage
-      docker_tag: ${{ needs.build-stage.outputs.docker-tag }}
-      working_directory: infra
-    secrets:
-      azure_client_id: ${{ secrets.AZURE_CLIENT_ID_GITHUB_ACTION_OIDC }}
-      azure_tenant_id: ${{ secrets.AZURE_TENANT_ID }}
-      azure_subscription_id: ${{ secrets.AZURE_SUBSCRIPTION_ID_HF_APPS }}
-      pulumi_access_token: ${{ secrets.PULUMI_ACCESS_TOKEN }}
-
-  # DISABLED — the Azure App Service cannot run the current image.
-  #
-  # Since Hochfrequenz/ahb-tabellen#985 the image carries no database: it is seeded into a volume
-  # by a separate job, and App Service has no volume to seed and no AHB_DB_PATH. A deploy here
-  # would push a container that fails its startup check and exits.
-  #
-  # The App Service is deliberately left RUNNING its old image as the rollback target while the
-  # Compose stacks in Hochfrequenz/hf-apps-collection take over. Only new deployments are stopped.
-  #
-  # Re-enable by removing the `if: false` line (the original condition is preserved below it).
-  # Retiring Azure for good — deleting these jobs, infra/ and the Pulumi stacks — is its own PR,
-  # to be done once the Compose stack has served production traffic.
-  deploy-production:
-    name: Deploy to Production
-    needs: [build-production]
-    if: false # && ${{ !contains(github.ref_name, '-rc') }}
-    permissions:
-      contents: read
-      id-token: write
-    uses: Hochfrequenz/reusable-workflows/.github/workflows/deploy.yaml@34fe37930a5982285b67a7a9dc180805baee4e0f
-    with:
-      pulumi_stack_name: prod
-      docker_tag: ${{ needs.build-production.outputs.docker-tag }}
-      working_directory: infra
-    secrets:
-      azure_client_id: ${{ secrets.AZURE_CLIENT_ID_GITHUB_ACTION_OIDC }}
-      azure_tenant_id: ${{ secrets.AZURE_TENANT_ID }}
-      azure_subscription_id: ${{ secrets.AZURE_SUBSCRIPTION_ID_HF_APPS }}
-      pulumi_access_token: ${{ secrets.PULUMI_ACCESS_TOKEN }}
+          echo "::notice::HF_APPS_DEPLOY_TRIGGER_APP_ID is not set for this repository — no platform deploy requested. Deploy by hand: hf-apps-collection, Actions → Deploy image."

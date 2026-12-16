@@ -5,7 +5,7 @@ describe('resolveAuthIsDevelopment', () => {
     expect(
       resolveAuthIsDevelopment({
         isProduction: true,
-        hostname: 'ahb-tabellen.hochfrequenz.de',
+        hostname: 'ahb-tabellen.hochfrequenz.app',
         realauthOverride: false,
       })
     ).toBe(false);
@@ -35,7 +35,7 @@ describe('resolveAuthIsDevelopment', () => {
     expect(
       resolveAuthIsDevelopment({
         isProduction: true,
-        hostname: 'ahb-tabellen.hochfrequenz.de',
+        hostname: 'ahb-tabellen.hochfrequenz.app',
         realauthOverride: true,
       })
     ).toBe(false);

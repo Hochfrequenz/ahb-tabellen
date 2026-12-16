@@ -1,4 +1,4 @@
-import { buildRuntimeConfig, ENV_VARS, renderConfigScript } from './app-config';
+import { buildRuntimeConfig, ENV_VARS, isMigViewEnabled, renderConfigScript } from './app-config';
 
 describe('buildRuntimeConfig', () => {
   it('returns an empty config when nothing is set, so the bundle keeps its compiled values', () => {
@@ -16,14 +16,15 @@ describe('buildRuntimeConfig', () => {
       APP_BEDINGUNGSBAUM_BASE_URL: 'https://bedingungsbaum.hochfrequenz.app',
       APP_EBD_BASE_URL: 'https://ebd.hochfrequenz.app',
       APP_FRISTENKALENDER_BASE_URL: 'https://fristenkalender.hochfrequenz.app',
+      APP_MAKO_PROZESSE_BASE_URL: 'https://mako-prozesse.hochfrequenz.app',
       APP_AUTH0_DOMAIN: 'auth.hochfrequenz.de',
       APP_AUTH0_CLIENT_ID: 'client-id',
       APP_ENTRA_CLIENT_ID: 'entra-client-id',
       APP_ENTRA_AUTHORITY: 'https://login.microsoftonline.com/tenant',
       APP_ENTRA_SCOPES: 'openid, profile ,email',
-      APP_WARMUP_URL: 'https://ahbicht.example/warmup',
       APP_ALLOW_SEARCH_INDEXING: 'false',
       APP_ENABLE_PRUEFI_COMPARISON: 'true',
+      APP_ENABLE_MIG_VIEW: 'false',
     });
 
     expect(config).toEqual({
@@ -32,15 +33,47 @@ describe('buildRuntimeConfig', () => {
       bedingungsbaumBaseUrl: 'https://bedingungsbaum.hochfrequenz.app',
       ebdBaseUrl: 'https://ebd.hochfrequenz.app',
       fristenkalenderBaseUrl: 'https://fristenkalender.hochfrequenz.app',
+      makoProzesseBaseUrl: 'https://mako-prozesse.hochfrequenz.app',
       auth0Domain: 'auth.hochfrequenz.de',
       auth0ClientId: 'client-id',
       entraClientId: 'entra-client-id',
       entraAuthority: 'https://login.microsoftonline.com/tenant',
       entraScopes: ['openid', 'profile', 'email'],
-      warmupUrl: 'https://ahbicht.example/warmup',
       allowSearchIndexing: false,
       enablePruefiComparison: true,
+      enableMigView: false,
     });
+  });
+
+  it('maps the API token audience and scope', () => {
+    expect(
+      buildRuntimeConfig({
+        APP_AUTH0_AUDIENCE: 'https://host/mcp',
+        APP_ENTRA_API_SCOPE: 'api://abc/access_as_user',
+      })
+    ).toEqual({ auth0Audience: 'https://host/mcp', entraApiScope: 'api://abc/access_as_user' });
+  });
+
+  it('trims values, so the SPA gets what the startup checks compare', () => {
+    expect(
+      buildRuntimeConfig({
+        APP_AUTH0_AUDIENCE: ' https://host/mcp \t',
+        APP_ENTRA_API_SCOPE: 'api://abc/access_as_user ',
+        APP_ALLOW_SEARCH_INDEXING: ' true ',
+      })
+    ).toEqual({
+      auth0Audience: 'https://host/mcp',
+      entraApiScope: 'api://abc/access_as_user',
+      allowSearchIndexing: true,
+    });
+  });
+
+  it('treats a whitespace-only value as unset', () => {
+    expect(buildRuntimeConfig({ APP_AUTH0_AUDIENCE: '   ', APP_API_URL: ' ' })).toEqual({});
+  });
+
+  it('leaves the API token audience and scope out when empty', () => {
+    expect(buildRuntimeConfig({ APP_AUTH0_AUDIENCE: '', APP_ENTRA_API_SCOPE: '' })).toEqual({});
   });
 
   it('rejects a boolean that is neither "true" nor "false" instead of silently reading it as false', () => {
@@ -71,5 +104,21 @@ describe('renderConfigScript', () => {
 
   it('escapes "<" so the script stays safe if it is ever inlined into HTML', () => {
     expect(renderConfigScript({ apiUrl: '</script><img src=x>' })).not.toContain('</script>');
+  });
+});
+
+describe('isMigViewEnabled', () => {
+  it('follows APP_ENABLE_MIG_VIEW', () => {
+    expect(isMigViewEnabled({ APP_ENABLE_MIG_VIEW: 'true', NODE_ENV: 'production' })).toBe(true);
+    expect(isMigViewEnabled({ APP_ENABLE_MIG_VIEW: 'false' })).toBe(false);
+  });
+
+  it('is off in the production image when unset, like the compiled production bundle', () => {
+    expect(isMigViewEnabled({ NODE_ENV: 'production' })).toBe(false);
+    expect(isMigViewEnabled({ NODE_ENV: 'production', APP_ENABLE_MIG_VIEW: '' })).toBe(false);
+  });
+
+  it('is on for local development when unset, like the development bundle', () => {
+    expect(isMigViewEnabled({})).toBe(true);
   });
 });

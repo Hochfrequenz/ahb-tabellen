@@ -165,18 +165,18 @@ The backend also exposes the same AHB features as a [Model Context Protocol](htt
 
 All tools are read-only:
 
-| Tool                             | Description                                                                           |
-| -------------------------------- | ------------------------------------------------------------------------------------- |
-| `get_ahb`                        | Retrieve a single AHB (JSON) by format version + Prüfidentifikator                    |
-| `search_ahb_lines`               | Full-text / filtered, paginated search; `Änderung*TR` matches a prefix and later text |
-| `search_bedingung_usage`         | Where is a condition (e.g. `[931]`) used? Direct and via packages / UB conditions     |
-| `get_ahb_diff`                   | Line-level diff of one Prüfidentifikator between two format versions                  |
-| `get_ahb_diff_summary`           | Per-Prüfidentifikator change counts between two format versions                       |
-| `list_format_versions`           | List all EDIFACT format versions (e.g. `FV2410`)                                      |
-| `list_formate`                   | List all EDIFACT formats (e.g. `UTILMD`, `MSCONS`)                                    |
-| `list_directions`                | List distinct sender / empfaenger direction values                                    |
-| `get_datenstand`                 | Latest publication date (Veröffentlichungsdatum) of the data set                      |
-| `list_pruefis_by_format_version` | List all Prüfidentifikatoren in a format version                                      |
+| Tool                             | Description                                                                                                                                                 |
+| -------------------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `get_ahb`                        | Retrieve a single AHB (JSON) by format version + Prüfidentifikator. Results carry a `links` object with ready-made URLs; give them to the user unchanged.   |
+| `search_ahb_lines`               | Full-text / filtered, paginated search; `Änderung*TR` matches a prefix and later text                                                                       |
+| `search_bedingung_usage`         | Where is a condition (e.g. `[931]`) used? Direct and via packages / UB conditions                                                                           |
+| `get_ahb_diff`                   | Line-level diff of one Prüfidentifikator between two format versions. Results carry a `links` object with ready-made URLs; give them to the user unchanged. |
+| `get_ahb_diff_summary`           | Per-Prüfidentifikator change counts between two format versions                                                                                             |
+| `list_format_versions`           | List all EDIFACT format versions (e.g. `FV2410`)                                                                                                            |
+| `list_formate`                   | List all EDIFACT formats (e.g. `UTILMD`, `MSCONS`)                                                                                                          |
+| `list_directions`                | List distinct sender / empfaenger direction values                                                                                                          |
+| `get_datenstand`                 | Latest publication date (Veröffentlichungsdatum) of the data set                                                                                            |
+| `list_pruefis_by_format_version` | List all Prüfidentifikatoren in a format version                                                                                                            |
 
 ### Endpoints
 
@@ -185,14 +185,14 @@ All tools are read-only:
 
 ### Authentication
 
-The MCP endpoint is a **dual-issuer** OAuth resource server, while the REST API stays open. It accepts `Bearer` access tokens from **Auth0** (OAuth 2.1) and/or **Microsoft Entra ID** — a token is accepted if it is valid for either configured provider. Each request is dispatched to the matching provider by its `iss` claim and then fully validated (signature via JWKS, `iss`, `aud`, `exp`). The RFC 9728 metadata advertises every configured authorization server (Auth0 first, for client back-compat).
+The MCP endpoint is a **dual-issuer** OAuth resource server. It accepts `Bearer` access tokens from **Auth0** (OAuth 2.1) and/or **Microsoft Entra ID** — a token is accepted if it is valid for either configured provider. Each request is dispatched to the matching provider by its `iss` claim and then fully validated (signature via JWKS, `iss`, `aud`, `exp`). The RFC 9728 metadata advertises every configured authorization server (Auth0 first, for client back-compat).
 
 Configure via environment variables (see `.example.env`). Configure either provider, both, or neither; setting exactly one variable of a provider throws (fail-closed):
 
 ```bash
 # Auth0
 MCP_AUTH0_ISSUER_BASE_URL=https://auth.hochfrequenz.de/
-MCP_AUTH0_AUDIENCE=https://ahb-tabellen.hochfrequenz.de/mcp   # the Auth0 API identifier / canonical MCP URL; comma-separated list allowed
+MCP_AUTH0_AUDIENCE=https://ahb-tabellen.hochfrequenz.app/mcp  # the Auth0 API identifier / canonical MCP URL; comma-separated list allowed
 
 # Microsoft Entra ID (enables a Copilot 365 agent — see below)
 MCP_ENTRA_TENANT_ID=<entra-tenant-guid>                       # → issuer https://login.microsoftonline.com/<tenant>/v2.0
@@ -205,18 +205,56 @@ Either audience variable takes a **comma-separated list**; a token is accepted w
 
 `MCP_RESOURCE` is the RFC 9728 resource the endpoint advertises. It defaults to the first http(s) provider audience, but must be set explicitly for an Entra-only deployment and whenever a provider lists more than one audience; the server refuses to start rather than guess which one is canonical. Set it to the URL clients connect to (MCP clients reject resource metadata from another origin) and to one of the Auth0 audiences (the server warns otherwise). The deployed Compose stacks set it in their `.env` (Hochfrequenz/hf-apps-collection).
 
-If no provider is set, the MCP endpoint runs **unauthenticated** (useful for local development).
+If no provider is set, the MCP endpoint runs **unauthenticated** (useful for local development). The REST API is stricter, see below.
+
+### REST API authentication
+
+> [!WARNING]
+> **Breaking change:** `/api` used to be public. It now requires a `Bearer` access token; scripts, notebooks and other clients that call it without one get `401` and have to obtain a token as described below.
+
+`/api/*` requires a `Bearer` access token from Auth0 or Entra, validated against the same `MCP_*` configuration as `/mcp`. Public exceptions are `/api/health` (Oh Dear, has its own shared-secret check) and `/api/datenstand`; requests without a valid token get `401`. `/health`, `/version`, `/readiness`, `/config.js` and the static files stay public.
+
+**Authorization is "any valid token":** the guard checks only signature, issuer, audience and expiry, not scopes, roles or the client. Every token issued for the MCP API therefore opens `/api` as well, including tokens of MCP clients registered on the Auth0 tenant (CIMD or pre-registered). This is intended: `/api` serves the same data as `/mcp` and uses the same trust model.
+
+Without a configured `MCP_*` provider the server **refuses to start**, unless `API_AUTH_DISABLED=true` is set (local development and the local compose stack only, never on a deployed stack). The deployment-side steps are tracked in [#1007](https://github.com/Hochfrequenz/ahb-tabellen/issues/1007).
+
+#### Signing in through the web app
+
+The SPA attaches the token automatically. It requests it using two runtime-config values (see `.example.env`), which must match what the backend accepts:
+
+- **Auth0:** `APP_AUTH0_AUDIENCE` must be **exactly one entry** of `MCP_AUTH0_AUDIENCE` (which may be a comma-separated list), normally the canonical one, e.g. `https://ahb-tabellen.hochfrequenz.app/mcp` in production and `https://ahb-tabellen-stage.hochfrequenz.app/mcp` on stage.
+- **Microsoft (Entra):** signing in with Microsoft only works against `/api` when the backend has an Entra provider, i.e. **`MCP_ENTRA_TENANT_ID` and `MCP_ENTRA_AUDIENCE` are set**, and the SPA has **`APP_ENTRA_API_SCOPE`** = `api://<one MCP_ENTRA_AUDIENCE entry>/access_as_user`. If any of the three is missing, the Microsoft login itself succeeds but **every `/api` call is answered with `401`**. `APP_ENTRA_CLIENT_ID` / `APP_ENTRA_AUTHORITY` alone (which only enable the login button) are not enough.
+
+If the value for the user's provider is unset, or the user is signed out, no token is sent and the API answers `401`. At startup the server logs a warning when `APP_AUTH0_AUDIENCE` or `APP_ENTRA_API_SCOPE` is set but not accepted by the configured `MCP_*` providers. When a token cannot be renewed silently, the SPA sends the user to sign in again, at most once a minute. When the API rejects a token the SPA sent (`401`), it does the same; if the next `401` follows within five minutes, signing in evidently did not help (e.g. mismatched audiences), so the SPA logs an error and stops redirecting for the rest of the browser tab's session.
+
+#### Machine clients (scripts, services)
+
+A machine client needs an access token from one of the configured providers, for one of the accepted audiences:
+
+- **Auth0 (client-credentials grant, works):** create a _Machine to Machine_ application in the Auth0 tenant and authorize it for the API whose identifier is in `MCP_AUTH0_AUDIENCE` (the MCP API). Then request a token and send it as `Authorization: Bearer <token>`:
+
+  ```bash
+  TOKEN=$(curl -s https://auth.hochfrequenz.de/oauth/token \
+    -H 'content-type: application/json' \
+    -d '{"grant_type":"client_credentials","client_id":"<m2m-client-id>","client_secret":"<m2m-client-secret>","audience":"https://ahb-tabellen.hochfrequenz.app/mcp"}' \
+    | jq -r .access_token)
+  curl -H "Authorization: Bearer $TOKEN" https://ahb-tabellen.hochfrequenz.app/api/format-versions
+  ```
+
+  The token's `iss` (`https://auth.hochfrequenz.de/`) and `aud` match the backend configuration, which is all the guard checks. Use the stage audience and host for stage. Auth0 limits how many M2M tokens a tenant may issue, so cache the token until it expires instead of requesting one per call.
+
+- **Entra (client-credentials grant):** only on a stack with `MCP_ENTRA_TENANT_ID` / `MCP_ENTRA_AUDIENCE` set (at the time of writing, neither deployed compose stack in hf-apps-collection sets them). The guard does not distinguish delegated from app-only tokens: it checks neither `scp` nor `roles`, so an app-only token from the same tenant is accepted if its `aud` is an `MCP_ENTRA_AUDIENCE` entry and its `iss` is the v2.0 issuer. Request it with `scope=api://<server-app-id>/.default` at `https://login.microsoftonline.com/<tenant>/oauth2/v2.0/token`; the resource app must issue v2 tokens (`requestedAccessTokenVersion: 2`, as in `infra/`), otherwise the token carries the v1 issuer `https://sts.windows.net/<tenant>/` and is rejected. Since no role is required, any app registration in the tenant that can get such a token is let in, unless _Assignment required_ is enabled on the server app's enterprise application. This path has not been tested against the live tenant.
 
 ### Connecting a client
 
-The endpoint URL is `https://ahb-tabellen.hochfrequenz.de/mcp` (production) or `https://ahb-tabellen.stage.hochfrequenz.de/mcp` (stage). When auth is enabled the client will open a browser for the Auth0 login on first connect.
+The endpoint URL is `https://ahb-tabellen.hochfrequenz.app/mcp` (production) or `https://ahb-tabellen-stage.hochfrequenz.app/mcp` (stage). The old `.hochfrequenz.de` endpoint is shut down on 2027-01-13. When auth is enabled the client will open a browser for the Auth0 login on first connect.
 
-Client registration: the Auth0 tenant uses OAuth **Client ID Metadata Documents** (CIMD). Claude (claude.ai / Desktop), Claude Code (v2.1.81 or newer), VS Code (GitHub Copilot) and opencode identify themselves with their published metadata URL and need no registration. Dynamic Client Registration is **disabled** on the tenant (it created one Auth0 application per install and ran into the tenant's application limit), so a client without CIMD support fails with "does not support dynamic client registration": update it, or ask us for a pre-registered client id (`claude mcp add … --client-id`). A CIMD client that is not set up on the tenant fails with `Unknown client`; ask us to register it. The tenant setup is documented in the private repo ahbicht-functions (`docs/auth0-mcp-client-registration.md`).
+Client registration: the Auth0 tenant uses OAuth **Client ID Metadata Documents** (CIMD). Claude (claude.ai / Desktop), Claude Code (v2.1.81 or newer), VS Code (GitHub Copilot) and opencode identify themselves with their published metadata URL and need no registration. Codex and ChatGPT derive their metadata URL from the server URL, so each `/mcp` URL has its own imported client; they are imported for the prod and stage `.app` endpoints. Cursor has no CIMD support and uses a pre-registered client id, see its entry below. Dynamic Client Registration is **disabled** on the tenant (it created one Auth0 application per install and ran into the tenant's application limit), so a client without CIMD support fails with "does not support dynamic client registration": update it, or ask us for a pre-registered client id (`claude mcp add … --client-id`). A CIMD client that is not set up on the tenant fails with `Unknown client`; ask us to register it. The tenant setup is documented in the private repo ahbicht-functions (`docs/auth0-mcp-client-registration.md`).
 
 **Claude (Claude Code / Claude Desktop)** — add a remote MCP server:
 
 ```bash
-claude mcp add --transport http ahb-tabellen https://ahb-tabellen.hochfrequenz.de/mcp
+claude mcp add --transport http ahb-tabellen https://ahb-tabellen.hochfrequenz.app/mcp
 ```
 
 Or in the Claude Desktop / `claude.ai` connectors UI, add a custom connector with the same URL. (Equivalent `claude_desktop_config.json` / `.mcp.json` entry:)
@@ -226,7 +264,7 @@ Or in the Claude Desktop / `claude.ai` connectors UI, add a custom connector wit
   "mcpServers": {
     "ahb-tabellen": {
       "type": "http",
-      "url": "https://ahb-tabellen.hochfrequenz.de/mcp",
+      "url": "https://ahb-tabellen.hochfrequenz.app/mcp",
     },
   },
 }
@@ -239,13 +277,35 @@ Or in the Claude Desktop / `claude.ai` connectors UI, add a custom connector wit
   "servers": {
     "ahb-tabellen": {
       "type": "http",
-      "url": "https://ahb-tabellen.hochfrequenz.de/mcp",
+      "url": "https://ahb-tabellen.hochfrequenz.app/mcp",
     },
   },
 }
 ```
 
 Then enable the server in the Copilot Chat **Agent mode** tool picker.
+
+**Codex** — add the server and log in once (use the URL exactly as shown, without a trailing slash: Codex derives its client id from it):
+
+```bash
+codex mcp add ahb-tabellen --url https://ahb-tabellen.hochfrequenz.app/mcp
+codex mcp login ahb-tabellen
+```
+
+**Cursor** — add this entry to `~/.cursor/mcp.json` and log in under MCP in the Cursor settings. This configuration was verified against AHB-Tabellen production.
+
+```json
+{
+  "mcpServers": {
+    "ahb-tabellen": {
+      "url": "https://ahb-tabellen.hochfrequenz.app/mcp",
+      "auth": { "CLIENT_ID": "tpc_4u7VWpmW1MvEzjj9TcddvJ" }
+    }
+  }
+}
+```
+
+**ChatGPT** — add a custom MCP connector with the same URL and OAuth authentication (depending on the plan/workspace, custom MCP connectors may have to be enabled first).
 
 **opencode** — add to `opencode.json`:
 
@@ -255,7 +315,7 @@ Then enable the server in the Copilot Chat **Agent mode** tool picker.
   "mcp": {
     "ahb-tabellen": {
       "type": "remote",
-      "url": "https://ahb-tabellen.hochfrequenz.de/mcp",
+      "url": "https://ahb-tabellen.hochfrequenz.app/mcp",
       "enabled": true,
     },
   },
@@ -265,7 +325,7 @@ Then enable the server in the Copilot Chat **Agent mode** tool picker.
 **Microsoft Copilot 365 agent (Entra ID)** — connect the MCP server as a tool in Copilot Studio so employees can use it with their Microsoft sign-in. Requires the `MCP_ENTRA_*` vars above (the Entra app registrations are provisioned as code with Pulumi — see `infra/`).
 
 1. Two Entra **app registrations** must exist: a **server** app that _Exposes an API_ (`api://…/access_as_user`, manifest `requestedAccessTokenVersion: 2`) and a **client** app that holds that delegated permission plus a client secret.
-2. In Copilot Studio: **Tools → Add a tool → Model Context Protocol**; Server URL `https://ahb-tabellen.hochfrequenz.de/mcp` (Streamable HTTP — SSE is unsupported). Choose auth **OAuth 2.0 → Manual** (Entra does not support open Dynamic Client Registration). Enter the v2.0 authorization endpoint `https://login.microsoftonline.com/<tenant>/oauth2/v2.0/authorize` and token endpoint `https://login.microsoftonline.com/<tenant>/oauth2/v2.0/token`, scope `api://<server-app-id>/access_as_user`, and the client app's ID + secret.
+2. In Copilot Studio: **Tools → Add a tool → Model Context Protocol**; Server URL `https://ahb-tabellen.hochfrequenz.app/mcp` (Streamable HTTP — SSE is unsupported). Choose auth **OAuth 2.0 → Manual** (Entra does not support open Dynamic Client Registration). Enter the v2.0 authorization endpoint `https://login.microsoftonline.com/<tenant>/oauth2/v2.0/authorize` and token endpoint `https://login.microsoftonline.com/<tenant>/oauth2/v2.0/token`, scope `api://<server-app-id>/access_as_user`, and the client app's ID + secret.
 3. After the tool is created, copy Copilot's generated **callback URL** (`https://global.consent.azure-apim.net/redirect/…`) into the **client app → Authentication → Web → Redirect URIs**, then grant admin consent.
 4. Ensure the agent uses **generative orchestration** and that the connector's **DLP** classification permits the target Power Platform environment.
 
@@ -275,56 +335,31 @@ For local development against a server started with `npm run server:start`, use 
 
 ## 🚀 Deployment
 
-> [!IMPORTANT]
-> **Tagging no longer deploys to Azure.** The `deploy-stage` and `deploy-production` jobs in
-> `.github/workflows/deploy.yml` are disabled (`if: false`). Pushing a version tag builds and
-> publishes the container image and creates the GitHub release, and stops there.
->
-> They are off because the Azure App Service cannot run the current image: it carries no database,
-> and App Service has no volume to seed one into and no `AHB_DB_PATH`. A deploy would push a
-> container that fails its startup check and exits.
->
-> The App Service itself is **left running its old image on purpose**, as the rollback target
-> while the Compose stacks in [hf-apps-collection](https://github.com/Hochfrequenz/hf-apps-collection)
-> take over. Deployment now happens there: bump the image tag and digest in the stack, and Dockhand
-> rolls it out.
->
-> Retiring Azure for good — deleting those jobs, `infra/` and the Pulumi stacks — is its own change,
-> to be made once the Compose stack has served production traffic. Until then leave the Pulumi
-> config, including `db_7z_archive_password`, in place.
->
-> Note the `ahb-tabellen/stage - preview deployment` check on pull requests comes from Pulumi
-> Cloud's GitHub app, not from this workflow, so disabling these jobs does not silence it. It
-> currently fails on unrelated `azuread` credentials — see `infra/README.md`.
+The app runs as a container on the [hf-apps-collection](https://github.com/Hochfrequenz/hf-apps-collection)
+platform: stacks `ahb-tabellen` ([ahb-tabellen.hochfrequenz.app](https://ahb-tabellen.hochfrequenz.app))
+and `ahb-tabellen-stage` ([ahb-tabellen-stage.hochfrequenz.app](https://ahb-tabellen-stage.hochfrequenz.app)).
 
-The sections below describe the Azure pipeline as it was built; the build and release half of it
-still runs.
+**Releases are cut by publishing a GitHub release**, not by pushing a bare tag: _Releases → Draft a
+new release_, a new tag `v<major>.<minor>.<patch>` (e.g. `v2.2.0`, or `v2.2.0-rc01` for a pre-release).
+The release's _pre-release_ checkbox decides the channel: ticked means stage only, unticked means
+stage and production and moves `latest`. `.github/workflows/deploy.yml` then
 
-The application can be deployed to two environments: Stage and Production.
-The deployment process is fully automated using a combination of GitHub Actions and Pulumi, and is triggered by pushing a git tag, which creates a GitHub release.
+1. runs the same checks as a pull request (a release cut from an unprotected branch cannot skip them),
+2. fills in empty release notes from the commits (git-cliff, `cliff.toml`),
+3. builds and pushes `ghcr.io/hochfrequenz/ahb-tabellen:<tag>`, and
+4. **deploys it by itself**: hf-apps-collection's _Deploy image_ pins the new tag and digest in a PR
+   that merges itself, and Dockhand rolls it out within five minutes. How to hold a release back
+   and how to roll back: [Releasing an app](https://github.com/Hochfrequenz/hf-apps-collection/blob/main/docs/RELEASING.md).
 
-### Deployment Process Overview
+> [!NOTE]
+> Until 2026-12 a pushed tag built the image and created the release itself, and an `-rc` in the
+> tag meant stage. Pushing a bare tag now does nothing.
 
-1. **Build**: GitHub Actions builds a Docker image and pushes it to the GitHub Container Registry
-2. **Release**: GitHub Actions creates a GitHub (pre-)release for the pushed tag
-3. **Infrastructure**: Pulumi manages the Azure resources
-4. **Deployment**: GitHub Actions uses Pulumi to deploy the container to Azure
-
-### Stage Deployment
-
-To deploy to the stage environment:
-
-1. Set a new git tag in the format `v<major>.<minor>.<patch>-rc<rc>`, e.g. `v1.0.0-rc01`.
-2. Pushing the tag automatically triggers the deployment pipeline and creates a new GitHub pre-release.
-3. The application is deployed to [ahb-tabellen-stage.hochfrequenz.app](https://ahb-tabellen-stage.hochfrequenz.app).
-
-### Production Deployment
-
-To deploy to the production environment:
-
-1. Set a new git tag in the format `v<major>.<minor>.<patch>`, e.g. `v1.0.0`.
-2. Pushing the tag automatically triggers the deployment pipeline and creates a new GitHub release.
-3. The application is deployed to [ahb-tabellen.hochfrequenz.app](https://ahb-tabellen.hochfrequenz.app)
+The former Azure App Service deployment is retired: the App Service and its resources are
+deleted, and so are the deploy jobs. `infra/` now holds only the Microsoft Entra ID app
+registrations for Microsoft sign-in, see [`infra/README.md`](infra/README.md). The
+`ahb-tabellen/stage - preview deployment` check on pull requests comes from Pulumi Cloud's GitHub
+app, not from this repository; it fails while that app has no `azuread` credentials.
 
 ## Update the database
 
@@ -356,17 +391,16 @@ XML lives; this application only names a version to consume.
 3. [Create a new release](https://github.com/Hochfrequenz/xml-migs-and-ahbs/releases/new) in the xml-migs-and-ahbs repository
 4. Wait. That release builds the database and then publishes it automatically as
    `ghcr.io/hochfrequenz/xml-migs-and-ahbs:<release tag>`. No manual step here.
-5. That workflow's summary prints two lines to change in
-   `stacks/ahb-tabellen-stage/compose.yaml` in
-   [hf-apps-collection](https://github.com/Hochfrequenz/hf-apps-collection): the seed job's
-   `image:` tag and digest, and `AHB_DB_VERSION` on the application service. **Both, always.**
-   The image re-seeds the volume; `AHB_DB_VERSION` is what changes the application service's
-   definition, which is what makes `docker compose up -d` recreate its container. Without it
-   compose leaves a service whose definition is unchanged alone, and the running process keeps
-   its open file descriptor on the replaced database — the deploy reports success while the app
-   serves the previous dataset. Merge, and let Dockhand redeploy.
-6. Verify on stage, then copy both lines into `stacks/ahb-tabellen/compose.yaml` to promote to
-   production.
+5. That workflow also deploys it to **stage** by itself: hf-apps-collection's _Deploy image_ opens a
+   PR that changes the seed job's `image:` and `AHB_DB_VERSION` on the application service
+   together, and merges itself. **Both, always** — the image re-seeds the volume, and
+   `AHB_DB_VERSION` changes the application service's definition, which is what makes compose
+   recreate its container. Without it the running process keeps its open file descriptor on the
+   replaced database, and the deploy reports success while the app serves the previous dataset.
+   The stacks mark `AHB_DB_VERSION` with `# follows-tag:`, so the deploy moves it with the image.
+6. Verify on stage, then promote to production by hand: hf-apps-collection → Actions → _Deploy
+   image_ with the tag and digest stage runs, _prerelease_ unticked. A database release never
+   reaches production by itself.
 
 Nothing is committed to this repository and no release of this application is required: the
 database and the code version independently.
@@ -377,11 +411,6 @@ The archive password (`SQLITE_AHB_DB_7Z_ARCHIVE_PASSWORD`, in the Hochfrequenz 1
 and the GitHub organization-wide secrets) is not used anywhere in this repository any more. The
 image is built upstream from the _unencrypted_ release artifact, so no password reaches a
 container that runs this image, and none is needed to deploy it.
-
-`infra/` is the exception, and deliberately so: the Pulumi program still declares
-`db_7z_archive_password` and injects `DB_7Z_ARCHIVE_PASSWORD` into the Azure App Service. Leave
-both in place. Removing the Pulumi secret breaks `pulumi up`, and the Azure deployment is retired
-in its own change — see the note below.
 
 The `xml-migs-and-ahbs` package on GHCR holds the database unencrypted and **must be private**, for the same
 reason this application's image is: the underlying XML is paid for. The publishing workflow

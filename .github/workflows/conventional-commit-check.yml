@@ -14,6 +14,7 @@ jobs:
           task_types: '["feat","fix","refactor","docs","perf","style","test","chore","ci","revert","build","wip","deps","security","infra"]'
           # Dependabot's GITHUB_TOKEN is always read-only on pull_request events, so adding the
           # label failed every Dependabot PR with "Resource not accessible by integration".
-          # The title is still validated; only the labelling is skipped for Dependabot.
-          add_label: ${{ github.event.pull_request.user.login != 'dependabot[bot]' }}
+          # The same holds for pull requests from forks.
+          # The title is still validated; only the labelling is skipped for both.
+          add_label: ${{ github.event.pull_request.user.login != 'dependabot[bot]' && github.event.pull_request.head.repo.full_name == github.repository }}
           custom_labels: '{"feat": "feature", "fix": "fix", "docs": "documentation", "test": "test", "ci": "CI/CD", "refactor": "refactor", "perf": "performance", "chore": "chore", "revert": "revert", "build": "build", "wip": "WIP", "deps": "dependencies", "security": "security", "infra": "infrastructure"}'

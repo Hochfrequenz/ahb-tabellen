@@ -9,8 +9,7 @@ import { Subject, takeUntil } from 'rxjs';
 import { PageEvent } from '@angular/material/paginator';
 import { Sort } from '@angular/material/sort';
 import { SearchFilters, SortRule } from '../../../../core/api/models';
-import { SearchService } from '../../services/search.service';
-import { SearchQueryResponse } from '../../../../core/api/models';
+import { SearchResults, SearchService } from '../../services/search.service';
 import { SearchTableComponent } from '../../components/search-table/search-table.component';
 import { SearchFiltersComponent } from '../../components/search-filters/search-filters.component';
 import { HeaderComponent } from '../../../../shared/components/header/header.component';
@@ -41,7 +40,7 @@ export class SearchPageComponent implements OnInit, OnDestroy {
 
   private destroy$ = new Subject<void>();
 
-  searchResults: SearchQueryResponse | null = null;
+  searchResults: SearchResults | null = null;
   loading = false;
   error: string | null = null;
 

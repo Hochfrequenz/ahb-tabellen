@@ -1,0 +1,64 @@
+<div (focusout)="onFocusOut($event)">
+  <!--
+    Same box as the login/logout button next to it (rounded-full, pastell-rose, 16px, h-12 from lg, icon
+    w-5 h-5). Below lg it is as high as the menu button (h-10). Where the header has no room for the
+    word it is a square icon button; the name stays in aria-label.
+  -->
+  <button
+    #button
+    type="button"
+    [attr.aria-expanded]="open()"
+    [attr.aria-controls]="panelId"
+    [attr.aria-label]="label"
+    [attr.title]="label"
+    (click)="toggle()"
+    class="flex h-10 w-10 items-center justify-center rounded-full bg-hf-pastell-rose text-hf-weiches-schwarz text-[16px] focus-visible:outline-hidden focus-visible:ring-2 focus-visible:ring-hf-weiches-schwarz lg:h-12 lg:w-12 min-[92.5rem]:w-auto min-[92.5rem]:gap-2 min-[92.5rem]:px-5">
+    <img src="assets/companystylesheet/icons/ai.svg" alt="" aria-hidden="true" class="h-5 w-5" />
+    <span class="hidden min-[92.5rem]:inline">MCP</span>
+  </button>
+  <!-- `hidden` while closed, so aria-controls always has its target. -->
+  <div
+    [id]="panelId"
+    role="dialog"
+    [attr.aria-label]="label"
+    [hidden]="!open()"
+    class="absolute inset-x-4 top-full z-40 mt-2 space-y-3 rounded-lg border border-neutral-200 bg-white p-3 shadow-lg sm:inset-x-auto sm:right-0 sm:w-[26rem]">
+    <div class="flex items-center gap-3">
+      <code class="min-w-0 flex-1 break-all font-mono text-xs">{{ mcpUrl }}</code>
+      <app-copy-button [text]="mcpUrl" />
+    </div>
+    <div class="flex items-center gap-3">
+      <p class="min-w-0 flex-1 text-sm">{{ question }}</p>
+      <app-copy-button [text]="question" />
+    </div>
+    <nav aria-label="MCP-Server der Familie" class="flex gap-3 text-xs">
+      <p class="min-w-0 flex-1">
+        @for (m of family; track m.slug; let i = $index) {
+          <span>
+            @if (i > 0) {
+              <span aria-hidden="true"> · </span>
+            }
+            @if (m.slug === ownSlug) {
+              <span aria-current="page" class="font-semibold">{{ m.label }}</span>
+            } @else {
+              <a
+                [href]="m.infoUrl"
+                target="_blank"
+                rel="noopener noreferrer"
+                class="rounded underline {{ linkRing }}"
+                >{{ m.label }}</a
+              >
+            }
+          </span>
+        }
+      </p>
+      <a
+        [href]="infoPath"
+        target="_blank"
+        rel="noopener noreferrer"
+        class="shrink-0 self-end rounded font-medium underline {{ linkRing }}"
+        >Einrichten →</a
+      >
+    </nav>
+  </div>
+</div>
