@@ -1,6 +1,6 @@
 import { TestBed } from '@angular/core/testing';
-import { Subject, of, throwError } from 'rxjs';
-import { SearchQueryResponse } from '../../../core/api/models';
+import { Observable, Subject, of, throwError } from 'rxjs';
+import { SearchQueryRequest, SearchQueryResponse } from '../../../core/api/models';
 import { SearchService as ApiSearchService } from '../../../core/api/services/search.service';
 import { SearchResults, SearchService } from './search.service';
 
@@ -66,7 +66,7 @@ describe('SearchService', () => {
 
     service.updateQuery('y');
     jest.advanceTimersByTime(300);
-    expect(errors.at(-1)).toBe('boom');
+    expect(errors.at(-1)).toBe('Die Suche ist fehlgeschlagen. Bitte versuchen Sie es erneut.');
 
     service.updateQuery('z');
     jest.advanceTimersByTime(300);
@@ -74,5 +74,29 @@ describe('SearchService', () => {
     expect(responses.at(-1)).toEqual({ ...okResponse, q: 'z' });
     expect(errors.at(-1)).toBeNull();
     expect(responses[0]).toEqual({ ...emptyResponse, q: 'y' });
+  });
+
+  it('repeats the same search on retry', () => {
+    const searchAhbLines = jest.fn<Observable<SearchQueryResponse>, [{ body: SearchQueryRequest }]>(
+      () => of({ items: [], total: 0 })
+    );
+    TestBed.configureTestingModule({
+      providers: [{ provide: ApiSearchService, useValue: { searchAhbLines } }],
+    });
+    const service = TestBed.inject(SearchService);
+    service.searchResults$.subscribe();
+
+    service.updateQuery('abc');
+    service.updateSort([{ field: 'format', direction: 'desc' }]);
+    service.updateFilters({ format: { in: ['UTILMD'] } });
+    service.updatePage(3);
+    jest.advanceTimersByTime(300);
+    service.retry();
+    jest.advanceTimersByTime(300);
+
+    expect(searchAhbLines).toHaveBeenCalledTimes(2);
+    const [[first], [second]] = searchAhbLines.mock.calls;
+    expect(first.body).toMatchObject({ q: 'abc', page: 3 });
+    expect(second).toEqual(first);
   });
 });

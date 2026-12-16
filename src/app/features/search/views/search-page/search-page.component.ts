@@ -108,6 +108,10 @@ export class SearchPageComponent implements OnInit, OnDestroy {
     this.searchService.updateFilters(filters);
   }
 
+  onRetry(): void {
+    this.searchService.retry();
+  }
+
   onClearFilters(): void {
     this.searchService.clearFilters();
   }
