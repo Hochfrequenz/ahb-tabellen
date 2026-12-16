@@ -9,6 +9,7 @@ import {
   inject,
 } from '@angular/core';
 
+import { NgTemplateOutlet } from '@angular/common';
 import { Router } from '@angular/router';
 import { MatTableModule, MatTableDataSource } from '@angular/material/table';
 import { MatPaginatorModule, MatPaginator, PageEvent } from '@angular/material/paginator';
@@ -26,7 +27,14 @@ export interface HighlightPart {
   selector: 'app-search-table',
   templateUrl: './search-table.component.html',
   styleUrls: ['./search-table.component.scss'],
-  imports: [MatTableModule, MatPaginatorModule, MatSortModule, MatButtonModule, MatIconModule],
+  imports: [
+    MatTableModule,
+    MatPaginatorModule,
+    MatSortModule,
+    MatButtonModule,
+    MatIconModule,
+    NgTemplateOutlet,
+  ],
   changeDetection: ChangeDetectionStrategy.Eager,
   standalone: true,
 })

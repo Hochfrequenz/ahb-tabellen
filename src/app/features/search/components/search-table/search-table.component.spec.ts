@@ -232,12 +232,20 @@ describe('SearchTableComponent template', () => {
 
   const render = (query: string, description: string) => {
     fixture.componentRef.setInput('data', [
-      { format_version: 'FV2510', pruefidentifikator: '11001', description } as SearchItem,
+      {
+        format_version: 'FV2510',
+        pruefidentifikator: '11001',
+        description,
+        bedingung: 'Muss [1] U [2]',
+        direction: [
+          { sender: 'LF', empfaenger: 'MSB' },
+          { sender: 'MSB', empfaenger: 'NB' },
+        ],
+      },
     ]);
     fixture.componentRef.setInput('query', query);
     fixture.detectChanges();
-    // the description cell is the only mat-cell with whitespace-pre-wrap
-    return fixture.nativeElement.querySelector('mat-cell.whitespace-pre-wrap') as HTMLElement;
+    return fixture.nativeElement.querySelector('mat-cell.mat-column-description') as HTMLElement;
   };
 
   beforeEach(async () => {
@@ -263,5 +271,34 @@ describe('SearchTableComponent template', () => {
   it('adds no whitespace around the cell text in pre-wrap cells', () => {
     const cell = render('bc', 'aBc');
     expect(cell.textContent).toBe('aBc');
+  });
+
+  it('keeps the pieces of each cell in one flex item and preserves spaces around the match', () => {
+    render('[1]', 'Text [1] danach');
+    const cells = fixture.nativeElement.querySelectorAll('mat-cell') as NodeListOf<HTMLElement>;
+    expect(cells).toHaveLength(fixture.componentInstance.displayedColumns.length);
+    for (const cell of cells) {
+      expect(cell.children).toHaveLength(1);
+      expect(Array.from(cell.childNodes).filter(node => node.nodeType === Node.TEXT_NODE)).toEqual(
+        []
+      );
+    }
+
+    const condition = fixture.nativeElement.querySelector('mat-cell.mat-column-bedingung');
+    expect(condition.firstElementChild.textContent).toBe('Muss [1] U [2]');
+    expect(condition.firstElementChild.querySelector('mark').textContent).toBe('[1]');
+  });
+
+  it('keeps the Prüfidentifikator in one flex item beside its icon', () => {
+    render('100', '');
+    const button = fixture.nativeElement.querySelector(
+      'mat-cell.mat-column-pruefidentifikator button'
+    );
+    expect(Array.from(button.children, (child: Element) => child.localName)).toEqual([
+      'span',
+      'mat-icon',
+    ]);
+    expect(button.firstElementChild.textContent).toBe('11001');
+    expect(button.firstElementChild.querySelector('mark').textContent).toBe('100');
   });
 });

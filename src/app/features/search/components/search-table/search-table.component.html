@@ -8,13 +8,11 @@
     <ng-container matColumnDef="format_version">
       <mat-header-cell *matHeaderCellDef mat-sort-header>Formatversion</mat-header-cell>
       <mat-cell *matCellDef="let row">
-        @for (part of highlightParts(formatCellValue(row.format_version)); track $index) {
-          @if (part.match) {
-            <mark class="bg-yellow-200 text-inherit rounded-sm">{{ part.text }}</mark>
-          } @else {
-            {{ part.text }}
-          }
-        }
+        <ng-container
+          *ngTemplateOutlet="
+            highlightedText;
+            context: { $implicit: formatCellValue(row.format_version) }
+          " />
       </mat-cell>
     </ng-container>
 
@@ -22,13 +20,11 @@
     <ng-container matColumnDef="format">
       <mat-header-cell *matHeaderCellDef mat-sort-header>Format</mat-header-cell>
       <mat-cell *matCellDef="let row">
-        @for (part of highlightParts(formatCellValue(row.format)); track $index) {
-          @if (part.match) {
-            <mark class="bg-yellow-200 text-inherit rounded-sm">{{ part.text }}</mark>
-          } @else {
-            {{ part.text }}
-          }
-        }
+        <ng-container
+          *ngTemplateOutlet="
+            highlightedText;
+            context: { $implicit: formatCellValue(row.format) }
+          " />
       </mat-cell>
     </ng-container>
 
@@ -44,13 +40,11 @@
               'Navigate to AHB table for ' + formatCellValue(row.pruefidentifikator)
             "
             tabindex="0">
-            @for (part of highlightParts(formatCellValue(row.pruefidentifikator)); track $index) {
-              @if (part.match) {
-                <mark class="bg-yellow-200 text-inherit rounded-sm">{{ part.text }}</mark>
-              } @else {
-                {{ part.text }}
-              }
-            }
+            <ng-container
+              *ngTemplateOutlet="
+                highlightedText;
+                context: { $implicit: formatCellValue(row.pruefidentifikator) }
+              " />
             <mat-icon
               class="text-base w-4 h-4 opacity-70"
               fontSet="mdi"
@@ -59,13 +53,11 @@
         }
         @if (!row.pruefidentifikator) {
           <span class="block px-3 py-2 text-gray-500 italic">
-            @for (part of highlightParts(formatCellValue(row.pruefidentifikator)); track $index) {
-              @if (part.match) {
-                <mark class="bg-yellow-200 text-inherit rounded-sm">{{ part.text }}</mark>
-              } @else {
-                {{ part.text }}
-              }
-            }
+            <ng-container
+              *ngTemplateOutlet="
+                highlightedText;
+                context: { $implicit: formatCellValue(row.pruefidentifikator) }
+              " />
           </span>
         }
       </mat-cell>
@@ -75,13 +67,11 @@
     <ng-container matColumnDef="description">
       <mat-header-cell *matHeaderCellDef mat-sort-header>Beschreibung</mat-header-cell>
       <mat-cell *matCellDef="let row" class="max-w-[200px] break-words whitespace-pre-wrap">
-        @for (part of highlightParts(formatCellValue(row.description)); track $index) {
-          @if (part.match) {
-            <mark class="bg-yellow-200 text-inherit rounded-sm">{{ part.text }}</mark>
-          } @else {
-            <span>{{ part.text }}</span>
-          }
-        }
+        <ng-container
+          *ngTemplateOutlet="
+            highlightedText;
+            context: { $implicit: formatCellValue(row.description) }
+          " />
       </mat-cell>
     </ng-container>
 
@@ -89,13 +79,11 @@
     <ng-container matColumnDef="segmentgroup_key">
       <mat-header-cell *matHeaderCellDef mat-sort-header>Segmentgruppe</mat-header-cell>
       <mat-cell *matCellDef="let row">
-        @for (part of highlightParts(formatCellValue(row.segmentgroup_key)); track $index) {
-          @if (part.match) {
-            <mark class="bg-yellow-200 text-inherit rounded-sm">{{ part.text }}</mark>
-          } @else {
-            {{ part.text }}
-          }
-        }
+        <ng-container
+          *ngTemplateOutlet="
+            highlightedText;
+            context: { $implicit: formatCellValue(row.segmentgroup_key) }
+          " />
       </mat-cell>
     </ng-container>
 
@@ -103,13 +91,11 @@
     <ng-container matColumnDef="segment_code">
       <mat-header-cell *matHeaderCellDef mat-sort-header>Segmentcode</mat-header-cell>
       <mat-cell *matCellDef="let row">
-        @for (part of highlightParts(formatCellValue(row.segment_code)); track $index) {
-          @if (part.match) {
-            <mark class="bg-yellow-200 text-inherit rounded-sm">{{ part.text }}</mark>
-          } @else {
-            {{ part.text }}
-          }
-        }
+        <ng-container
+          *ngTemplateOutlet="
+            highlightedText;
+            context: { $implicit: formatCellValue(row.segment_code) }
+          " />
       </mat-cell>
     </ng-container>
 
@@ -117,13 +103,11 @@
     <ng-container matColumnDef="data_element">
       <mat-header-cell *matHeaderCellDef mat-sort-header>Datenelement</mat-header-cell>
       <mat-cell *matCellDef="let row">
-        @for (part of highlightParts(formatDataElement(row.data_element)); track $index) {
-          @if (part.match) {
-            <mark class="bg-yellow-200 text-inherit rounded-sm">{{ part.text }}</mark>
-          } @else {
-            {{ part.text }}
-          }
-        }
+        <ng-container
+          *ngTemplateOutlet="
+            highlightedText;
+            context: { $implicit: formatDataElement(row.data_element) }
+          " />
       </mat-cell>
     </ng-container>
 
@@ -131,13 +115,11 @@
     <ng-container matColumnDef="qualifier">
       <mat-header-cell *matHeaderCellDef mat-sort-header>Qualifier</mat-header-cell>
       <mat-cell *matCellDef="let row">
-        @for (part of highlightParts(formatCellValue(row.qualifier)); track $index) {
-          @if (part.match) {
-            <mark class="bg-yellow-200 text-inherit rounded-sm">{{ part.text }}</mark>
-          } @else {
-            {{ part.text }}
-          }
-        }
+        <ng-container
+          *ngTemplateOutlet="
+            highlightedText;
+            context: { $implicit: formatCellValue(row.qualifier) }
+          " />
       </mat-cell>
     </ng-container>
 
@@ -145,13 +127,11 @@
     <ng-container matColumnDef="line_ahb_status">
       <mat-header-cell *matHeaderCellDef mat-sort-header>AHB-Status</mat-header-cell>
       <mat-cell *matCellDef="let row" class="max-w-[150px] break-words">
-        @for (part of highlightParts(formatCellValue(row.line_ahb_status)); track $index) {
-          @if (part.match) {
-            <mark class="bg-yellow-200 text-inherit rounded-sm">{{ part.text }}</mark>
-          } @else {
-            {{ part.text }}
-          }
-        }
+        <ng-container
+          *ngTemplateOutlet="
+            highlightedText;
+            context: { $implicit: formatCellValue(row.line_ahb_status) }
+          " />
       </mat-cell>
     </ng-container>
 
@@ -159,13 +139,11 @@
     <ng-container matColumnDef="line_name">
       <mat-header-cell *matHeaderCellDef mat-sort-header>Zeilenname</mat-header-cell>
       <mat-cell *matCellDef="let row" class="max-w-[200px] break-words whitespace-pre-wrap">
-        @for (part of highlightParts(formatCellValue(row.line_name)); track $index) {
-          @if (part.match) {
-            <mark class="bg-yellow-200 text-inherit rounded-sm">{{ part.text }}</mark>
-          } @else {
-            <span>{{ part.text }}</span>
-          }
-        }
+        <ng-container
+          *ngTemplateOutlet="
+            highlightedText;
+            context: { $implicit: formatCellValue(row.line_name) }
+          " />
       </mat-cell>
     </ng-container>
 
@@ -173,13 +151,11 @@
     <ng-container matColumnDef="bedingung">
       <mat-header-cell *matHeaderCellDef mat-sort-header>Bedingung</mat-header-cell>
       <mat-cell *matCellDef="let row" class="max-w-[200px] break-words whitespace-pre-wrap">
-        @for (part of highlightParts(formatCellValue(row.bedingung)); track $index) {
-          @if (part.match) {
-            <mark class="bg-yellow-200 text-inherit rounded-sm">{{ part.text }}</mark>
-          } @else {
-            <span>{{ part.text }}</span>
-          }
-        }
+        <ng-container
+          *ngTemplateOutlet="
+            highlightedText;
+            context: { $implicit: formatCellValue(row.bedingung) }
+          " />
       </mat-cell>
     </ng-container>
 
@@ -189,17 +165,13 @@
         >Richtung</mat-header-cell
       >
       <mat-cell *matCellDef="let row" class="flex flex-col items-start text-left">
-        @for (dir of formatDirection(row.direction); track $index) {
-          <div>
-            @for (part of highlightParts(dir); track $index) {
-              @if (part.match) {
-                <mark class="bg-yellow-200 text-inherit rounded-sm">{{ part.text }}</mark>
-              } @else {
-                {{ part.text }}
-              }
-            }
-          </div>
-        }
+        <div class="min-w-0">
+          @for (dir of formatDirection(row.direction); track $index) {
+            <div>
+              <ng-container *ngTemplateOutlet="highlightedText; context: { $implicit: dir }" />
+            </div>
+          }
+        </div>
       </mat-cell>
     </ng-container>
 
@@ -217,3 +189,15 @@
     class="bg-gray-50 border-t border-gray-300">
   </mat-paginator>
 </div>
+
+<ng-template #highlightedText let-value>
+  <span class="min-w-0">
+    @for (part of highlightParts(value); track $index) {
+      @if (part.match) {
+        <mark class="bg-yellow-200 text-inherit rounded-sm">{{ part.text }}</mark>
+      } @else {
+        <ng-container>{{ part.text }}</ng-container>
+      }
+    }
+  </span>
+</ng-template>
