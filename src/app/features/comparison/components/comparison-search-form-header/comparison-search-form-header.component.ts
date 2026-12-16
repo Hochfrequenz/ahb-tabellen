@@ -6,6 +6,7 @@ import {
   output,
   effect,
   signal,
+  untracked,
   ChangeDetectionStrategy,
 } from '@angular/core';
 import {
@@ -22,7 +23,7 @@ import { takeUntilDestroyed } from '@angular/core/rxjs-interop';
 
 import { MatProgressSpinnerModule } from '@angular/material/progress-spinner';
 import { PrufidentifikatorenService } from '../../../../core/api';
-import { forkJoin, map } from 'rxjs';
+import { Subscription, forkJoin, map } from 'rxjs';
 
 @Component({
   selector: 'app-comparison-search-form-header',
@@ -53,6 +54,9 @@ export class ComparisonSearchFormHeaderComponent {
   formatVersions: string[] = [];
   validationError = signal<string | null>(null);
   isValidating = signal<boolean>(false);
+  private validation?: Subscription;
+  /** The Prüfi the user typed before both format versions were known (issue #1165). */
+  private pruefiAwaitingVersions: string | null = null;
 
   headerSearchForm = new FormGroup({
     formatVersionOld: new FormControl('', Validators.required),
@@ -106,6 +110,7 @@ export class ComparisonSearchFormHeaderComponent {
           { emitEvent: false }
         );
       }
+      untracked(() => this.navigateIfAwaitingVersions());
     });
 
     effect(() => {
@@ -120,12 +125,14 @@ export class ComparisonSearchFormHeaderComponent {
           { emitEvent: false }
         );
       }
+      untracked(() => this.navigateIfAwaitingVersions());
     });
 
     effect(() => {
       const newPruefi = this.pruefi();
       if (newPruefi && newPruefi !== this.headerSearchForm.get('pruefi')?.value) {
         this.headerSearchForm.patchValue({ pruefi: newPruefi }, { emitEvent: false });
+        this.pruefiAwaitingVersions = null;
       }
     });
 
@@ -143,6 +150,8 @@ export class ComparisonSearchFormHeaderComponent {
     });
 
     this.headerSearchForm.get('pruefi')?.valueChanges.subscribe(value => {
+      this.cancelValidation();
+      this.pruefiAwaitingVersions = null;
       if (value) {
         this.pruefiChange.emit(value);
         if (this.navigateOnSubmit()) {
@@ -157,8 +166,21 @@ export class ComparisonSearchFormHeaderComponent {
     const fvNew = this.headerSearchForm.value.formatVersionNew;
 
     // Navigate if we have all required values (pruefi must be 5 digits)
-    if (pruefi?.match(/^\d{5}$/) && fvOld && fvNew) {
-      this.validateAndNavigate(pruefi, fvOld, fvNew);
+    if (pruefi?.match(/^\d{5}$/)) {
+      if (fvOld && fvNew) {
+        this.validateAndNavigate(pruefi, fvOld, fvNew);
+      } else {
+        this.pruefiAwaitingVersions = pruefi;
+      }
+    }
+  }
+
+  private navigateIfAwaitingVersions(): void {
+    const pruefi = this.pruefiAwaitingVersions;
+    if (pruefi) {
+      this.pruefiAwaitingVersions = null;
+      // waits again if one of the two versions is still missing
+      this.navigateToComparison(pruefi);
     }
   }
 
@@ -171,7 +193,7 @@ export class ComparisonSearchFormHeaderComponent {
     // because no such endpoint currently exists in the API. The pruefi lists are relatively small
     // (~200-300 entries per format version) and are likely already cached by the browser from
     // the pruefi-input autocomplete, so the performance impact is minimal.
-    forkJoin({
+    this.validation = forkJoin({
       oldVersionPruefis: this.prufidentifikatorenService
         .getPruefis({ 'format-version': fvOld })
         .pipe(map(pruefis => pruefis.map(p => p.pruefidentifikator))),
@@ -221,6 +243,12 @@ export class ComparisonSearchFormHeaderComponent {
           this.setValidationError('Ein Fehler ist bei der Validierung aufgetreten.');
         },
       });
+  }
+
+  /** Only the last input counts: a late response must not navigate to an earlier one (issue #1165). */
+  private cancelValidation(): void {
+    this.validation?.unsubscribe();
+    this.isValidating.set(false);
   }
 
   private setValidationError(error: string | null): void {

@@ -3,7 +3,7 @@ import { ComparisonSearchFormHeaderComponent } from './comparison-search-form-he
 import { FormatVersionCacheService } from '../../../search/services/format-version-cache.service';
 import { PrufidentifikatorenService } from '../../../../core/api';
 import { Router } from '@angular/router';
-import { of, throwError } from 'rxjs';
+import { Subject, of, throwError } from 'rxjs';
 import { NoopAnimationsModule } from '@angular/platform-browser/animations';
 import { provideHttpClient } from '@angular/common/http';
 import { provideHttpClientTesting } from '@angular/common/http/testing';
@@ -424,5 +424,93 @@ describe('ComparisonSearchFormHeaderComponent', () => {
       expect(validationErrorChangeSpy).not.toHaveBeenCalledWith(expect.stringContaining('Fehler'));
       expect(validationErrorChangeSpy).not.toHaveBeenCalledWith(expect.stringContaining('weder'));
     }));
+  });
+
+  describe('late responses (issue #1165)', () => {
+    const typePruefi = (value: string) => {
+      const input = fixture.nativeElement.querySelector('#pruefi-input') as HTMLInputElement;
+      input.value = value;
+      input.dispatchEvent(new Event('input'));
+      fixture.detectChanges();
+    };
+    const setVersions = () => {
+      fixture.componentRef.setInput('formatVersionOld', 'FV2410');
+      fixture.componentRef.setInput('formatVersionNew', 'FV2504');
+      fixture.detectChanges();
+    };
+
+    it('navigates once when the versions arrive after the pruefi was typed', () => {
+      fixture.detectChanges();
+      typePruefi('12345');
+      expect(mockRouter.navigate).not.toHaveBeenCalled();
+
+      setVersions();
+      fixture.componentRef.setInput('formatVersionOld', 'FV2404');
+      fixture.detectChanges();
+
+      expect(mockRouter.navigate).toHaveBeenCalledTimes(1);
+      expect(mockRouter.navigate).toHaveBeenCalledWith(['/compare', '12345'], {
+        queryParams: { 'fv-old': 'FV2410', 'fv-new': 'FV2504' },
+      });
+    });
+
+    it('does not navigate when the typed pruefi is incomplete again once the versions arrive', () => {
+      fixture.detectChanges();
+      typePruefi('12345');
+      typePruefi('1234');
+      setVersions();
+
+      expect(mockRouter.navigate).not.toHaveBeenCalled();
+    });
+
+    it('does not navigate when pruefi and versions only come from the inputs', () => {
+      fixture.componentRef.setInput('pruefi', '12345');
+      fixture.detectChanges();
+      setVersions();
+
+      expect(mockRouter.navigate).not.toHaveBeenCalled();
+    });
+
+    it('does not navigate by itself when navigateOnSubmit is false', () => {
+      fixture.componentRef.setInput('navigateOnSubmit', false);
+      fixture.detectChanges();
+      typePruefi('12345');
+      setVersions();
+
+      expect(mockRouter.navigate).not.toHaveBeenCalled();
+    });
+
+    it('only navigates to the last entered pruefi when validations overlap', () => {
+      setVersions();
+      const first$ = new Subject<typeof mockPruefis>();
+      const second$ = new Subject<typeof mockPruefis>();
+      mockPrufidentifikatorenService.getPruefis.mockReturnValue(first$);
+      typePruefi('11001');
+      mockPrufidentifikatorenService.getPruefis.mockReturnValue(second$);
+      typePruefi('12345');
+
+      second$.next(mockPruefis);
+      second$.complete();
+      first$.next(mockPruefis);
+      first$.complete();
+
+      expect(mockRouter.navigate).toHaveBeenCalledTimes(1);
+      expect(mockRouter.navigate).toHaveBeenCalledWith(['/compare', '12345'], expect.anything());
+    });
+
+    it('drops a running validation when the pruefi becomes incomplete', () => {
+      setVersions();
+      const response$ = new Subject<typeof mockPruefis>();
+      mockPrufidentifikatorenService.getPruefis.mockReturnValue(response$);
+      typePruefi('11001');
+      expect(component.isValidating()).toBe(true);
+      typePruefi('1100');
+      expect(component.isValidating()).toBe(false);
+
+      response$.next(mockPruefis);
+      response$.complete();
+
+      expect(mockRouter.navigate).not.toHaveBeenCalled();
+    });
   });
 });
