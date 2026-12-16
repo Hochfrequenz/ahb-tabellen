@@ -1,11 +1,21 @@
 import { AhbPageComponent } from './ahb-page.component';
 import { MockBuilder, MockRender, ngMocks } from 'ng-mocks';
-import { AhbMigLinks, AhbService, MigService } from '../../../../core/api';
-import { ActivatedRoute, Router } from '@angular/router';
-import { of, throwError } from 'rxjs';
+import {
+  AhbMigLinks,
+  AhbService,
+  FormatVersionsService,
+  MigService,
+  PrufidentifikatorenService,
+} from '../../../../core/api';
+import { ActivatedRoute, NavigationStart, provideRouter, Router } from '@angular/router';
+import { of, Subject, throwError } from 'rxjs';
 import { AhbTableComponent } from '../../components/ahb-table/ahb-table.component';
-import { signal, computed } from '@angular/core';
+import { Component, signal, computed } from '@angular/core';
 import { environment } from '../../../../environments/environment';
+import { TestBed } from '@angular/core/testing';
+import { RouterTestingHarness } from '@angular/router/testing';
+import { HeaderComponent } from '../../../../shared/components/header/header.component';
+import { AHB_ROUTES } from '../../ahb.routes';
 
 describe('AhbPageComponent', () => {
   let mockRouter: { navigate: jest.Mock };
@@ -155,7 +165,9 @@ describe('AhbPageComponent', () => {
 
     component.onFormatVersionChange('FV2410');
 
-    expect(navigateSpy).toHaveBeenCalledWith(['/ahb', 'FV2410', '123']);
+    expect(navigateSpy).toHaveBeenCalledWith(['/ahb', 'FV2410', '123'], {
+      queryParamsHandling: 'preserve',
+    });
   });
 
   it.each(['44096', '44097'])(
@@ -220,5 +232,64 @@ describe('AhbPageComponent', () => {
         );
       });
     });
+  });
+});
+
+@Component({ selector: 'app-header', template: '<ng-content />' })
+class ProjectedHeaderComponent {}
+
+describe('AHB page navigation', () => {
+  it('keeps the search URL after the version selectors load and on manual navigation', async () => {
+    const versions = new Subject<string[]>();
+    TestBed.configureTestingModule({
+      providers: [
+        provideRouter([{ path: 'ahb', children: AHB_ROUTES }]),
+        {
+          provide: AhbService,
+          useValue: {
+            getAhb$Json: jest.fn(({ pruefi }) =>
+              of({ meta: { pruefidentifikator: pruefi }, lines: [] })
+            ),
+          },
+        },
+        { provide: FormatVersionsService, useValue: { getFormatVersions: () => versions } },
+        { provide: PrufidentifikatorenService, useValue: { getPruefis: () => of([]) } },
+        { provide: MigService, useValue: { getAhbMigLinks: () => of(null) } },
+      ],
+    });
+    TestBed.overrideComponent(AhbPageComponent, {
+      remove: { imports: [HeaderComponent] },
+      add: { imports: [ProjectedHeaderComponent] },
+    });
+
+    const initialUrl = '/ahb/FV2310/55001?query=foo';
+    const harness = await RouterTestingHarness.create(initialUrl);
+    const router = TestBed.inject(Router);
+    const navigations: string[] = [];
+    router.events.subscribe(event => {
+      if (event instanceof NavigationStart) navigations.push(event.url);
+    });
+
+    versions.next(['FV2310', 'FV2404']);
+    versions.complete();
+    harness.detectChanges();
+    await harness.fixture.whenStable();
+    expect(navigations).toEqual([]);
+    expect(router.url).toBe(initialUrl);
+
+    const select = harness.routeNativeElement?.querySelector('app-format-version-select select');
+    expect(select).toBeInstanceOf(HTMLSelectElement);
+    (select as HTMLSelectElement).value = 'FV2404';
+    select?.dispatchEvent(new Event('change'));
+    await harness.fixture.whenStable();
+    expect(router.url).toBe('/ahb/FV2404/55001?query=foo');
+
+    const input = harness.routeNativeElement?.querySelector('app-pruefi-input input');
+    expect(input).toBeInstanceOf(HTMLInputElement);
+    (input as HTMLInputElement).value = '55002';
+    input?.dispatchEvent(new Event('input'));
+    await harness.fixture.whenStable();
+    expect(router.url).toBe('/ahb/FV2404/55002?query=foo');
+    expect(navigations).toEqual(['/ahb/FV2404/55001?query=foo', '/ahb/FV2404/55002?query=foo']);
   });
 });

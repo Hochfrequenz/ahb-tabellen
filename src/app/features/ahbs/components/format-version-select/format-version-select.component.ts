@@ -39,7 +39,7 @@ export class FormatVersionSelectComponent implements ControlValueAccessor, OnIni
   public onChange?: (formatVersion: string | null) => void;
 
   ngOnInit(): void {
-    this.control.disable();
+    this.control.disable({ emitEvent: false });
     this.formatVersions$ = this.formatVersionsService.getFormatVersions().pipe(
       map(versions =>
         versions.map(v => ({
@@ -49,13 +49,9 @@ export class FormatVersionSelectComponent implements ControlValueAccessor, OnIni
       ),
       tap(() => {
         if (!this.control.value) {
-          const defaultVersion = getCurrentEdifactFormatVersion();
-          this.control.setValue(defaultVersion);
-          if (this.onChange) {
-            this.onChange(defaultVersion);
-          }
+          this.control.setValue(getCurrentEdifactFormatVersion());
         }
-        this.control.enable();
+        this.control.enable({ emitEvent: false });
       })
     );
 
@@ -68,7 +64,7 @@ export class FormatVersionSelectComponent implements ControlValueAccessor, OnIni
   }
 
   writeValue(formatVersion: string): void {
-    this.control.setValue(formatVersion);
+    this.control.setValue(formatVersion, { emitEvent: false });
   }
 
   registerOnChange(fn: (formatVersion: string | null) => void): void {
@@ -81,9 +77,9 @@ export class FormatVersionSelectComponent implements ControlValueAccessor, OnIni
 
   setDisabledState?(isDisabled: boolean): void {
     if (isDisabled) {
-      this.control.disable();
+      this.control.disable({ emitEvent: false });
     } else {
-      this.control.enable();
+      this.control.enable({ emitEvent: false });
     }
   }
 

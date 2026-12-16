@@ -179,11 +179,15 @@ export class AhbPageComponent implements OnInit, OnDestroy {
   }
 
   onFormatVersionChange(newFormatVersion: string) {
-    this.router.navigate(['/ahb', newFormatVersion, this.pruefi()]);
+    this.router.navigate(['/ahb', newFormatVersion, this.pruefi()], {
+      queryParamsHandling: 'preserve',
+    });
   }
 
   onPruefiChange(newPruefi: string) {
-    this.router.navigate(['/ahb', this.formatVersion(), newPruefi]);
+    this.router.navigate(['/ahb', this.formatVersion(), newPruefi], {
+      queryParamsHandling: 'preserve',
+    });
   }
 
   triggerSearch(query: string | undefined) {
