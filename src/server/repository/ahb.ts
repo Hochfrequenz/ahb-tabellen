@@ -39,6 +39,9 @@ export interface SearchFilterCondition {
   isNotNull?: boolean;
 }
 
+/** Largest page the search returns; a larger `pageSize` is capped to it by the repository. */
+export const MAX_SEARCH_PAGE_SIZE = 200;
+
 export interface SearchPayload {
   page: number;
   pageSize: number;
@@ -348,7 +351,7 @@ export default class AHBRepository {
     }
 
     // Pagination
-    const pageSize = Math.min(Math.max(payload.pageSize || 25, 1), 200);
+    const pageSize = Math.min(Math.max(payload.pageSize || 25, 1), MAX_SEARCH_PAGE_SIZE);
     const page = Math.max(payload.page || 1, 1);
     qb.skip((page - 1) * pageSize).take(pageSize);
 

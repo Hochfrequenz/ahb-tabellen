@@ -3,6 +3,7 @@ import { InMemoryTransport } from '@modelcontextprotocol/sdk/inMemory.js';
 import { buildMcpServer } from './server';
 import { MCP_TOOL_NAMES } from './tools';
 import { McpServices } from './services';
+import { MAX_SEARCH_PAGE_SIZE } from '../repository/ahb';
 import { ValidationError } from '../infrastructure/errors';
 
 interface CallResult {
@@ -187,6 +188,31 @@ describe('MCP server (in-memory integration)', () => {
         arguments: { formatVersion: 'FV2410', pruefi: '11001' },
       })) as CallResult;
       expect(parse(result)).toEqual(expect.objectContaining({ meta: {}, lines: [line] }));
+    });
+
+    it('search_ahb_lines documents and enforces the same maximum pageSize as the repository', async () => {
+      const tools = await client.listTools();
+      const schema = tools.tools.find(t => t.name === 'search_ahb_lines')
+        ?.inputSchema as unknown as {
+        properties: { pageSize: { maximum: number; description: string } };
+      };
+      expect(MAX_SEARCH_PAGE_SIZE).toBe(200);
+      expect(schema.properties.pageSize.maximum).toBe(MAX_SEARCH_PAGE_SIZE);
+      expect(schema.properties.pageSize.description).toContain(`1–${MAX_SEARCH_PAGE_SIZE}`);
+
+      services.ahb.searchAhbLines.mockResolvedValue({ items: [], total: 0 });
+      const ok = (await client.callTool({
+        name: 'search_ahb_lines',
+        arguments: { q: '', page: 1, pageSize: MAX_SEARCH_PAGE_SIZE, sort: [] },
+      })) as CallResult;
+      expect(ok.isError).toBeFalsy();
+      services.ahb.searchAhbLines.mockClear();
+      const tooBig = (await client.callTool({
+        name: 'search_ahb_lines',
+        arguments: { q: '', page: 1, pageSize: MAX_SEARCH_PAGE_SIZE + 1, sort: [] },
+      })) as CallResult;
+      expect(tooBig.isError).toBe(true);
+      expect(services.ahb.searchAhbLines).not.toHaveBeenCalled();
     });
 
     it('search_ahb_lines forwards the validated payload', async () => {
