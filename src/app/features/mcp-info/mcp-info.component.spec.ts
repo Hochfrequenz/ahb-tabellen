@@ -82,10 +82,9 @@ describe('McpInfoComponent', () => {
     }
   });
 
-  it('contains neither ChatGPT, Codex nor registration', () => {
+  it('contains neither ChatGPT nor registration', () => {
     const html = el.innerHTML;
     expect(html).not.toMatch(/ChatGPT/i);
-    expect(html).not.toMatch(/Codex/i);
     expect(html).not.toMatch(/registration/i);
   });
 
@@ -131,11 +130,16 @@ describe('McpInfoComponent', () => {
     const code = switchTab(1);
     const vscode = switchTab(2);
     const opencode = switchTab(3);
+    const codex = switchTab(4);
     for (const e of MCP_FAMILY) {
       expect(code).toContain(`claude mcp add --transport http ${e.slug} ${e.mcpUrl}`);
       expect(vscode).toContain(e.mcpUrl);
       expect(opencode).toContain(e.mcpUrl);
     }
+    expect(codex.split('\n')).toEqual(
+      MCP_FAMILY.map(e => `codex mcp add ${e.slug} --url ${e.mcpUrl}`)
+    );
+    expect(codex).not.toContain('login');
     expect(JSON.parse(vscode).servers['ebd']).toEqual({
       type: 'http',
       url: 'https://ebd.hochfrequenz.app/mcp',
@@ -151,7 +155,7 @@ describe('McpInfoComponent', () => {
     Object.assign(navigator, { clipboard: { writeText } });
     let blocks = 0;
     for (const list of [1, 0]) {
-      for (let i = 0; i < 4; i++) {
+      for (let i = 0; i < 5; i++) {
         const tab = el.querySelectorAll('[role="tablist"]')[list].querySelectorAll('[role="tab"]')[
           i
         ];
@@ -174,19 +178,19 @@ describe('McpInfoComponent', () => {
         }
       }
     }
-    expect(blocks).toBe(3 + 4);
+    expect(blocks).toBe(4 + 1 + 3 + 1);
   });
 
-  it('has the four tab labels in both lists and exactly four Anleitung links', () => {
+  it('has the five tab labels in both lists and exactly five Anleitung links', () => {
     const lists = Array.from(el.querySelectorAll('[role="tablist"]'));
     expect(lists.map(l => l.getAttribute('aria-label'))).toEqual(['Einrichtung', 'Alle fünf']);
     for (const l of lists) {
       expect(
         Array.from(l.querySelectorAll('[role="tab"]')).map(t => t.textContent?.trim())
-      ).toEqual(['Claude', 'Claude Code', 'VS Code', 'opencode']);
+      ).toEqual(['Claude', 'Claude Code', 'VS Code', 'opencode', 'Codex']);
     }
     const anleitung: string[] = [];
-    for (let i = 0; i < 4; i++) {
+    for (let i = 0; i < 5; i++) {
       (lists[0].querySelectorAll('[role="tab"]')[i] as HTMLElement).click();
       fixture.detectChanges();
       const panel = el.querySelectorAll('[role="tabpanel"]')[0];
@@ -195,6 +199,7 @@ describe('McpInfoComponent', () => {
       expect(external[0].textContent?.trim()).toBe('Anleitung');
       anleitung.push(external[0].getAttribute('href')!);
     }
+    expect(anleitung[4]).toBe('https://developers.openai.com/codex/mcp');
     expect(anleitung.some(h => h.includes('modelcontextprotocol.io'))).toBe(false);
     (lists[1].querySelectorAll('[role="tab"]')[0] as HTMLElement).click();
     fixture.detectChanges();
@@ -204,6 +209,24 @@ describe('McpInfoComponent', () => {
       a => !family.contains(a) && a.textContent?.trim() !== 'Anleitung'
     );
     expect(other.filter(a => !a.closest('app-footer')).length).toBe(0);
+  });
+
+  it('shows exactly the two Codex commands for this server in the setup tab', () => {
+    (
+      el.querySelectorAll('[role="tablist"]')[0].querySelectorAll('[role="tab"]')[4] as HTMLElement
+    ).click();
+    fixture.detectChanges();
+    const panel = el.querySelectorAll('[role="tabpanel"]')[0];
+    const blocks = Array.from(panel.querySelectorAll('pre'));
+    // The test host (localhost) stands in for stage/preview: Codex must still get the production URL.
+    const prodUrl = MCP_FAMILY.find(e => e.slug === OWN_SLUG)!.mcpUrl;
+    expect(prodUrl).not.toBe(component.mcpUrl);
+    expect(blocks.length).toBe(1);
+    expect(blocks[0].textContent).toBe(
+      `codex mcp add ${OWN_SLUG} --url ${prodUrl}\ncodex mcp login ${OWN_SLUG}`
+    );
+    expect(panel.textContent).toContain('ohne abschließenden Schrägstrich');
+    expect(panel.innerHTML).not.toMatch(/oauth|callback/i);
   });
 
   it('puts the own URL with a copy button in the Claude setup tab', () => {
@@ -227,12 +250,12 @@ describe('McpInfoComponent', () => {
     press(0, 'ArrowRight');
     expect(tabs[1].getAttribute('aria-selected')).toBe('true');
     press(1, 'End');
-    expect(tabs[3].getAttribute('aria-selected')).toBe('true');
-    press(3, 'ArrowRight');
+    expect(tabs[4].getAttribute('aria-selected')).toBe('true');
+    press(4, 'ArrowRight');
     expect(tabs[0].getAttribute('aria-selected')).toBe('true');
     press(0, 'ArrowLeft');
-    expect(tabs[3].getAttribute('aria-selected')).toBe('true');
-    press(3, 'Home');
+    expect(tabs[4].getAttribute('aria-selected')).toBe('true');
+    press(4, 'Home');
     expect(tabs[0].getAttribute('aria-selected')).toBe('true');
   });
 });

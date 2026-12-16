@@ -109,6 +109,22 @@
               >
             </p>
           }
+          @case (4) {
+            <app-code-block [text]="codexOwn" />
+            <p class="text-xs md:text-sm mt-1 opacity-70">
+              Die Adresse genau so eintragen, ohne abschließenden Schrägstrich: Codex leitet daraus
+              seine Client-Kennung ab.
+            </p>
+            <p class="mt-2 text-xs md:text-sm">
+              <a
+                class="font-medium text-hf-dunkel-blau hover:underline"
+                target="_blank"
+                rel="noopener noreferrer"
+                href="https://developers.openai.com/codex/mcp"
+                >Anleitung</a
+              >
+            </p>
+          }
         }
       </app-tabs>
 
@@ -147,6 +163,9 @@
               <code class="font-mono">opencode.json</code>
             </p>
             <app-code-block [text]="opencodeAll" />
+          }
+          @case (4) {
+            <app-code-block [text]="codexAll" />
           }
         }
       </app-tabs>
