@@ -40,11 +40,33 @@
       [totalResults]="$safeNavigationMigration(table()?.markElements()?.length)" />
   </app-header>
 
+  @let result = ahbResult$ | async;
   <!-- Scrollable Content -->
-  @if (!errorOccurred) {
+  @if (isDvgwPruefi()) {
+    <div class="flex-1 flex items-center justify-center">
+      <app-dvgw-fallback-page class="w-11/12 max-w-4xl" [pruefi]="pruefi()" />
+    </div>
+  } @else if (result?.kind === 'not-found') {
+    <div class="flex-1 flex items-center justify-center">
+      <app-fallback-page
+        class="w-11/12 max-w-4xl"
+        [pruefi]="pruefi()"
+        [formatVersion]="formatVersion()" />
+    </div>
+  } @else if (result?.kind === 'error') {
+    <div class="flex-1 flex items-center justify-center">
+      <section
+        role="alert"
+        class="w-11/12 max-w-4xl rounded-lg bg-hf-grell-rose p-8 text-center text-hf-weiches-schwarz">
+        <h2 class="mb-4 text-2xl font-bold">Die AHB-Tabelle konnte nicht geladen werden.</h2>
+        <p>Prüfen Sie Formatversion und Prüfidentifikator oder versuchen Sie es später erneut.</p>
+      </section>
+    </div>
+  } @else {
     <div #scroll class="flex-1 overflow-auto relative bg-hf-pastell-rot pb-10">
       <!-- Metadata Section -->
-      @if (ahb$ | async; as ahb) {
+      @if (result?.kind === 'loaded') {
+        @let ahb = result.ahb;
         <div class="flex flex-col md:flex-row mb-10">
           <section class="pt-10 mx-5">
             <h2 class="border-b-2 inline-block border-hf-grell-rose pb-[12px] mb-[20px] uppercase">
@@ -89,11 +111,8 @@
             </div>
           </section>
         </div>
-      }
-      <!-- Table Section -->
-      @if (lines$ | async; as lines) {
         <app-ahb-table
-          [lines]="lines"
+          [lines]="ahb.lines"
           [highlight]="searchQuery()"
           [formatVersion]="formatVersion()"
           [pruefi]="pruefi()"
@@ -107,24 +126,6 @@
       }
       <!-- Solutions footer inside scroll: visible only on small screens -->
       <app-solutions-footer class="block md:hidden"></app-solutions-footer>
-    </div>
-  }
-
-  @if (errorOccurred) {
-    <div class="flex-1 flex items-center justify-center">
-      <!-- Show DVGW fallback page for specific Prüfidentifikatoren -->
-      @if (isDvgwPruefi()) {
-        <app-dvgw-fallback-page
-          class="w-11/12 max-w-4xl"
-          [pruefi]="pruefi()"></app-dvgw-fallback-page>
-      }
-      <!-- Show regular fallback page for other cases -->
-      @if (!isDvgwPruefi()) {
-        <app-fallback-page
-          class="w-11/12 max-w-4xl"
-          [pruefi]="pruefi()"
-          [formatVersion]="formatVersion()"></app-fallback-page>
-      }
     </div>
   }
 
