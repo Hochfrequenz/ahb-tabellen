@@ -22,7 +22,6 @@ src/server/data/
 .gitmodules
 .gitattributes
 .editorconfig
-.eslintrc.json
 eslint.config.mjs
 .nvmrc
 .prettierignore
