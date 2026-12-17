@@ -174,6 +174,10 @@ describe('MCP server (in-memory integration)', () => {
           app: 'https://ahb-tabellen.hochfrequenz.app/ahb/FV2410/11001',
           mako_prozesse: 'https://mako-prozesse.hochfrequenz.app/prozesse?pruefi=11001',
         },
+        link_templates: {
+          bedingungsbaum:
+            'https://bedingungsbaum.hochfrequenz.app/tree/?format_version=FV2410&format=UTILMD&expression={expression}',
+        },
       });
     });
 
@@ -256,7 +260,10 @@ describe('MCP server (in-memory integration)', () => {
         pruefi: undefined,
         limit: 50,
       });
-      expect(parse(result)).toEqual(usage);
+      expect(parse(result)).toEqual({
+        ...usage,
+        links: { app: 'https://ahb-tabellen.hochfrequenz.app/bedingung/FV2610/UTILMDS/931' },
+      });
 
       const { tools } = await client.listTools();
       const tool = tools.find(t => t.name === 'search_bedingung_usage');
@@ -265,6 +272,8 @@ describe('MCP server (in-memory integration)', () => {
       expect(tool?.description).toContain('truncated');
       expect(tool?.description).toContain('totalLines');
       expect(tool?.description).toContain('https://ahbicht.hochfrequenz.app/mcp');
+      expect(tool?.description).toContain('"links" object');
+      expect(tool?.description).toContain('narrow the search with format to get all');
     });
 
     it('search_bedingung_usage rejects an out-of-range limit before calling the service', async () => {
@@ -321,7 +330,7 @@ describe('MCP server (in-memory integration)', () => {
 
       const result = (await client.callTool({
         name: 'get_ahb',
-        arguments: { formatVersion: 'FV2410', pruefi: '99999' },
+        arguments: { formatVersion: 'FV2410', pruefi: '12345' },
       })) as CallResult;
 
       expect(result.isError).toBe(true);
@@ -441,6 +450,132 @@ describe('MCP server (in-memory integration)', () => {
       }
     );
 
+    it('get_ahb carries one Bedingungsbaum template, not a link per line', async () => {
+      const lines = Array.from({ length: 50 }, (_, i) => ({
+        name: `line ${i}`,
+        ahb_expression: 'Muss [2] ∧ [3]',
+      }));
+      services.ahb.getAhb.mockResolvedValue({
+        fileType: 'json',
+        formatVersion: 'FV2610',
+        content: { meta: { pruefidentifikator: '55001' }, lines },
+      });
+      const result = (await client.callTool({
+        name: 'get_ahb',
+        arguments: { formatVersion: 'FV2610', pruefi: '55001' },
+      })) as CallResult;
+      const body = parse(result) as {
+        link_templates: unknown;
+        lines: { links?: unknown; link_templates?: unknown }[];
+      };
+      expect(body.link_templates).toEqual({
+        bedingungsbaum:
+          'https://bedingungsbaum.hochfrequenz.app/tree/?format_version=FV2610&format=UTILMDS&expression={expression}',
+      });
+      expect(body.lines.every(l => !('links' in l) && !('link_templates' in l))).toBe(true);
+      const { tools } = await client.listTools();
+      const desc = (n: string) => tools.find(t => t.name === n)?.description;
+      expect(desc('get_ahb')).toContain('link_templates.bedingungsbaum');
+      expect(desc('get_ahb_diff')).not.toContain('link_templates');
+    });
+
+    it('get_ahb leaves link_templates out for an unknown Prüfidentifikator, without an error', async () => {
+      services.ahb.getAhb.mockResolvedValue({
+        fileType: 'json',
+        formatVersion: 'FV2410',
+        content: ahb(),
+      });
+      const result = (await client.callTool({
+        name: 'get_ahb',
+        arguments: { formatVersion: 'FV2410', pruefi: '12345' },
+      })) as CallResult;
+      expect(result.isError).toBeFalsy();
+      const body = parse(result);
+      expect(body).not.toHaveProperty('link_templates');
+      expect(body).toHaveProperty('links');
+    });
+
+    it('get_ahb gives no links on an error', async () => {
+      services.ahb.getAhb.mockRejectedValue(new Error('boom'));
+      const result = (await client.callTool({
+        name: 'get_ahb',
+        arguments: { formatVersion: 'FV2410', pruefi: '55001' },
+      })) as CallResult;
+      expect(result.isError).toBe(true);
+      expect(result.content[0].text).not.toContain('link_templates');
+    });
+
+    describe('search_bedingung_usage links', () => {
+      const pruefi = (id: string) => ({ pruefidentifikator: id, description: null, lines: [] });
+      const usage = (ids: string[]) => ({
+        formatVersion: 'FV2610',
+        bedingung: 'UB1',
+        totalLines: 0,
+        returnedLines: 0,
+        truncated: false,
+        pruefis: ids.map(pruefi),
+      });
+      const call = async (args: Record<string, unknown>) =>
+        parse(
+          (await client.callTool({
+            name: 'search_bedingung_usage',
+            arguments: { formatVersion: 'FV2610', bedingung: '[UB1]', ...args },
+          })) as CallResult
+        ) as { links?: { app: string }; link_templates?: { app: string } };
+      const BASE = 'https://ahb-tabellen.hochfrequenz.app/bedingung/FV2610';
+
+      it('uses the format of the call, normalised like the service does', async () => {
+        services.bedingungUsage.searchBedingungUsage.mockResolvedValue(usage(['55001', '13002']));
+        const body = await call({ format: ' utilmds ' });
+        expect(body.links).toEqual({ app: `${BASE}/UTILMDS/UB1` });
+        expect(body).not.toHaveProperty('link_templates');
+      });
+
+      it('maps the one format of the returned lines to the plain format', async () => {
+        services.bedingungUsage.searchBedingungUsage.mockResolvedValue(usage(['55001', '55002']));
+        expect((await call({})).links).toEqual({ app: `${BASE}/UTILMD/UB1` });
+      });
+
+      it.each([
+        ['several formats', ['55001', '13002']],
+        ['no lines', []],
+        ['only unknown Prüfidentifikatoren', ['12345']],
+      ])('offers a template with {format} for %s', async (_n, ids) => {
+        services.bedingungUsage.searchBedingungUsage.mockResolvedValue(usage(ids));
+        const body = await call({});
+        expect(body.link_templates).toEqual({ app: `${BASE}/{format}/UB1` });
+        expect(body).not.toHaveProperty('links');
+      });
+
+      it('does not touch the service result and links nothing on an error', async () => {
+        const original = usage(['55001']);
+        services.bedingungUsage.searchBedingungUsage.mockResolvedValue(original);
+        await call({});
+        expect(original).not.toHaveProperty('links');
+        services.bedingungUsage.searchBedingungUsage.mockRejectedValue(new Error('boom'));
+        const result = (await client.callTool({
+          name: 'search_bedingung_usage',
+          arguments: { formatVersion: 'FV2610', bedingung: '931' },
+        })) as CallResult;
+        expect(result.isError).toBe(true);
+        expect(result.content[0].text).not.toContain('/bedingung/');
+      });
+
+      it('uses APP_BASE_URL for the page link', async () => {
+        const stage = await build({ APP_BASE_URL: 'https://ahb-tabellen-stage.hochfrequenz.app/' });
+        services.bedingungUsage.searchBedingungUsage.mockResolvedValue(usage([]));
+        const body = parse(
+          (await stage.callTool({
+            name: 'search_bedingung_usage',
+            arguments: { formatVersion: 'FV2610', bedingung: '931', format: 'UTILMD' },
+          })) as CallResult
+        ) as { links: { app: string } };
+        expect(body.links.app).toBe(
+          'https://ahb-tabellen-stage.hochfrequenz.app/bedingung/FV2610/UTILMD/UB1'
+        );
+      });
+    });
+
     it('does not write links into the service result (REST output stays unchanged)', async () => {
       const content = ahb();
       services.ahb.getAhb.mockResolvedValue({ fileType: 'json', formatVersion: 'FV2410', content });
@@ -517,6 +652,7 @@ describe('MCP server (in-memory integration)', () => {
       expect(a.links.mako_prozesse).toBe(
         'https://mako-prozesse.hochfrequenz.app/prozesse?pruefi=11001'
       );
+      expect(JSON.stringify(a)).toContain('https://bedingungsbaum.hochfrequenz.app/tree/');
       expect(a.lines[0].links?.ebd).toMatch(/^https:\/\/ebd\.hochfrequenz\.app\//);
       const d = parse(
         (await stage.callTool({
