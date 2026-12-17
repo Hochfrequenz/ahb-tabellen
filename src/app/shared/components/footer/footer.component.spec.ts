@@ -22,10 +22,23 @@ describe('FooterComponent', () => {
     expect(component).toBeTruthy();
   });
 
-  it('ends the centred line with MCP, GitHub, Datenschutz, Impressum', () => {
+  it('ends the centred line with MCP, GitHub, Datenschutz, Reichweitenmessung, Impressum', () => {
     const links = Array.from(
       fixture.nativeElement.querySelectorAll('p a') as NodeListOf<HTMLElement>
     ).map(a => a.textContent?.trim());
-    expect(links.slice(-4)).toEqual(['MCP', 'GitHub', 'Datenschutz', 'Impressum']);
+    expect(links.slice(-5)).toEqual([
+      'MCP',
+      'GitHub',
+      'Datenschutz',
+      'Reichweitenmessung',
+      'Impressum',
+    ]);
+  });
+
+  it('links the opt-out page of the reach measurement inside the app', () => {
+    const link = Array.from(
+      fixture.nativeElement.querySelectorAll('p a') as NodeListOf<HTMLAnchorElement>
+    ).find(a => a.textContent?.trim() === 'Reichweitenmessung');
+    expect(link?.getAttribute('href')).toBe('/reichweitenmessung');
   });
 });

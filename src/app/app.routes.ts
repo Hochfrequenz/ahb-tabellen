@@ -51,6 +51,13 @@ export const routes: Routes = [
   },
   { path: 'mcp-integration', redirectTo: 'mcp-info', pathMatch: 'full' },
   {
+    // Opt-out page of the reach measurement. Public on purpose: opting out must not need a login.
+    path: 'reichweitenmessung',
+    loadComponent: async () =>
+      (await import('./features/reichweitenmessung/reichweitenmessung.component'))
+        .ReichweitenmessungComponent,
+  },
+  {
     // Retired: the provider choice now lives on the landing page. Kept as a redirect so existing
     // bookmarks still resolve — Angular carries queryParams across a redirect, so ?target= rides
     // along and the landing CTAs can still honour it.

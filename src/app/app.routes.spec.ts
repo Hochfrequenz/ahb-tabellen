@@ -54,4 +54,12 @@ describe('app routes', () => {
       expect(router.url).toBe('/?target=%2Fsearch%3Fq%3DUTILMD');
     });
   });
+
+  describe('the opt-out page of the reach measurement', () => {
+    it('is reachable while signed out', async () => {
+      const router = createRouter(false);
+      await router.navigateByUrl('/reichweitenmessung');
+      expect(router.url).toBe('/reichweitenmessung');
+    });
+  });
 });

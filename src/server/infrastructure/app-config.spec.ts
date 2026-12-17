@@ -25,6 +25,7 @@ describe('buildRuntimeConfig', () => {
       APP_ALLOW_SEARCH_INDEXING: 'false',
       APP_ENABLE_PRUEFI_COMPARISON: 'true',
       APP_ENABLE_MIG_VIEW: 'false',
+      APP_UMAMI_WEBSITE_ID: '0b7e4a3c-1d2f-4e5a-9b6c-7d8e9f0a1b2c',
     });
 
     expect(config).toEqual({
@@ -42,7 +43,13 @@ describe('buildRuntimeConfig', () => {
       allowSearchIndexing: false,
       enablePruefiComparison: true,
       enableMigView: false,
+      umamiWebsiteId: '0b7e4a3c-1d2f-4e5a-9b6c-7d8e9f0a1b2c',
     });
+  });
+
+  it('leaves the Umami website id out when unset or empty, so no tracker is loaded', () => {
+    expect(buildRuntimeConfig({ APP_UMAMI_WEBSITE_ID: '' })).toEqual({});
+    expect(buildRuntimeConfig({ APP_UMAMI_WEBSITE_ID: '  ' })).toEqual({});
   });
 
   it('maps the API token audience and scope', () => {

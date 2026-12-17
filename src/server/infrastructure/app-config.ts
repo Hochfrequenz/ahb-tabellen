@@ -33,6 +33,7 @@ export const ENV_VARS = {
   allowSearchIndexing: 'APP_ALLOW_SEARCH_INDEXING',
   enablePruefiComparison: 'APP_ENABLE_PRUEFI_COMPARISON',
   enableMigView: 'APP_ENABLE_MIG_VIEW',
+  umamiWebsiteId: 'APP_UMAMI_WEBSITE_ID',
 } as const satisfies Record<keyof RuntimeConfig, string>;
 
 function setIfPresent<K extends keyof RuntimeConfig>(
@@ -108,6 +109,8 @@ export function buildRuntimeConfig(env: NodeJS.ProcessEnv = process.env): Runtim
   setIfPresent(config, 'allowSearchIndexing', readBoolean(env, ENV_VARS.allowSearchIndexing));
   setIfPresent(config, 'enablePruefiComparison', readBoolean(env, ENV_VARS.enablePruefiComparison));
   setIfPresent(config, 'enableMigView', readBoolean(env, ENV_VARS.enableMigView));
+  // Unset (or empty) means no reach measurement at all: the bundle compiles no fallback id.
+  setIfPresent(config, 'umamiWebsiteId', readString(env, ENV_VARS.umamiWebsiteId));
 
   return config;
 }

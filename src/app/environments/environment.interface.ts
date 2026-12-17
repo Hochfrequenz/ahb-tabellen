@@ -27,4 +27,10 @@ export interface EnvironmentInterface {
   enablePruefiComparison: boolean;
   /** MIG structure view; needs a database with MIG data (the AHB-only one has none). */
   enableMigView: boolean;
+  /**
+   * Website id of the self-hosted Umami reach measurement (`analytics.hochfrequenz.app`).
+   * Deliberately runtime-only (`APP_UMAMI_WEBSITE_ID`): no environment file compiles a value in, so
+   * the measurement stays off until a deployment sets it. See `core/analytics/umami.ts`.
+   */
+  umamiWebsiteId?: string;
 }

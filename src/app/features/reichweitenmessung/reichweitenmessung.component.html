@@ -1,0 +1,81 @@
+<div class="min-h-screen flex flex-col">
+  <section class="bg-hf-grell-rose flex-grow flex justify-center px-4 py-8 md:py-12">
+    <div
+      class="rounded-3xl w-full max-w-2xl min-w-0 bg-hf-pastell-rose p-6 md:p-10 text-hf-weiches-schwarz">
+      <h1 class="text-2xl md:text-3xl pb-3 md:pb-4">Reichweitenmessung</h1>
+
+      <h2
+        class="text-base md:text-lg border-b-2 border-hf-grell-rose pb-2 md:pb-3 mb-4 md:mb-6 mt-8 uppercase">
+        Was wir messen
+      </h2>
+      <div class="space-y-3 text-sm md:text-base">
+        <p>
+          Damit wir AHB-Tabellen verbessern können, zählen wir, welche Seiten wie oft aufgerufen
+          werden. Dafür nutzen wir Umami, das wir selbst auf Servern in Deutschland betreiben.
+        </p>
+        <ul class="list-disc pl-5 space-y-1">
+          <li>keine Cookies</li>
+          <li>keine Speicherung deiner IP-Adresse</li>
+          <li>eine pseudonyme Besucherkennung, die täglich wechselt</li>
+          <li>keine Übertragung von Bildschirmauflösung und Sprache</li>
+          <li>keine Weitergabe an Dritte</li>
+          <li>Auswertung nur zusammengefasst (aggregiert), zur Verbesserung der App</li>
+        </ul>
+        <p>
+          Hast du in deinem Browser „Do Not Track“ eingeschaltet, messen wir nicht – auch ohne den
+          Schalter unten.
+        </p>
+      </div>
+
+      <h2
+        class="text-base md:text-lg border-b-2 border-hf-grell-rose pb-2 md:pb-3 mb-4 md:mb-6 mt-8 uppercase">
+        Deine Einstellung
+      </h2>
+      <p class="text-sm md:text-base" data-testid="umami-status" aria-live="polite">
+        Die Reichweitenmessung ist in diesem Browser
+        <strong>{{ optedOut() ? 'deaktiviert' : 'aktiviert' }}</strong>.
+      </p>
+      @if (storageAvailable) {
+        <button
+          type="button"
+          data-testid="umami-toggle"
+          (click)="toggle()"
+          class="mt-4 rounded-full bg-hf-weiches-schwarz text-white text-sm md:text-base px-5 py-2 transition hover:bg-hf-weiches-schwarz/90 focus-visible:outline-hidden focus-visible:ring-2 focus-visible:ring-hf-weiches-schwarz focus-visible:ring-offset-2 focus-visible:ring-offset-hf-pastell-rose">
+          Reichweitenmessung in diesem Browser {{ optedOut() ? 'aktivieren' : 'deaktivieren' }}
+        </button>
+      } @else {
+        <p class="mt-4 text-sm md:text-base" data-testid="umami-no-storage">
+          Dein Browser erlaubt dieser Seite keinen lokalen Speicher, daher lässt sich die
+          Einstellung hier nicht speichern.
+        </p>
+      }
+      <p class="text-xs md:text-sm mt-3 opacity-70">
+        Die Einstellung gilt nur für AHB-Tabellen und nur für diesen Browser. Wenn du die
+        Browserdaten löschst, ist die Messung wieder aktiv.
+      </p>
+      @if (!measurementConfigured) {
+        <p class="text-xs md:text-sm mt-2 opacity-70" data-testid="umami-not-configured">
+          In dieser Umgebung ist die Reichweitenmessung derzeit nicht eingeschaltet.
+        </p>
+      }
+
+      <p class="mt-8 text-sm md:text-base">
+        Mehr dazu in unserer
+        <a
+          class="font-medium text-hf-dunkel-blau hover:underline"
+          target="_blank"
+          rel="noopener noreferrer"
+          [href]="privacyPolicyUrl"
+          >Datenschutzerklärung</a
+        >.
+      </p>
+
+      <div class="mt-8 pt-4 border-t-2 border-dashed border-hf-grell-rose">
+        <a routerLink="/" class="inline-flex items-center gap-1 text-sm hover:underline">
+          <span class="mdi mdi-arrow-left text-base"></span> Zurück zur Startseite
+        </a>
+      </div>
+    </div>
+  </section>
+  <app-footer />
+</div>
