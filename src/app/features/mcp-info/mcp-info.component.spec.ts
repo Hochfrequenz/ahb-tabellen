@@ -5,14 +5,12 @@ import { provideHttpClient } from '@angular/common/http';
 import { provideHttpClientTesting } from '@angular/common/http/testing';
 import { McpInfoComponent } from './mcp-info.component';
 import { routes } from '../../app.routes';
-import {
-  CURSOR_CLIENT_ID,
-  GEMINI_CLIENT_ID,
-  GEMINI_REDIRECT_URI,
-  MCP_FAMILY,
-  OWN_SLUG,
-} from '../../shared/mcp-family';
+import { CURSOR_CLIENT_ID, MCP_FAMILY, OWN_SLUG } from '../../shared/mcp-family';
 import { MCP_QUESTIONS } from '../../shared/mcp-questions';
+
+// Literals on purpose: a typo in the shared constants must fail here.
+const GEMINI_CLIENT_ID = 'tpc_nghn67UJpqKMKyipVULuX3';
+const GEMINI_REDIRECT_URI = 'http://localhost:7777/oauth/callback';
 
 const QUESTIONS = [
   'Was hat sich bei 55001 mit der aktuellen Formatversion geändert?',
