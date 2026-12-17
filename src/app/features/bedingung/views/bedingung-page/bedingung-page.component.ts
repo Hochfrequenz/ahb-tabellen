@@ -8,6 +8,7 @@ import {
   viewChild,
 } from '@angular/core';
 import { takeUntilDestroyed } from '@angular/core/rxjs-interop';
+import { NgTemplateOutlet } from '@angular/common';
 import { FormsModule } from '@angular/forms';
 import { MatPaginator, MatPaginatorModule, PageEvent } from '@angular/material/paginator';
 import { ActivatedRoute, Router, RouterLink } from '@angular/router';
@@ -47,12 +48,12 @@ interface Request {
 type State =
   | { kind: 'loading' }
   | { kind: 'loaded'; usage: BedingungUsage }
-  | { kind: 'error'; message: string; retryable: boolean };
+  | { kind: 'error'; message: string; retryable: boolean; filter: boolean };
 
 @Component({
   selector: 'app-bedingung-page',
   standalone: true,
-  imports: [FormsModule, MatPaginatorModule, RouterLink, HeaderComponent],
+  imports: [FormsModule, NgTemplateOutlet, MatPaginatorModule, RouterLink, HeaderComponent],
   templateUrl: './bedingung-page.component.html',
   changeDetection: ChangeDetectionStrategy.OnPush,
 })
@@ -80,6 +81,10 @@ export class BedingungPageComponent {
   readonly state = signal<State>({ kind: 'loading' });
   /** The next page is on its way; the page shown stays and is marked busy. */
   readonly pageLoading = signal(false);
+  /** The API refused the `pruefi` filter: the message goes to the filter, the rest stays. */
+  readonly filterError = signal<string | null>(null);
+  /** The filter the shown result was asked with (the URL may already hold a refused one). */
+  readonly shownFilter = signal('');
   /** A failed page request: the page shown stays, the message goes above the list. */
   readonly pageError = signal<{ message: string; retryable: boolean; page: number } | null>(null);
   readonly usage = computed(() => {
@@ -93,12 +98,14 @@ export class BedingungPageComponent {
   private readonly requests = new Subject<Request>();
   /** Whether the request whose answer is handled now was a page change. */
   private requestWasPaging = false;
+  private scope = '';
 
   constructor() {
     this.requests
       .pipe(
         switchMap(req => {
           this.pageError.set(null);
+          this.filterError.set(null);
           this.requestWasPaging = req.paging;
           if (req.paging) this.pageLoading.set(true);
           else this.state.set({ kind: 'loading' });
@@ -113,13 +120,18 @@ export class BedingungPageComponent {
             })
             .pipe(
               map((usage): State => ({ kind: 'loaded', usage })),
-              catchError((err): [State] => [
-                {
-                  kind: 'error',
-                  message: this.errorMessage(err, req),
-                  retryable: (err as { status?: number })?.status !== 400,
-                },
-              ])
+              catchError((err): [State] => {
+                const { message, value } = this.errorMessage(err, req);
+                const invalid = (err as { status?: number })?.status === 400;
+                return [
+                  {
+                    kind: 'error',
+                    message,
+                    retryable: !invalid,
+                    filter: invalid && req.pruefi !== '' && value === req.pruefi,
+                  },
+                ];
+              })
             );
         }),
         takeUntilDestroyed(this.destroyRef)
@@ -127,6 +139,21 @@ export class BedingungPageComponent {
       .subscribe(state => {
         this.pageLoading.set(false);
         const shown = this.usage();
+        if (state.kind === 'error' && state.filter) {
+          // A refused filter: the controls stay to correct or clear it, the loaded page stays too.
+          this.filterError.set(state.message);
+          if (shown) {
+            this.page.set(shown.page);
+            const paginator = this.paginator();
+            if (paginator) paginator.pageIndex = shown.page - 1;
+          } else {
+            this.state.set(state);
+          }
+          setTimeout(() =>
+            (document.querySelector('input[name=pruefi]') as HTMLInputElement | null)?.focus()
+          );
+          return;
+        }
         if (state.kind === 'error' && this.requestWasPaging && shown) {
           // Only the first load shows the full error state: a failing page change keeps the page
           // readable, goes back to the page number still shown and moves focus to "Erneut versuchen".
@@ -150,6 +177,7 @@ export class BedingungPageComponent {
         this.state.set(state);
         if (state.kind === 'loaded') {
           const u = state.usage;
+          this.shownFilter.set(this.pruefiFilter());
           this.title.setTitle(
             `Bedingung [${u.bedingung}] | ${u.formatVersion} ${this.formatParam().toUpperCase()}`
           );
@@ -171,10 +199,14 @@ export class BedingungPageComponent {
         this.formatVersionParam.set(p.formatVersion);
         this.formatParam.set(p.format);
         this.keyParam.set(p.key);
+        // Only the filter changed: the shown page stays until the answer is there.
+        const scope = `${p.formatVersion}|${p.format}|${p.key}`;
+        const sameScope = scope === this.scope && this.usage() !== null;
+        this.scope = scope;
         this.pruefiFilter.set(p.pruefi);
         this.filterInput = p.pruefi;
         this.page.set(1);
-        this.load();
+        this.load(sameScope);
       });
   }
 
@@ -193,7 +225,7 @@ export class BedingungPageComponent {
    * "Die Angabe „{value}“ ist ungültig." plus the API's reason. The value is the one of the
    * route (or the filter) that the API's message names, else the key.
    */
-  private errorMessage(err: unknown, req: Request): string {
+  private errorMessage(err: unknown, req: Request): { message: string; value: string } {
     const e = err as { status?: number; error?: { message?: string } };
     const reason = e?.error?.message;
     if (e?.status === 400 && reason) {
@@ -201,9 +233,9 @@ export class BedingungPageComponent {
         [req.formatVersion, req.format, req.key, req.pruefi].find(
           v => v !== '' && (reason.includes(`: ${v}.`) || reason.includes(`: ${v} `))
         ) ?? req.key;
-      return `Die Angabe „${value}“ ist ungültig. ${reason}`;
+      return { message: `Die Angabe „${value}“ ist ungültig. ${reason}`, value };
     }
-    return 'Die Verwendung der Bedingung konnte nicht geladen werden.';
+    return { message: 'Die Verwendung der Bedingung konnte nicht geladen werden.', value: '' };
   }
 
   retry(): void {

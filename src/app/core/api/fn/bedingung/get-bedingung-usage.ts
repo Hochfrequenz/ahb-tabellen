@@ -34,7 +34,7 @@ export interface GetBedingungUsage$Params {
   pruefi?: string;
 
 /**
- * Page number, starting at 1
+ * Page number, starting at 1. Any positive integer up to 9007199254740991 is valid; a page past the last answers 200 with an empty `pruefis` and the right totals.
  */
   page?: number;
 

@@ -402,11 +402,14 @@ paths:
             pattern: '^\d{5}$'
         - name: page
           in: query
-          description: Page number, starting at 1
+          description: >-
+            Page number, starting at 1. Any positive integer up to 9007199254740991 is valid; a page
+            past the last answers 200 with an empty `pruefis` and the right totals.
           required: false
           schema:
             type: integer
             minimum: 1
+            maximum: 9007199254740991
             default: 1
         - name: pageSize
           in: query

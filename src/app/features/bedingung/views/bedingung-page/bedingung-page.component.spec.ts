@@ -168,6 +168,23 @@ describe('BedingungPageComponent', () => {
     );
   });
 
+  it('links the keys in a general text, in the same Formatversion and format', async () => {
+    await setup(() =>
+      of(
+        usage({
+          bedingung: '490',
+          texts: [],
+          generalTexts: ['Siehe [301] und [UB1], nicht [1P0..1]'],
+        })
+      )
+    );
+    const el = await open('/bedingung/FV2610/UTILMD/490');
+    const hrefs = [...el.querySelectorAll('[data-testid=general-texts] a')].map(a =>
+      a.getAttribute('href')
+    );
+    expect(hrefs).toEqual(['/bedingung/FV2610/UTILMD/301', '/bedingung/FV2610/UTILMD/UB1']);
+  });
+
   it('shows no text box at all for a key that is not used, only the one message (unknown)', async () => {
     await setup(() =>
       of(usage({ totalPruefis: 0, totalLines: 0, texts: [], generalTexts: [], pruefis: [] }))
@@ -423,6 +440,56 @@ describe('BedingungPageComponent', () => {
       expect(el.querySelector('[data-testid=page-error]')).toBeNull();
       expect(text(el.querySelector('[data-testid=pruefi-block]'))).toContain('55021');
       expect(el.querySelector('[role=status]')?.textContent).toBe('Seite 2 von 3');
+    });
+
+    describe('a refused filter', () => {
+      const answer = (p: unknown) =>
+        (p as { pruefi?: string }).pruefi === '12'
+          ? throwError(() => ({
+              status: 400,
+              error: { message: 'Invalid Prüfidentifikator format: 12. Expected 5 digits.' },
+            }))
+          : of(usage({ totalPruefis: 45, pruefis: [pruefi('55001')] }));
+
+      it('keeps the controls and the loaded page, shows the message at the filter and focuses the input', async () => {
+        await setup(answer);
+        const el = await open('/bedingung/FV2610/UTILMDS/931');
+        const input = el.querySelector('input[name=pruefi]') as HTMLInputElement;
+        input.value = '12';
+        input.dispatchEvent(new Event('input'));
+        el.querySelector('form')!.dispatchEvent(new Event('submit'));
+        await harness.fixture.whenStable();
+        harness.detectChanges();
+        await new Promise(r => setTimeout(r));
+        harness.detectChanges();
+
+        expect(text(el.querySelector('[data-testid=filter-error]'))).toBe(
+          'Die Angabe „12“ ist ungültig. Invalid Prüfidentifikator format: 12. Expected 5 digits.'
+        );
+        expect(el.querySelector('[data-testid=error]')).toBeNull();
+        expect(el.querySelector('input[name=pruefi]')).toBe(input);
+        expect(input.value).toBe('12');
+        expect(el.querySelector('[data-testid=texts]')).not.toBeNull();
+        expect(el.querySelector('[data-testid=count]')).not.toBeNull();
+        expect(el.querySelector('[data-testid=pruefi-block]')).not.toBeNull();
+        expect(el.querySelector('mat-paginator')).not.toBeNull();
+        expect(document.activeElement).toBe(input);
+
+        (el.querySelector('button[aria-label="Filter entfernen"]') as HTMLButtonElement).click();
+        await harness.fixture.whenStable();
+        harness.detectChanges();
+        expect(el.querySelector('[data-testid=filter-error]')).toBeNull();
+        expect(router.url).toBe('/bedingung/FV2610/UTILMDS/931');
+      });
+
+      it('shows the filter with the message when the first load is refused', async () => {
+        await setup(answer);
+        const el = await open('/bedingung/FV2610/UTILMDS/931?pruefi=12');
+        expect(text(el.querySelector('[data-testid=filter-error]'))).toContain('„12“ ist ungültig');
+        expect(el.querySelector('input[name=pruefi]')).not.toBeNull();
+        expect(el.querySelector('button[aria-label="Filter entfernen"]')).not.toBeNull();
+        expect(el.querySelector('[data-testid=error]')).toBeNull();
+      });
     });
 
     it('has no paginator for a single page', async () => {

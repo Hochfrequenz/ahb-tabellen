@@ -53,8 +53,6 @@ export interface BedingungUsageResult {
 
 const DEFAULT_PAGE_SIZE = 20;
 const MAX_PAGE_SIZE = 100;
-/** No real result has more pages (100 per page); keeps absurd numbers out of the answer. */
-const MAX_PAGE = 10000;
 const MAX_KEY_LENGTH = 12;
 
 export interface BedingungUsagePageInput {
@@ -211,8 +209,9 @@ export default class BedingungUsageService {
       assertPruefi(input.pruefi);
     }
     const page = input.page ?? 1;
-    if (!Number.isInteger(page) || page < 1 || page > MAX_PAGE) {
-      throw new ValidationError(`page must be an integer between 1 and ${MAX_PAGE}.`);
+    // Any positive safe integer is a page; one past the end answers an empty list.
+    if (!Number.isSafeInteger(page) || page < 1) {
+      throw new ValidationError('page must be a positive integer (at most 9007199254740991).');
     }
     const pageSize = input.pageSize ?? DEFAULT_PAGE_SIZE;
     if (!Number.isInteger(pageSize) || pageSize < 1 || pageSize > MAX_PAGE_SIZE) {
@@ -242,7 +241,10 @@ export default class BedingungUsageService {
       texts.length === 0 && all.length > 0
         ? await this.repository.findGeneralTexts({ formatVersion, plainFormat, conditionKey })
         : [];
-    const start = (page - 1) * pageSize;
+    // The page is sliced in memory (no SQL OFFSET); a page past the last is decided before any
+    // multiplication, so a huge page number cannot lose precision or cost anything.
+    const lastPage = Math.ceil(all.length / pageSize);
+    const start = page <= lastPage ? (page - 1) * pageSize : all.length;
     return {
       formatVersion,
       bedingung: conditionKey,
