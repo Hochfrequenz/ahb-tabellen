@@ -1,5 +1,7 @@
 import { AhbTableComponent } from './ahb-table.component';
 import { MockBuilder, MockRender, ngMocks } from 'ng-mocks';
+import { TestBed } from '@angular/core/testing';
+import { provideRouter } from '@angular/router';
 import { HighlightPipe } from '../../../../shared/pipes/highlight.pipe';
 import { environment } from '../../../../environments/environment';
 import { Ahb, AhbMigLinks } from '../../../../core/api';
@@ -273,6 +275,64 @@ describe('AhbTableComponent', () => {
 
       expect(table['rowsRendered']()).toBe(recounts);
       expect(table.markIndex()).toBe(1);
+    });
+  });
+
+  describe('keys in the conditions column', () => {
+    const withConditions = async (conditions: string, pruefi = '55001', highlight?: string) => {
+      // Drop the mocks of the outer beforeEach: the real RouterLink and HighlightPipe are the point.
+      TestBed.resetTestingModule();
+      TestBed.configureTestingModule({ providers: [provideRouter([])] });
+      const fixture = TestBed.createComponent(AhbTableComponent);
+      fixture.componentRef.setInput('lines', [{ ...line, conditions }]);
+      fixture.componentRef.setInput('formatVersion', 'FV2610');
+      fixture.componentRef.setInput('pruefi', pruefi);
+      fixture.componentRef.setInput('highlight', highlight);
+      fixture.detectChanges();
+      await fixture.whenStable();
+      fixture.detectChanges();
+      return (fixture.nativeElement as HTMLElement).querySelector(
+        'td.conditions-column'
+      ) as HTMLElement;
+    };
+
+    it('links [N], [NP] and [UBN], also inside a text, to the page of the detailed format', async () => {
+      const cell = await withConditions('[931] Format wie [2P] oder [UB1], aber nicht [1P0..1]');
+      const links = [...cell.querySelectorAll('a')];
+      expect(links.map(a => a.getAttribute('href'))).toEqual([
+        '/bedingung/FV2610/UTILMDS/931',
+        '/bedingung/FV2610/UTILMDS/2P',
+        '/bedingung/FV2610/UTILMDS/UB1',
+      ]);
+      expect(links.map(a => a.textContent)).toEqual(['[931]', '[2P]', '[UB1]']);
+      for (const a of links) {
+        expect(a.getAttribute('target')).toBe('_blank');
+        expect(a.getAttribute('rel')).toBe('noopener');
+      }
+      expect(links[0].getAttribute('title')).toBe('Verwendung von [931] anzeigen');
+      // The text is kept as it is, including what is no key.
+      expect(cell.textContent?.replace(/\s+/g, ' ').trim()).toBe(
+        '[931] Format wie [2P] oder [UB1], aber nicht [1P0..1]'
+      );
+    });
+
+    it('links each key of a line with several conditions, in the plain format of a plain pruefi', async () => {
+      const cell = await withConditions('[1] Text\n[2] Anderer Text', '11001');
+      expect([...cell.querySelectorAll('a')].map(a => a.getAttribute('href'))).toEqual([
+        '/bedingung/FV2610/UTILMD/1',
+      ]);
+    });
+
+    it('renders no link when the format of the Prüfidentifikator is unknown, but the text', async () => {
+      const cell = await withConditions('[931] Text', '12345');
+      expect(cell.querySelectorAll('a')).toHaveLength(0);
+      expect(cell.textContent).toContain('[931] Text');
+    });
+
+    it('highlights inside the link and in the plain parts', async () => {
+      const cell = await withConditions('[931] Format [932]', '55001', '931|Format');
+      expect(cell.querySelector('a mark')?.textContent).toBe('931');
+      expect([...cell.querySelectorAll('mark')].map(m => m.textContent)).toEqual(['931', 'Format']);
     });
   });
 });

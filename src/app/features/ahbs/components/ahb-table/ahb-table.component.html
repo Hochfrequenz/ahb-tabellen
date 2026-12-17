@@ -168,7 +168,22 @@
                   condition of addConditionLineBreaks(getDisplayText(line.conditions, i));
                   track $index
                 ) {
-                  <div [innerHTML]="condition | highlight: highlight()"></div>
+                  <div>
+                    @for (part of conditionParts(condition); track $index) {
+                      @if (part.key && bedingungLink(part.key); as link) {
+                        <a
+                          [routerLink]="link"
+                          target="_blank"
+                          rel="noopener"
+                          [title]="'Verwendung von [' + part.key + '] anzeigen'"
+                          class="font-bold text-hf-dunkel-blau hover:underline"
+                          ><span [innerHTML]="part.text | highlight: highlight()"></span
+                        ></a>
+                      } @else {
+                        <span [innerHTML]="part.text | highlight: highlight()"></span>
+                      }
+                    }
+                  </div>
                 }
                 @if (shouldShowToggle(line.conditions)) {
                   <button (click)="toggleExpand(i)" class="text-hf-dunkel-rose text-sm mt-1">
