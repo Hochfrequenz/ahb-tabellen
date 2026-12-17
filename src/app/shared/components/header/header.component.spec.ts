@@ -17,4 +17,18 @@ describe('HeaderComponent', () => {
     expect(menus.length).toBe(1);
     expect(menus[0].parentElement.tagName).toBe('NAV');
   });
+
+  it('puts the desktop login/logout button last in the bar, after the MCP control', () => {
+    const fixture = MockRender(HeaderComponent);
+    const nav: HTMLElement = fixture.nativeElement.querySelector('nav');
+    const mcp = nav.querySelector('app-mcp-menu') as HTMLElement;
+    const login = nav.querySelector('app-login-button') as HTMLElement;
+    expect(mcp.compareDocumentPosition(login) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+    // Only the burger (lg:hidden) may follow the login wrapper; nothing visible from lg up.
+    let sibling = login.parentElement?.nextElementSibling ?? null;
+    while (sibling) {
+      expect(sibling.classList.contains('lg:hidden')).toBe(true);
+      sibling = sibling.nextElementSibling;
+    }
+  });
 });

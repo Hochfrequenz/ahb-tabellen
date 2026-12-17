@@ -113,6 +113,8 @@ describe('LoginButtonComponent', () => {
     await setup(true);
     const buttons = fixture.nativeElement.querySelectorAll('button');
     expect(buttons.length).toBe(1);
+    expect(buttons[0].textContent).toContain('Abmelden');
+    expect(buttons[0].textContent).not.toContain('Ausloggen');
   });
 
   it('offers only Auth0 where no Entra app registration exists', async () => {

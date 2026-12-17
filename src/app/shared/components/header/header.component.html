@@ -10,21 +10,29 @@
       <ng-content select="[slot=search-form]"></ng-content>
     </div>
 
-    <!-- Desktop Actions - Hidden on mobile -->
+    <!-- Desktop search input - Hidden on mobile -->
     <!--
       Tight headers (the AHB page): the search slot may shrink from its page-given width (24rem) to 19.5rem
-      (the input stays at least 8rem wide, also with the hit counter) and does so before the form fields; the
-      actions never get narrower than slot minimum + gap + login button (9rem), and the login button itself never shrinks. Without this the AHB page header was
-      wider than the viewport from 1024 to 1260 px.
+      (the input stays at least 8rem wide, also with the hit counter) and does so before the form fields.
+      Without this the AHB page header was wider than the viewport from 1024 to 1260 px.
     -->
     <div
-      class="hidden lg:flex lg:shrink-[4] gap-2 lg:[&>[slot=search]]:min-w-[19.5rem] lg:has-[[slot=search]]:min-w-[29rem] [&>app-login-button]:shrink-0 [&>app-login-button]:min-w-max">
+      class="hidden lg:flex lg:shrink-[4] gap-2 lg:[&>[slot=search]]:min-w-[19.5rem] lg:has-[[slot=search]]:min-w-[19.5rem]">
       <ng-content select="[slot=search]"></ng-content>
-      <app-login-button />
     </div>
 
     <!-- MCP control: one instance at every width, outside both wrappers -->
     <app-mcp-menu />
+
+    <!--
+      Desktop login/logout - Hidden on mobile (the mobile menu has its own). Last element of the bar, after the
+      MCP control, so DOM order equals visual order. It never shrinks (the 9rem it needed inside the old actions
+      wrapper's min-width).
+    -->
+    <div
+      class="hidden lg:flex gap-2 ms-2 shrink-0 [&>app-login-button]:shrink-0 [&>app-login-button]:min-w-max">
+      <app-login-button />
+    </div>
 
     <!-- Mobile Menu Button - Only visible on mobile -->
     <button
