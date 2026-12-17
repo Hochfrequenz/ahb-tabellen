@@ -1,6 +1,7 @@
 import { Injectable, inject } from '@angular/core';
 import { Observable, BehaviorSubject, of, throwError } from 'rxjs';
 import { catchError, tap } from 'rxjs/operators';
+import { getCurrentEdifactFormatVersion } from '@hochfrequenz/efoli';
 import { FormatVersionsService } from '../../../core/api/services/format-versions.service';
 
 interface CachedFormatVersions {
@@ -47,18 +48,18 @@ export class FormatVersionCacheService {
   }
 
   /**
-   * Get the current stable format version (second-to-last in the list)
-   * The last format version is typically a development/preview version,
-   * so the current stable version is the second-to-last one.
+   * Get the format version that is valid today (German time). If the data does not contain it,
+   * the newest earlier one is returned. The position in the list says nothing about validity:
+   * the last entry is a future version only until it takes effect.
    *
-   * @returns The current stable format version, or null if not available
+   * @returns The current format version, or null if not available
    */
   getCurrentFormatVersion(): string | null {
     const formatVersions = this.formatVersionsSubject.value;
-    if (Array.isArray(formatVersions) && formatVersions.length >= 2) {
-      return formatVersions[formatVersions.length - 2];
-    }
-    return null;
+    if (!Array.isArray(formatVersions)) return null;
+    const validToday: string = getCurrentEdifactFormatVersion();
+    // The list is sorted ascending, and codes like FV2610 sort chronologically as strings.
+    return formatVersions.filter(v => v <= validToday).at(-1) ?? null;
   }
 
   /**
@@ -76,10 +77,10 @@ export class FormatVersionCacheService {
   }
 
   /**
-   * Check if a format version is the current stable version
+   * Check if a format version is the one valid today
    *
    * @param formatVersion The format version to check
-   * @returns True if the format version is the current stable version
+   * @returns True if the format version is the one valid today
    */
   isCurrentFormatVersion(formatVersion: string): boolean {
     return this.getCurrentFormatVersion() === formatVersion;
