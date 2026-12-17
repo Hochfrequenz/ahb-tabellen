@@ -5,10 +5,11 @@ import {
   computed,
   inject,
   signal,
+  viewChild,
 } from '@angular/core';
 import { takeUntilDestroyed } from '@angular/core/rxjs-interop';
 import { FormsModule } from '@angular/forms';
-import { MatPaginatorModule, PageEvent } from '@angular/material/paginator';
+import { MatPaginator, MatPaginatorModule, PageEvent } from '@angular/material/paginator';
 import { ActivatedRoute, Router, RouterLink } from '@angular/router';
 import { Title } from '@angular/platform-browser';
 import { Subject, catchError, combineLatest, distinctUntilChanged, map, switchMap } from 'rxjs';
@@ -79,6 +80,8 @@ export class BedingungPageComponent {
   readonly state = signal<State>({ kind: 'loading' });
   /** The next page is on its way; the page shown stays and is marked busy. */
   readonly pageLoading = signal(false);
+  /** A failed page request: the page shown stays, the message goes above the list. */
+  readonly pageError = signal<{ message: string; retryable: boolean; page: number } | null>(null);
   readonly usage = computed(() => {
     const s = this.state();
     return s.kind === 'loaded' ? s.usage : null;
@@ -86,12 +89,17 @@ export class BedingungPageComponent {
   /** Blocks the reader has toggled; see {@link isOpen}. */
   private readonly toggled = signal<ReadonlySet<string>>(new Set());
 
+  private readonly paginator = viewChild(MatPaginator);
   private readonly requests = new Subject<Request>();
+  /** Whether the request whose answer is handled now was a page change. */
+  private requestWasPaging = false;
 
   constructor() {
     this.requests
       .pipe(
         switchMap(req => {
+          this.pageError.set(null);
+          this.requestWasPaging = req.paging;
           if (req.paging) this.pageLoading.set(true);
           else this.state.set({ kind: 'loading' });
           return this.service
@@ -117,8 +125,28 @@ export class BedingungPageComponent {
         takeUntilDestroyed(this.destroyRef)
       )
       .subscribe(state => {
-        this.toggled.set(new Set());
         this.pageLoading.set(false);
+        const shown = this.usage();
+        if (state.kind === 'error' && this.requestWasPaging && shown) {
+          // Only the first load shows the full error state: a failing page change keeps the page
+          // readable, goes back to the page number still shown and moves focus to "Erneut versuchen".
+          this.pageError.set({
+            message: state.message,
+            retryable: state.retryable,
+            page: this.page(),
+          });
+          this.page.set(shown.page);
+          // The paginator moved itself on the click; the binding alone sees no change.
+          const paginator = this.paginator();
+          if (paginator) paginator.pageIndex = shown.page - 1;
+          setTimeout(() =>
+            (
+              document.querySelector('[data-testid=page-error] button') as HTMLElement | null
+            )?.focus()
+          );
+          return;
+        }
+        this.toggled.set(new Set());
         this.state.set(state);
         if (state.kind === 'loaded') {
           const u = state.usage;
@@ -179,6 +207,12 @@ export class BedingungPageComponent {
   }
 
   retry(): void {
+    const failed = this.pageError();
+    if (failed) {
+      this.page.set(failed.page);
+      this.load(true);
+      return;
+    }
     this.load();
   }
 
@@ -230,9 +264,7 @@ export class BedingungPageComponent {
   /** Announced to screen readers after a page change. */
   readonly pageStatus = computed(() => {
     const u = this.usage();
-    return u
-      ? `Seite ${this.page()} von ${Math.max(1, Math.ceil(u.totalPruefis / PAGE_SIZE))}`
-      : '';
+    return u ? `Seite ${u.page} von ${Math.max(1, Math.ceil(u.totalPruefis / PAGE_SIZE))}` : '';
   });
 
   hitLabel(pruefi: string, line: BedingungUsageLine): string {

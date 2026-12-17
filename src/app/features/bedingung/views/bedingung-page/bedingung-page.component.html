@@ -87,6 +87,11 @@
                       Allgemeiner Text der Bedingung (in keiner Zeile direkt angegeben, nur über
                       andere Bedingungen erreicht):
                     </p>
+                    @if (u.generalTexts.length > 1) {
+                      <p class="mb-1 text-xs text-hf-text-color" data-testid="several-versions">
+                        Von diesem Text gibt es in dieser Formatversion mehrere Fassungen.
+                      </p>
+                    }
                     @for (g of u.generalTexts; track g) {
                       <div class="mb-2 last:mb-0 text-sm text-hf-weiches-schwarz break-words">
                         <span class="font-semibold">{{ textLabel() }}:</span>{{ ' ' }}
@@ -151,6 +156,19 @@
 
           <!-- One block per Prüfidentifikator -->
           <p class="sr-only" role="status">{{ pageStatus() }}</p>
+          @if (pageError(); as err) {
+            <div
+              role="alert"
+              data-testid="page-error"
+              class="mt-4 break-words rounded-xl bg-hf-negative-light p-4 text-hf-negative-dark">
+              {{ err.message }}
+              @if (err.retryable) {
+                <button type="button" class="ml-2 underline" (click)="retry()">
+                  Erneut versuchen
+                </button>
+              }
+            </div>
+          }
           <div
             class="mt-4 flex flex-col gap-3 transition-opacity"
             [class.opacity-50]="pageLoading()"

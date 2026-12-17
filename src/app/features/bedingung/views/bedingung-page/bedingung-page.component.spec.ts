@@ -158,6 +158,16 @@ describe('BedingungPageComponent', () => {
     expect(box.textContent).not.toContain('gilt für');
   });
 
+  it('says that several versions of a general text exist', async () => {
+    await setup(() =>
+      of(usage({ bedingung: '491', texts: [], generalTexts: ['Fassung A', 'Fassung B'] }))
+    );
+    const el = await open('/bedingung/FV2410/UTILMD/491');
+    expect(text(el.querySelector('[data-testid=several-versions]'))).toBe(
+      'Von diesem Text gibt es in dieser Formatversion mehrere Fassungen.'
+    );
+  });
+
   it('shows no text box at all for a key that is not used, only the one message (unknown)', async () => {
     await setup(() =>
       of(usage({ totalPruefis: 0, totalLines: 0, texts: [], generalTexts: [], pruefis: [] }))
@@ -366,6 +376,53 @@ describe('BedingungPageComponent', () => {
       expect(text(el.querySelector('[data-testid=pruefi-block]'))).toContain('55021');
       expect(el.querySelector('[role=status]')?.textContent).toBe('Seite 2 von 3');
       expect(document.activeElement).toBe(nextButton);
+    });
+
+    it('keeps the page readable when a page request fails, resets the page number and focuses the retry', async () => {
+      let fail = true;
+      await setup(p =>
+        (p as { page: number }).page === 2 && fail
+          ? throwError(() => ({ status: 500, error: {} }))
+          : of(
+              usage({
+                totalPruefis: 45,
+                page: (p as { page: number }).page,
+                pruefis: [pruefi((p as { page: number }).page === 1 ? '55001' : '55021')],
+              })
+            )
+      );
+      const el = await open('/bedingung/FV2610/UTILMDS/931');
+      const paginator = harness.fixture.debugElement.query(
+        d => d.componentInstance instanceof MatPaginator
+      ).componentInstance as MatPaginator;
+      (el.querySelector('button.mat-mdc-paginator-navigation-next') as HTMLButtonElement).click();
+      harness.detectChanges(); // renders the message; the focus follows in a timeout, as in the app
+      await new Promise(r => setTimeout(r));
+      harness.detectChanges();
+
+      expect(text(el.querySelector('[data-testid=page-error]'))).toContain('konnte nicht geladen');
+      expect(el.querySelector('[data-testid=error]')).toBeNull();
+      expect(text(el.querySelector('[data-testid=pruefi-block]'))).toContain('55001');
+      for (const sel of [
+        '[data-testid=texts]',
+        '[data-testid=count]',
+        'mat-paginator',
+        'input[name=pruefi]',
+      ]) {
+        expect(el.querySelector(sel)).not.toBeNull();
+      }
+      expect(paginator.pageIndex).toBe(0);
+      expect(el.querySelector('[role=status]')?.textContent).toBe('Seite 1 von 3');
+      const retry = el.querySelector('[data-testid=page-error] button') as HTMLButtonElement;
+      expect(document.activeElement).toBe(retry);
+
+      fail = false;
+      retry.click();
+      await harness.fixture.whenStable();
+      harness.detectChanges();
+      expect(el.querySelector('[data-testid=page-error]')).toBeNull();
+      expect(text(el.querySelector('[data-testid=pruefi-block]'))).toContain('55021');
+      expect(el.querySelector('[role=status]')?.textContent).toBe('Seite 2 von 3');
     });
 
     it('has no paginator for a single page', async () => {
