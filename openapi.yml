@@ -1195,7 +1195,18 @@ components:
             type: string
     BedingungUsage:
       type: object
-      required: [formatVersion, bedingung, page, pageSize, totalPruefis, totalLines, texts, pruefis]
+      required:
+        [
+          formatVersion,
+          bedingung,
+          page,
+          pageSize,
+          totalPruefis,
+          totalLines,
+          texts,
+          generalTexts,
+          pruefis,
+        ]
       properties:
         formatVersion:
           type: string
@@ -1220,6 +1231,15 @@ components:
           description: One entry per distinct text of the Bedingung; empty if the key has no text of its own (e.g. a key only used through a package)
           items:
             $ref: '#/components/schemas/BedingungText'
+        generalTexts:
+          type: array
+          description: >-
+            The general text of the key from the AHB's tables (`bedingung`, `paket`, `ubbedingung`),
+            without attribution to a Prüfidentifikator. Only filled when `texts` is empty although the
+            key is used (e.g. a key reached only through a UB condition); empty for an unused key and
+            where the tables hold no text.
+          items:
+            type: string
         pruefis:
           type: array
           items:

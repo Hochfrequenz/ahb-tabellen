@@ -168,6 +168,7 @@
                   condition of addConditionLineBreaks(getDisplayText(line.conditions, i));
                   track $index
                 ) {
+                  <!-- The highlight runs per part: a search spanning a key and the text after it marks nothing here (the row still matches). -->
                   <div>
                     @for (part of conditionParts(condition); track $index) {
                       @if (part.key && bedingungLink(part.key); as link) {

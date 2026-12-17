@@ -39,12 +39,14 @@ interface Request {
   key: string;
   pruefi: string;
   page: number;
+  /** A page change of the result shown: that stays in place while the next page loads. */
+  paging: boolean;
 }
 
 type State =
   | { kind: 'loading' }
   | { kind: 'loaded'; usage: BedingungUsage }
-  | { kind: 'error'; message: string };
+  | { kind: 'error'; message: string; retryable: boolean };
 
 @Component({
   selector: 'app-bedingung-page',
@@ -75,6 +77,8 @@ export class BedingungPageComponent {
   filterInput = '';
 
   readonly state = signal<State>({ kind: 'loading' });
+  /** The next page is on its way; the page shown stays and is marked busy. */
+  readonly pageLoading = signal(false);
   readonly usage = computed(() => {
     const s = this.state();
     return s.kind === 'loaded' ? s.usage : null;
@@ -88,7 +92,8 @@ export class BedingungPageComponent {
     this.requests
       .pipe(
         switchMap(req => {
-          this.state.set({ kind: 'loading' });
+          if (req.paging) this.pageLoading.set(true);
+          else this.state.set({ kind: 'loading' });
           return this.service
             .getBedingungUsage({
               'format-version': req.formatVersion,
@@ -101,7 +106,11 @@ export class BedingungPageComponent {
             .pipe(
               map((usage): State => ({ kind: 'loaded', usage })),
               catchError((err): [State] => [
-                { kind: 'error', message: this.errorMessage(err, req) },
+                {
+                  kind: 'error',
+                  message: this.errorMessage(err, req),
+                  retryable: (err as { status?: number })?.status !== 400,
+                },
               ])
             );
         }),
@@ -109,6 +118,7 @@ export class BedingungPageComponent {
       )
       .subscribe(state => {
         this.toggled.set(new Set());
+        this.pageLoading.set(false);
         this.state.set(state);
         if (state.kind === 'loaded') {
           const u = state.usage;
@@ -140,13 +150,14 @@ export class BedingungPageComponent {
       });
   }
 
-  private load(): void {
+  private load(paging = false): void {
     this.requests.next({
       formatVersion: this.formatVersionParam(),
       format: this.formatParam(),
       key: this.keyParam(),
       pruefi: this.pruefiFilter(),
       page: this.page(),
+      paging,
     });
   }
 
@@ -191,7 +202,7 @@ export class BedingungPageComponent {
 
   onPage(event: PageEvent): void {
     this.page.set(event.pageIndex + 1);
-    this.load();
+    this.load(true);
     document.getElementById('bedingung-pruefis')?.scrollIntoView?.({ block: 'start' });
   }
 
@@ -213,10 +224,23 @@ export class BedingungPageComponent {
   });
   readonly textLabel = computed(() => (this.kindLabel() ? 'Auflösung' : 'Text'));
 
-  /** The sentence about several texts is for the whole result; with a filter it is not shown. */
-  readonly severalTexts = computed(
-    () => (this.usage()?.texts.length ?? 0) > 1 && !this.pruefiFilter()
-  );
+  /** Several texts: for the whole result, "gilt für" tells which applies where; with a filter they are all of one Prüfidentifikator. */
+  readonly severalTexts = computed(() => (this.usage()?.texts.length ?? 0) > 1);
+
+  /** Announced to screen readers after a page change. */
+  readonly pageStatus = computed(() => {
+    const u = this.usage();
+    return u
+      ? `Seite ${this.page()} von ${Math.max(1, Math.ceil(u.totalPruefis / PAGE_SIZE))}`
+      : '';
+  });
+
+  hitLabel(pruefi: string, line: BedingungUsageLine): string {
+    const where = [line.segmentgroupKey, line.segmentCode, line.dataElement]
+      .filter(Boolean)
+      .join(' ');
+    return `AHB ${pruefi} öffnen, Zeile ${where}`.trim();
+  }
 
   isOpen(pruefi: string): boolean {
     const collapsedByDefault = (this.usage()?.pruefis.length ?? 0) > MAX_OPEN_BLOCKS;

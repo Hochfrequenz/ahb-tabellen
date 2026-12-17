@@ -24,7 +24,11 @@
             data-testid="error"
             class="mt-6 p-4 rounded-xl bg-hf-negative-light text-hf-negative-dark">
             {{ $any(state()).message }}
-            <button type="button" class="ml-2 underline" (click)="retry()">Erneut versuchen</button>
+            @if ($any(state()).retryable) {
+              <button type="button" class="ml-2 underline" (click)="retry()">
+                Erneut versuchen
+              </button>
+            }
           </div>
         }
         @case ('loading') {
@@ -33,46 +37,67 @@
         @case ('loaded') {
           @let u = usage()!;
 
-          <!-- Text of the Bedingung -->
-          <section class="mt-6 rounded-2xl bg-white p-4 md:p-5 shadow-sm" data-testid="texts">
-            @if (u.texts.length === 0) {
-              <p class="text-sm text-hf-weiches-schwarz">
-                Für diese Bedingung ist in den AHBs kein eigener Text hinterlegt.
-              </p>
-            } @else {
-              @if (kindLabel(); as label) {
-                <p class="mb-2 text-xs font-semibold uppercase tracking-wide text-hf-text-color">
-                  {{ label }} [{{ u.bedingung }}]
+          <!-- Text of the Bedingung; none for a key that is not used (or does not exist) -->
+          @if (u.totalPruefis > 0) {
+            <section class="mt-6 rounded-2xl bg-white p-4 md:p-5 shadow-sm" data-testid="texts">
+              @if (u.texts.length === 0 && u.generalTexts.length === 0) {
+                <p class="text-sm text-hf-weiches-schwarz">
+                  Für diese Bedingung ist in den AHBs kein eigener Text hinterlegt.
                 </p>
-              }
-              @for (t of u.texts; track t.text) {
-                <div class="mb-3 last:mb-0 text-sm text-hf-weiches-schwarz break-words">
-                  <span class="font-semibold">{{ textLabel() }}:</span>{{ ' ' }}
-                  @for (part of splitKeys(t.text); track $index) {
-                    @if (part.key) {
-                      <a
-                        class="font-bold text-hf-dunkel-blau hover:underline"
-                        [routerLink]="['/bedingung', u.formatVersion, format(), part.key]"
-                        >{{ part.text }}</a
-                      >
-                    } @else {
-                      <span>{{ part.text }}</span>
+              } @else {
+                @if (kindLabel(); as label) {
+                  <p class="mb-2 text-xs font-semibold uppercase tracking-wide text-hf-text-color">
+                    {{ label }} [{{ u.bedingung }}]
+                  </p>
+                }
+                @for (t of u.texts; track t.text) {
+                  <div class="mb-3 last:mb-0 text-sm text-hf-weiches-schwarz break-words">
+                    <span class="font-semibold">{{ textLabel() }}:</span>{{ ' ' }}
+                    @for (part of splitKeys(t.text); track $index) {
+                      @if (part.key) {
+                        <a
+                          class="font-bold text-hf-dunkel-blau hover:underline"
+                          [routerLink]="['/bedingung', u.formatVersion, format(), part.key]"
+                          >{{ part.text }}</a
+                        >
+                      } @else {
+                        <span>{{ part.text }}</span>
+                      }
                     }
-                  }
-                  @if (severalTexts()) {
-                    <div class="mt-0.5 text-xs text-hf-text-color">
-                      gilt für: {{ appliesTo(t) }}
-                    </div>
-                  }
-                </div>
+                    @if (severalTexts()) {
+                      <div class="mt-0.5 text-xs text-hf-text-color">
+                        gilt für: {{ appliesTo(t) }}
+                      </div>
+                    }
+                  </div>
+                }
+                @if (severalTexts()) {
+                  <p class="text-xs text-hf-text-color" data-testid="several-texts">
+                    @if (pruefiFilter()) {
+                      Dieser Prüfidentifikator hat in verschiedenen Zeilen unterschiedliche Texte.
+                    } @else {
+                      Der Text unterscheidet sich je nach Prüfidentifikator.
+                    }
+                  </p>
+                }
+                @if (u.texts.length === 0) {
+                  <!-- Only the AHB's tables know this text: it belongs to no line. -->
+                  <div data-testid="general-texts">
+                    <p class="mb-1 text-xs text-hf-text-color">
+                      Allgemeiner Text der Bedingung (in keiner Zeile direkt angegeben, nur über
+                      andere Bedingungen erreicht):
+                    </p>
+                    @for (g of u.generalTexts; track g) {
+                      <div class="mb-2 last:mb-0 text-sm text-hf-weiches-schwarz break-words">
+                        <span class="font-semibold">{{ textLabel() }}:</span>{{ ' ' }}
+                        <span>{{ g }}</span>
+                      </div>
+                    }
+                  </div>
+                }
               }
-              @if (severalTexts()) {
-                <p class="text-xs text-hf-text-color">
-                  Der Text unterscheidet sich je nach Prüfidentifikator.
-                </p>
-              }
-            }
-          </section>
+            </section>
+          }
 
           <!-- Filter and counter -->
           <div
@@ -113,7 +138,7 @@
           @if (u.totalPruefis === 0) {
             <p
               data-testid="no-hit"
-              class="mt-4 p-4 rounded-xl bg-white text-hf-weiches-schwarz shadow-sm">
+              class="mt-4 break-words p-4 rounded-xl bg-white text-hf-weiches-schwarz shadow-sm">
               @if (pruefiFilter()) {
                 Die Bedingung [{{ u.bedingung }}] wird in {{ u.formatVersion }} ({{ format() }}) im
                 Prüfidentifikator {{ pruefiFilter() }} in keiner Zeile verwendet.
@@ -125,7 +150,11 @@
           }
 
           <!-- One block per Prüfidentifikator -->
-          <div class="mt-4 flex flex-col gap-3">
+          <p class="sr-only" role="status">{{ pageStatus() }}</p>
+          <div
+            class="mt-4 flex flex-col gap-3 transition-opacity"
+            [class.opacity-50]="pageLoading()"
+            [attr.aria-busy]="pageLoading()">
             @for (p of u.pruefis; track p.pruefidentifikator) {
               <section class="rounded-2xl bg-white shadow-sm" data-testid="pruefi-block">
                 <div class="flex flex-wrap items-center gap-x-3 gap-y-1 px-3 py-2">
@@ -185,6 +214,7 @@
                                 class="font-bold text-hf-dunkel-blau hover:underline"
                                 [routerLink]="['/ahb', u.formatVersion, p.pruefidentifikator]"
                                 [queryParams]="{ query: hitQuery(line) }"
+                                [attr.aria-label]="hitLabel(p.pruefidentifikator, line)"
                                 >AHB →</a
                               >
                             </td>

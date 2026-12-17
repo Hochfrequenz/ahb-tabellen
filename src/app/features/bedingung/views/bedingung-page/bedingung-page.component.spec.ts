@@ -2,7 +2,7 @@ import { TestBed } from '@angular/core/testing';
 import { Router, provideRouter } from '@angular/router';
 import { RouterTestingHarness } from '@angular/router/testing';
 import { MatPaginator } from '@angular/material/paginator';
-import { Observable, of, throwError } from 'rxjs';
+import { Observable, Subject, of, throwError } from 'rxjs';
 import { MockComponent } from 'ng-mocks';
 
 import {
@@ -43,6 +43,7 @@ const usage = (over: Partial<BedingungUsage> = {}): BedingungUsage => ({
   totalPruefis: 1,
   totalLines: 1,
   texts: [{ text: 'Format: ZZZ = +00', pruefidentifikatoren: ['55001'] }],
+  generalTexts: [],
   pruefis: [pruefi('55001')],
   ...over,
 });
@@ -114,7 +115,7 @@ describe('BedingungPageComponent', () => {
     );
   });
 
-  it('leaves out "gilt für" and the sentence under a filter', async () => {
+  it('explains two texts of one Prüfidentifikator under a filter', async () => {
     const texts: BedingungText[] = [
       { text: 'Erster', pruefidentifikatoren: ['55001'] },
       { text: 'Zweiter', pruefidentifikatoren: ['55001'] },
@@ -124,8 +125,9 @@ describe('BedingungPageComponent', () => {
     expect(service.getBedingungUsage).toHaveBeenCalledWith(
       expect.objectContaining({ pruefi: '55001' })
     );
-    const shown = [...el.querySelectorAll('[data-testid=texts] > div')].map(text);
-    expect(shown).toEqual(['Text: Erster', 'Text: Zweiter']);
+    expect(text(el.querySelector('[data-testid=several-texts]'))).toBe(
+      'Dieser Prüfidentifikator hat in verschiedenen Zeilen unterschiedliche Texte.'
+    );
   });
 
   it.each([
@@ -141,6 +143,28 @@ describe('BedingungPageComponent', () => {
     const hrefs = [...texts.querySelectorAll('a')].map(a => a.getAttribute('href'));
     expect(hrefs.length).toBeGreaterThanOrEqual(2);
     expect(hrefs[0]).toMatch(/^\/bedingung\/FV2610\/UTILMDS\/\d+$/);
+  });
+
+  it('shows the general text of a key reached only through a UB condition, labelled as such (932)', async () => {
+    await setup(() =>
+      of(usage({ bedingung: '932', texts: [], generalTexts: ['Format: HHMM = 2200'] }))
+    );
+    const el = await open('/bedingung/FV2610/UTILMD/932');
+    const box = el.querySelector('[data-testid=texts]')!;
+    expect(text(box)).toContain('Allgemeiner Text der Bedingung');
+    expect(text(box)).toContain('Text: Format: HHMM = 2200');
+    expect(text(box)).not.toContain('kein eigener Text');
+    expect(box.querySelectorAll('[data-testid=general-texts]')).toHaveLength(1);
+    expect(box.textContent).not.toContain('gilt für');
+  });
+
+  it('shows no text box at all for a key that is not used, only the one message (unknown)', async () => {
+    await setup(() =>
+      of(usage({ totalPruefis: 0, totalLines: 0, texts: [], generalTexts: [], pruefis: [] }))
+    );
+    const el = await open('/bedingung/FV2610/UTILMD/99999');
+    expect(el.querySelector('[data-testid=texts]')).toBeNull();
+    expect(el.querySelector('[data-testid=no-hit]')).not.toBeNull();
   });
 
   it('says so when the key has no text', async () => {
@@ -190,6 +214,9 @@ describe('BedingungPageComponent', () => {
       'SG4 STS 9013 E01 Transaktionsgrund Muss [931] direkt, [UB1] AHB →'
     );
     expect(cells(rows[1])).toContain('- Transaktionsgrund Muss [931] [2P], [UB3] AHB →');
+    expect(rows[0].querySelector('a')?.getAttribute('aria-label')).toBe(
+      'AHB 55001 öffnen, Zeile SG4 STS 9013'
+    );
     expect(rows[0].querySelector('a')?.getAttribute('href')).toBe(
       '/ahb/FV2610/55001?query=%5C%5B931%5C%5D'
     );
@@ -227,6 +254,16 @@ describe('BedingungPageComponent', () => {
       );
       const el = await open('/bedingung/FV9999/UTILMDS/931');
       expect(text(el.querySelector('[data-testid=error]'))).toContain('Die Angabe „FV9999“');
+    });
+
+    it('offers no retry for an invalid value, but for a server error', async () => {
+      await setup(() => throwError(() => ({ status: 400, error: { message: 'Invalid x: 1.' } })));
+      let el = await open('/bedingung/FV2610/UTILMDS/1');
+      expect(el.querySelector('[data-testid=error] button')).toBeNull();
+      TestBed.resetTestingModule();
+      await setup(() => throwError(() => ({ status: 503, error: {} })));
+      el = await open('/bedingung/FV2610/UTILMDS/1');
+      expect(el.querySelector('[data-testid=error] button')).not.toBeNull();
     });
 
     it('does not blame the user for a server error', async () => {
@@ -298,6 +335,37 @@ describe('BedingungPageComponent', () => {
       );
       expect(router.url).toBe('/bedingung/FV2610/UTILMDS/931');
       expect(el.querySelector('mat-paginator')).not.toBeNull();
+    });
+
+    it('keeps texts, filter, counter and paginator in place, and the focus, while the next page loads', async () => {
+      const next = new Subject<BedingungUsage>();
+      await setup(p =>
+        (p as { page: number }).page === 1
+          ? of(usage({ totalPruefis: 45, pruefis: [pruefi('55001')] }))
+          : next
+      );
+      const el = await open('/bedingung/FV2610/UTILMDS/931');
+      const nextButton = el.querySelector(
+        'button.mat-mdc-paginator-navigation-next'
+      ) as HTMLButtonElement;
+      nextButton.focus();
+      nextButton.click();
+      harness.detectChanges();
+
+      expect(el.querySelector('[data-testid=texts]')).not.toBeNull();
+      expect(el.querySelector('input[name=pruefi]')).not.toBeNull();
+      expect(el.querySelector('[data-testid=count]')).not.toBeNull();
+      expect(el.querySelector('mat-paginator')).not.toBeNull();
+      expect(el.querySelector('[aria-busy=true]')).not.toBeNull();
+      expect(el.querySelector('[data-testid=loading]')).toBeNull();
+      expect(document.activeElement).toBe(nextButton);
+
+      next.next(usage({ totalPruefis: 45, page: 2, pruefis: [pruefi('55021')] }));
+      harness.detectChanges();
+      expect(el.querySelector('[aria-busy=true]')).toBeNull();
+      expect(text(el.querySelector('[data-testid=pruefi-block]'))).toContain('55021');
+      expect(el.querySelector('[role=status]')?.textContent).toBe('Seite 2 von 3');
+      expect(document.activeElement).toBe(nextButton);
     });
 
     it('has no paginator for a single page', async () => {

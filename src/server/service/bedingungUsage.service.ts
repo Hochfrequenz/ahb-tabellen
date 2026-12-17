@@ -53,6 +53,9 @@ export interface BedingungUsageResult {
 
 const DEFAULT_PAGE_SIZE = 20;
 const MAX_PAGE_SIZE = 100;
+/** No real result has more pages (100 per page); keeps absurd numbers out of the answer. */
+const MAX_PAGE = 10000;
+const MAX_KEY_LENGTH = 12;
 
 export interface BedingungUsagePageInput {
   formatVersion: string;
@@ -86,6 +89,11 @@ export interface BedingungUsagePageResult {
   totalLines: number;
   /** Over all Prüfidentifikatoren of the result, not only the page; empty if there is none. */
   texts: BedingungText[];
+  /**
+   * The general text(s) of the key from the AHB's tables, only when `texts` is empty although the
+   * key is used (e.g. a key reached only through a UB condition); without attribution.
+   */
+  generalTexts: string[];
   pruefis: BedingungUsagePagePruefi[];
 }
 
@@ -196,12 +204,15 @@ export default class BedingungUsageService {
   ): Promise<BedingungUsagePageResult> {
     const formatVersion = resolveFormatVersion(input.formatVersion);
     const conditionKey = normalizeBedingung(input.bedingung);
+    if (conditionKey.length > MAX_KEY_LENGTH) {
+      throw new ValidationError(`Invalid bedingung: ${conditionKey.slice(0, 20)}… is too long.`);
+    }
     if (input.pruefi !== undefined) {
       assertPruefi(input.pruefi);
     }
     const page = input.page ?? 1;
-    if (!Number.isInteger(page) || page < 1) {
-      throw new ValidationError('page must be an integer of at least 1.');
+    if (!Number.isInteger(page) || page < 1 || page > MAX_PAGE) {
+      throw new ValidationError(`page must be an integer between 1 and ${MAX_PAGE}.`);
     }
     const pageSize = input.pageSize ?? DEFAULT_PAGE_SIZE;
     if (!Number.isInteger(pageSize) || pageSize < 1 || pageSize > MAX_PAGE_SIZE) {
@@ -221,14 +232,16 @@ export default class BedingungUsageService {
       pruefi: input.pruefi,
     });
     const all = this.group(rows);
-    const texts = await this.collectTexts(
-      formatVersion,
-      Object.prototype.hasOwnProperty.call(DETAILED_FORMAT_TO_PLAIN, format)
-        ? DETAILED_FORMAT_TO_PLAIN[format]
-        : format,
-      conditionKey,
-      all
-    );
+    const plainFormat = Object.prototype.hasOwnProperty.call(DETAILED_FORMAT_TO_PLAIN, format)
+      ? DETAILED_FORMAT_TO_PLAIN[format]
+      : format;
+    const texts = await this.collectTexts(formatVersion, plainFormat, conditionKey, all);
+    // A key reached only through a package or UB condition has no line text; the AHB tables hold
+    // its general text. An unused (or unknown) key gets no text at all.
+    const generalTexts =
+      texts.length === 0 && all.length > 0
+        ? await this.repository.findGeneralTexts({ formatVersion, plainFormat, conditionKey })
+        : [];
     const start = (page - 1) * pageSize;
     return {
       formatVersion,
@@ -238,6 +251,7 @@ export default class BedingungUsageService {
       totalPruefis: all.length,
       totalLines,
       texts,
+      generalTexts,
       pruefis: all.slice(start, start + pageSize).map(p => ({ ...p, lineCount: p.lines.length })),
     };
   }

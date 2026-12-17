@@ -180,4 +180,34 @@ describe('BedingungUsageRepository', () => {
       expect(query).toHaveBeenCalledTimes(3);
     });
   });
+
+  describe('findGeneralTexts', () => {
+    it.each([
+      ['932', 'bedingung'],
+      ['2P', 'paket'],
+      ['UB1', 'ubbedingung'],
+    ])('reads %s from table %s with bound values', async (key, table) => {
+      query.mockResolvedValueOnce([{ text: 'Format: HHMM = 2200' }]);
+      const result = await repository.findGeneralTexts({
+        formatVersion: 'FV2610',
+        plainFormat: 'UTILMD',
+        conditionKey: key,
+      });
+      const [sql, params] = query.mock.calls[0];
+      expect(sql).toContain(`FROM ${table} t`);
+      expect(params).toEqual([key, 'FV2610', 'UTILMD']);
+      expect(result).toEqual(['Format: HHMM = 2200']);
+    });
+
+    it("treats '' and '--' as no text", async () => {
+      query.mockResolvedValueOnce([{ text: '' }, { text: '--' }, { text: ' ' }]);
+      expect(
+        await repository.findGeneralTexts({
+          formatVersion: 'FV2410',
+          plainFormat: 'UTILMD',
+          conditionKey: '1P',
+        })
+      ).toEqual([]);
+    });
+  });
 });

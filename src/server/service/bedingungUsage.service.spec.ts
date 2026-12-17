@@ -200,6 +200,7 @@ describe('BedingungUsageService.searchBedingungUsagePage', () => {
     repository = {
       findUsages: jest.fn(),
       findConditionTexts: jest.fn().mockResolvedValue(new Map()),
+      findGeneralTexts: jest.fn().mockResolvedValue([]),
     } as unknown as jest.Mocked<BedingungUsageRepository>;
     service = new BedingungUsageService(repository);
   });
@@ -234,8 +235,11 @@ describe('BedingungUsageService.searchBedingungUsagePage', () => {
       totalPruefis: 0,
       totalLines: 0,
       texts: [],
+      generalTexts: [],
       pruefis: [],
     });
+    // An unknown or unused key gets no text lookup at all.
+    expect(repository.findGeneralTexts).not.toHaveBeenCalled();
   });
 
   it('slices Prüfidentifikatoren per page and counts the whole result', async () => {
@@ -339,6 +343,72 @@ describe('BedingungUsageService.searchBedingungUsagePage', () => {
     );
     expect(result.texts).toEqual([{ text: 'Text', pruefidentifikatoren: ['11001'] }]);
   });
+
+  it('falls back to the general text for a key reached only through a UB condition (932)', async () => {
+    repository.findUsages.mockResolvedValue({
+      totalLines: 1,
+      rows: [row({ via: 'UB1', line_ahb_status: 'X [UB1]' })],
+    });
+    repository.findGeneralTexts.mockResolvedValue(['Format: HHMM = 2200']);
+    const result = await service.searchBedingungUsagePage({ ...input, bedingung: '932' });
+    expect(repository.findGeneralTexts).toHaveBeenCalledWith({
+      formatVersion: 'FV2610',
+      plainFormat: 'UTILMD',
+      conditionKey: '932',
+    });
+    expect(result.texts).toEqual([]);
+    expect(result.generalTexts).toEqual(['Format: HHMM = 2200']);
+  });
+
+  it('has no general text where the tables hold none (1P in FV2410)', async () => {
+    repository.findUsages.mockResolvedValue({ totalLines: 1, rows: [row({ via: null })] });
+    repository.findConditionTexts.mockResolvedValue(new Map([['Muss [1P0..1]', '[1P] ']]));
+    const result = await service.searchBedingungUsagePage({
+      ...input,
+      formatVersion: 'FV2410',
+      bedingung: '1P',
+    });
+    expect(result.texts).toEqual([]);
+    expect(result.generalTexts).toEqual([]);
+  });
+
+  it('does not look up a general text when a line carries the text (931, 84)', async () => {
+    repository.findUsages.mockResolvedValue({
+      totalLines: 1,
+      rows: [row({ line_ahb_status: 'Muss [931]' })],
+    });
+    repository.findConditionTexts.mockResolvedValue(new Map([['Muss [931]', '[931] Text']]));
+    const result = await service.searchBedingungUsagePage(input);
+    expect(result.generalTexts).toEqual([]);
+    expect(repository.findGeneralTexts).not.toHaveBeenCalled();
+  });
+
+  it('orders the texts by their first Prüfidentifikator', async () => {
+    repository.findUsages.mockResolvedValue({
+      totalLines: 2,
+      rows: [
+        row({ pruefidentifikator: '11001', line_ahb_status: 'B [84]' }),
+        row({ pruefidentifikator: '11002', line_ahb_status: 'A [84]' }),
+      ],
+    });
+    repository.findConditionTexts.mockResolvedValue(
+      new Map([
+        ['B [84]', '[84] Zzz'],
+        ['A [84]', '[84] Aaa'],
+      ])
+    );
+    const result = await service.searchBedingungUsagePage({ ...input, bedingung: '84' });
+    expect(result.texts.map(t => t.text)).toEqual(['Zzz', 'Aaa']);
+  });
+
+  it.each([{ page: 10001 }, { bedingung: '1'.repeat(13) }])(
+    'rejects absurd input %j',
+    async over => {
+      await expect(service.searchBedingungUsagePage({ ...input, ...over })).rejects.toThrow(
+        ValidationError
+      );
+    }
+  );
 
   it('has no text for a key reached only through a package', async () => {
     repository.findUsages.mockResolvedValue({

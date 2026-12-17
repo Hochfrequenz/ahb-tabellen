@@ -59,6 +59,23 @@ export interface ConditionTextsQuery {
   expressions: string[];
 }
 
+export interface GeneralTextsQuery {
+  formatVersion: string;
+  /** Plain format (`UTILMD`). */
+  plainFormat: string;
+  /** Key without brackets: `932`, `2P`, `UB1`. */
+  conditionKey: string;
+}
+
+/** The AHB tables that hold the general text of a key, by the shape of the key. */
+function generalTextTable(key: string): 'ubbedingung' | 'paket' | 'bedingung' {
+  if (key.startsWith('UB')) return 'ubbedingung';
+  return key.endsWith('P') ? 'paket' : 'bedingung';
+}
+
+/** Placeholders the tables hold where a key has no text of its own. */
+const NO_TEXT = new Set(['', '--']);
+
 /** SQLite's host parameter limit is far above this; a chunk keeps statements small anyway. */
 const TEXT_QUERY_CHUNK = 500;
 
@@ -142,5 +159,29 @@ export default class BedingungUsageRepository {
       }
     }
     return texts;
+  }
+
+  /**
+   * The general text of a key from the tables `bedingung` / `paket` / `ubbedingung` of the AHBs of
+   * the Formatversion and plain format, without the attribution to a line. Distinct texts, sorted;
+   * the placeholders `''` and `--` count as no text. The table name comes from the key's shape
+   * (never from the input), the values are bound.
+   */
+  public async findGeneralTexts(query: GeneralTextsQuery): Promise<string[]> {
+    if (!AppDataSource.isInitialized) {
+      await AppDataSource.initialize();
+    }
+    const table = generalTextTable(query.conditionKey);
+    const rows: { text: string }[] = await AppDataSource.query(
+      `SELECT DISTINCT t.text AS text
+         FROM ${table} t
+        WHERE t.nummer = ?
+          AND t.anwendungshandbuch_primary_key IN (
+                SELECT anwendungshandbuch_primary_key FROM ahb_expressions
+                 WHERE edifact_format_version = ? AND format = ?)
+        ORDER BY t.text`,
+      [query.conditionKey, query.formatVersion, query.plainFormat]
+    );
+    return rows.map(r => r.text.trim()).filter(t => !NO_TEXT.has(t));
   }
 }

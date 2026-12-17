@@ -15,6 +15,11 @@ export interface BedingungUsage {
  * The resolved FVxxxx code
  */
   formatVersion: string;
+
+/**
+ * The general text of the key from the AHB's tables (`bedingung`, `paket`, `ubbedingung`), without attribution to a Prüfidentifikator. Only filled when `texts` is empty although the key is used (e.g. a key reached only through a UB condition); empty for an unused key and where the tables hold no text.
+ */
+  generalTexts: Array<string>;
   page: number;
   pageSize: number;
   pruefis: Array<BedingungUsagePruefi>;
