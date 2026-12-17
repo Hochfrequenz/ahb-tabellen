@@ -117,6 +117,17 @@ describe('LoginButtonComponent', () => {
     expect(buttons[0].textContent).not.toContain('Ausloggen');
   });
 
+  it('gives the logout button exactly the accessible name "Abmelden"', async () => {
+    // The icon beside the text is decorative: a non-empty alt would be read as "Abmelden logout".
+    await setup(true);
+    const button = (fixture.nativeElement as HTMLElement).querySelector('button') as HTMLElement;
+    expect(button.textContent?.trim()).toBe('Abmelden');
+    const imageNames = Array.from(button.querySelectorAll('img'))
+      .map(img => img.getAttribute('alt'))
+      .filter(alt => alt !== '');
+    expect(imageNames).toEqual([]);
+  });
+
   it('offers only Auth0 where no Entra app registration exists', async () => {
     // environment.prod.ts ships placeholder Entra credentials, because the registrations are
     // provisioned only for the `stage` Pulumi stack. Offering the button there sends the user
