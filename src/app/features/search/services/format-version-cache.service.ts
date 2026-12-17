@@ -8,6 +8,8 @@ interface CachedFormatVersions {
   data: string[];
   timestamp: number;
   expiresAt: number;
+  /** The format version that was valid when the list was fetched from the API */
+  fetchedWhileValid?: string;
 }
 
 @Injectable({
@@ -32,7 +34,7 @@ export class FormatVersionCacheService {
   getFormatVersions(): Observable<string[]> {
     const cached = this.getCachedData();
 
-    if (cached && this.isCacheValid(cached)) {
+    if (cached && this.isCacheValid(cached) && this.isCacheCurrent(cached)) {
       this.formatVersionsSubject.next(cached.data);
       return of(cached.data);
     }
@@ -117,6 +119,20 @@ export class FormatVersionCacheService {
   }
 
   /**
+   * Check if cached data can still name the format version valid today. A list without it is
+   * fetched again, because the version may have been added to the data after the list was
+   * cached. If the API did not have it either when the list was fetched, there is no point in
+   * asking again until the next format version takes effect.
+   */
+  private isCacheCurrent(cached: CachedFormatVersions): boolean {
+    const validToday = getCurrentEdifactFormatVersion();
+    return (
+      (Array.isArray(cached.data) && cached.data.includes(validToday)) ||
+      cached.fetchedWhileValid === validToday
+    );
+  }
+
+  /**
    * Load format versions from cache on service initialization
    */
   private loadFromCache(): void {
@@ -157,6 +173,7 @@ export class FormatVersionCacheService {
       data,
       timestamp: now,
       expiresAt: now + this.CACHE_DURATION_MS,
+      fetchedWhileValid: getCurrentEdifactFormatVersion(),
     };
 
     try {

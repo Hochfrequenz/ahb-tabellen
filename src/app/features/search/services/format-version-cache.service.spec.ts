@@ -1,5 +1,5 @@
 import { TestBed } from '@angular/core/testing';
-import { of } from 'rxjs';
+import { of, throwError } from 'rxjs';
 import { FormatVersionsService } from '../../../core/api/services/format-versions.service';
 import { FormatVersionCacheService } from './format-version-cache.service';
 
@@ -62,5 +62,88 @@ describe('FormatVersionCacheService', () => {
 
   it('returns null when no version is available', () => {
     expect(currentFormatVersionFor([])).toBeNull();
+  });
+
+  describe('cached list', () => {
+    const CACHE_KEY = 'format_versions_cache';
+    const DAY_MS = 24 * 60 * 60 * 1000;
+
+    const seedCache = (data: string[], extra: Record<string, unknown> = {}): void => {
+      const now = Date.now();
+      localStorage.setItem(
+        CACHE_KEY,
+        JSON.stringify({ data, timestamp: now - DAY_MS, expiresAt: now + 6 * DAY_MS, ...extra })
+      );
+    };
+
+    const setUp = (api: jest.Mock): FormatVersionCacheService => {
+      TestBed.configureTestingModule({
+        providers: [{ provide: FormatVersionsService, useValue: { getFormatVersions: api } }],
+      });
+      return TestBed.inject(FormatVersionCacheService);
+    };
+
+    const loadOnce = (service: FormatVersionCacheService): string[] | undefined => {
+      let result: string[] | undefined;
+      service.getFormatVersions().subscribe(versions => (result = versions));
+      return result;
+    };
+
+    it('uses a cached list that contains the version valid today without asking the API', () => {
+      seedCache(['FV2604', 'FV2610']);
+      const api = jest.fn(() => of(['FV2604', 'FV2610', 'FV2704']));
+      const service = setUp(api);
+
+      expect(loadOnce(service)).toEqual(['FV2604', 'FV2610']);
+      expect(api).not.toHaveBeenCalled();
+    });
+
+    it('asks the API when the cached list lacks the version valid today', () => {
+      seedCache(['FV2510', 'FV2604']);
+      const api = jest.fn(() => of(['FV2510', 'FV2604', 'FV2610']));
+      const service = setUp(api);
+
+      expect(loadOnce(service)).toEqual(['FV2510', 'FV2604', 'FV2610']);
+      expect(api).toHaveBeenCalledTimes(1);
+      expect(service.getCurrentFormatVersion()).toBe('FV2610');
+    });
+
+    it('does not ask again on the next visit when the API lacks the version valid today too', () => {
+      seedCache(['FV2510', 'FV2604']);
+      const api = jest.fn(() => of(['FV2510', 'FV2604']));
+      loadOnce(setUp(api));
+
+      TestBed.resetTestingModule();
+      const service = setUp(api);
+
+      expect(loadOnce(service)).toEqual(['FV2510', 'FV2604']);
+      expect(api).toHaveBeenCalledTimes(1);
+      expect(service.getCurrentFormatVersion()).toBe('FV2604');
+    });
+
+    it('asks again when the next format version takes effect while the cache is still valid', () => {
+      jest.setSystemTime(new Date('2026-09-30T12:00:00Z'));
+      seedCache(['FV2510', 'FV2604']);
+      const api = jest.fn(() => of(['FV2510', 'FV2604', 'FV2610']));
+      loadOnce(setUp(api));
+      expect(api).not.toHaveBeenCalled();
+
+      TestBed.resetTestingModule();
+      jest.setSystemTime(new Date('2026-10-01T12:00:00Z'));
+      const service = setUp(api);
+
+      expect(loadOnce(service)).toEqual(['FV2510', 'FV2604', 'FV2610']);
+      expect(api).toHaveBeenCalledTimes(1);
+      expect(service.getCurrentFormatVersion()).toBe('FV2610');
+    });
+
+    it('falls back to the cached list when the API fails', () => {
+      seedCache(['FV2510', 'FV2604']);
+      const api = jest.fn(() => throwError(() => new Error('offline')));
+      const service = setUp(api);
+
+      expect(loadOnce(service)).toEqual(['FV2510', 'FV2604']);
+      expect(service.getCurrentFormatVersion()).toBe('FV2604');
+    });
   });
 });
