@@ -172,7 +172,7 @@ describe('MCP server (in-memory integration)', () => {
         ...ahb,
         links: {
           app: 'https://ahb-tabellen.hochfrequenz.app/ahb/FV2410/11001',
-          mako_prozesse: 'https://mako-prozesse.hochfrequenz.app/prozesse?q=11001',
+          mako_prozesse: 'https://mako-prozesse.hochfrequenz.app/prozesse?pruefi=11001',
         },
       });
     });
@@ -394,7 +394,7 @@ describe('MCP server (in-memory integration)', () => {
       const body = parse(result) as { links: unknown; lines: { links?: unknown }[] };
       expect(body.links).toEqual({
         app: 'https://ahb-tabellen.hochfrequenz.app/ahb/FV2410/11001',
-        mako_prozesse: 'https://mako-prozesse.hochfrequenz.app/prozesse?q=11001',
+        mako_prozesse: 'https://mako-prozesse.hochfrequenz.app/prozesse?pruefi=11001',
       });
       expect(body.lines[0].links).toEqual({
         ebd: 'https://ebd.hochfrequenz.app/ebd/?formatversion=FV2410&ebd=E_0401',
@@ -514,7 +514,9 @@ describe('MCP server (in-memory integration)', () => {
         })) as CallResult
       ) as { links: { app: string; mako_prozesse?: string }; lines: { links?: { ebd: string } }[] };
       expect(a.links.app).toBe('https://ahb-tabellen-stage.hochfrequenz.app/ahb/FV2410/11001');
-      expect(a.links.mako_prozesse).toBe('https://mako-prozesse.hochfrequenz.app/prozesse?q=11001');
+      expect(a.links.mako_prozesse).toBe(
+        'https://mako-prozesse.hochfrequenz.app/prozesse?pruefi=11001'
+      );
       expect(a.lines[0].links?.ebd).toMatch(/^https:\/\/ebd\.hochfrequenz\.app\//);
       const d = parse(
         (await stage.callTool({

@@ -29,6 +29,7 @@ import { DvgwFallbackPageComponent } from '../../../../shared/components/dvgw-fa
 import { MatProgressSpinnerModule } from '@angular/material/progress-spinner';
 import { environment } from '../../../../environments/environment';
 import { getFormatOfPruefidentifikator } from '@hochfrequenz/efoli';
+import { buildMakoProzesseUrl } from '../../../../shared/utils/mako-prozesse-url';
 import { isDvgwPruefi } from '../../../../shared/utils/dvgw-pruefi.utils';
 
 type AhbLoadResult = { kind: 'loaded'; ahb: Ahb } | { kind: 'not-found' } | { kind: 'error' };
@@ -68,9 +69,7 @@ export class AhbPageComponent implements OnInit, OnDestroy {
   searchQuery = signal<string | undefined>('');
   edifactFormat = computed(() => this.getEdifactFormat(this.pruefi()));
   /** Link to the processes of this Prüfidentifikator. */
-  makoProzesseUrl = computed(
-    () => `${environment.makoProzesseBaseUrl}/prozesse?q=${encodeURIComponent(this.pruefi())}`
-  );
+  makoProzesseUrl = computed(() => buildMakoProzesseUrl(this.pruefi()));
 
   // Computed properties for fallback pages.
   // DVGW Prüfidentifikatoren (TSIMSG, SSQNOT) are only published as PDF by the DVGW and are

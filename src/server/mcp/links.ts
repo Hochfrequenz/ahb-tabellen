@@ -23,7 +23,7 @@ export interface LinkBuilder {
   ahbUrl(formatVersion: string, pruefi: string): string;
   compareUrl(pruefi: string, formatVersionOld: string, formatVersionNew: string): string;
   ebdUrl(formatVersion: string, ebdKey: string): string;
-  processSearchUrl(pruefi: string): string;
+  processesUrl(pruefi: string): string;
 }
 
 /**
@@ -38,7 +38,7 @@ export function createLinkBuilder(env: NodeJS.ProcessEnv = process.env): LinkBui
     compareUrl: (pruefi, fvOld, fvNew) =>
       `${appBase}/compare/${enc(pruefi)}?fv-old=${enc(fvOld)}&fv-new=${enc(fvNew)}`,
     ebdUrl: (fv, ebdKey) => `${EBD_BASE_URL}/ebd/?formatversion=${enc(fv)}&ebd=${enc(ebdKey)}`,
-    processSearchUrl: pruefi => `${MAKO_PROZESSE_BASE_URL}/prozesse?q=${enc(pruefi)}`,
+    processesUrl: pruefi => `${MAKO_PROZESSE_BASE_URL}/prozesse?pruefi=${enc(pruefi)}`,
   };
 }
 
@@ -58,7 +58,7 @@ export function withAhbLinks(
     ),
     links: {
       app: builder.ahbUrl(formatVersion, pruefi),
-      mako_prozesse: builder.processSearchUrl(pruefi),
+      mako_prozesse: builder.processesUrl(pruefi),
     },
   };
 }

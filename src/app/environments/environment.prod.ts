@@ -29,8 +29,7 @@ const defaults: EnvironmentInterface = {
   bedingungsbaumBaseUrl: 'https://bedingungsbaum.hochfrequenz.app',
   ebdBaseUrl: 'https://ebd.hochfrequenz.app',
   fristenkalenderBaseUrl: 'https://fristenkalender.hochfrequenz.app',
-  // planned host (ADR-0007 in Hochfrequenz/hf-apps-collection), not live yet
-  // (see Hochfrequenz/mako_prozesse#65): the pill will not resolve until it is
+  // host of MaKo-Prozesse
   makoProzesseBaseUrl: 'https://mako-prozesse.hochfrequenz.app',
   auth0Domain: 'auth.hochfrequenz.de',
   auth0ClientId: 'VSkXGqlTD7Rf5Q4n9a0h00rInEyL2ZQj',
