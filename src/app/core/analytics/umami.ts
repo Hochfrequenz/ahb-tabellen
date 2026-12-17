@@ -48,15 +48,25 @@ export const UMAMI_QUERY_ALLOWLIST: ReadonlySet<string> = new Set([
 export const UMAMI_MAX_VALUE_LENGTH = 100;
 
 /**
- * Values that look like personal data or market location identifiers. A kept parameter whose
- * value matches is dropped entirely, which matters for the free-text `query`.
+ * Patterns for personal data and market location identifiers, checked against the NORMALIZED
+ * value (see `normalizeForPatternCheck`). A kept parameter whose value matches is dropped
+ * entirely, which matters for the free-text `query`. Lookarounds instead of `\b`: `\b` does not
+ * separate a letter from a digit, so `malo51238696781` would slip through.
  */
 const SENSITIVE_VALUE_PATTERNS: readonly RegExp[] = [
-  /[^\s@]+@[^\s@]+\.[^\s@]+/, // e-mail address
-  /\b\d{11}\b/, // MaLo-ID
-  /\bDE[0-9A-Z]{31}\b/i, // Zählpunktbezeichnung / MeLo-ID
-  /\b[ECD]\d{10}\b/i, // NeLo-, TR- and SR-ID
+  /(?<!\d)\d{11}(?!\d)/, // MaLo-ID
+  /DE[0-9A-Z]{31}/i, // Zählpunktbezeichnung / MeLo-ID
+  /(?<![0-9A-Z])[ECD]\d{10}(?!\d)/i, // NeLo-, TR- and SR-ID
+  /\d{10,}/, // any long run of digits (catches the above when split oddly, phone numbers, …)
 ];
+
+/**
+ * Remove the separators people type into identifiers (whitespace, dots, hyphens, underscores,
+ * slashes), so `512 386 967 81` or `512.3869.6781` is checked as `51238696781`.
+ */
+function normalizeForPatternCheck(value: string): string {
+  return value.replace(/[\s._\-/\\]+/g, '');
+}
 
 /** The part of the tracker's payload the hook touches; everything else passes through. */
 export interface UmamiPayload {
@@ -81,7 +91,8 @@ const PLACEHOLDER_BASE = 'https://placeholder.invalid';
 function isSensitive(value: string): boolean {
   return (
     value.length > UMAMI_MAX_VALUE_LENGTH ||
-    SENSITIVE_VALUE_PATTERNS.some(pattern => pattern.test(value))
+    value.includes('@') || // e-mail address; no search term in this app needs an `@`
+    SENSITIVE_VALUE_PATTERNS.some(pattern => pattern.test(normalizeForPatternCheck(value)))
   );
 }
 

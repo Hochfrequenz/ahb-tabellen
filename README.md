@@ -434,8 +434,9 @@ hf-apps-collection.
 - `src/app/core/analytics/umami.ts` loads the tracker at startup with `data-do-not-track`,
   `data-exclude-hash` and a `data-before-send` hook. The hook removes screen resolution and
   language from every event and keeps only an allowlist of query parameters (`query`, `fv-old`,
-  `fv-new`, `format-version`, `version`) in `url` and `referrer`, dropping values that look like
-  an e-mail address, a MaLo/MeLo/NeLo/TR/SR id or are longer than 100 characters.
+  `fv-new`, `format-version`, `version`) in `url` and `referrer`, dropping values that contain an `@`,
+  are longer than 100 characters, or, once separators (whitespace, `.`, `-`, `_`, `/`) are removed,
+  contain a MaLo/MeLo/NeLo/TR/SR id or any run of ten or more digits.
 - `/reichweitenmessung` (linked in the footer, no login needed) explains the measurement and lets
   visitors opt out in their browser (`localStorage['umami.disabled']`).
 - There is no Content-Security-Policy to extend: neither the Express server nor the platform's

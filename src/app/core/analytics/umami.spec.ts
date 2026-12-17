@@ -75,6 +75,29 @@ describe('umamiBeforeSend', () => {
     expect(send({ url }).url).toBe('/search?fv-old=FV2504');
   });
 
+  it.each([
+    ['a MaLo-ID glued to letters', 'malo51238696781'],
+    ['a MaLo-ID with spaces', '512 386 967 81'],
+    ['a MaLo-ID with dots', '512.3869.6781'],
+    ['a MaLo-ID with hyphens and underscores', '512-386_967-81'],
+    ['a MaLo-ID with slashes', '512/386/967/81'],
+    ['a Zählpunktbezeichnung with spaces', 'DE 00012 34567 89012 34567 89012 345678'],
+    ['a Zählpunktbezeichnung glued to letters', 'zpDE0001234567890123456789012345678x'],
+    ['a NeLo-ID glued to letters', 'neloE1234567890'],
+    ['a bare @', 'foo@bar'],
+    ['ten digits in a row', '0123456789'],
+    ['a long run of digits, split', '0151 2345 6789'],
+  ])('drops a kept parameter whose value is %s (bypass attempt)', (_, value) => {
+    const url = `/search?query=${encodeURIComponent(value)}&fv-new=FV2504`;
+    expect(send({ url }).url).toBe('/search?fv-new=FV2504');
+  });
+
+  it('keeps short numbers that are no identifier', () => {
+    expect(send({ url: '/search?query=SG4%20Segment%2012' }).url).toBe(
+      '/search?query=SG4+Segment+12'
+    );
+  });
+
   it('drops a kept value longer than 100 characters, keeps one of exactly 100', () => {
     expect(send({ url: `/search?query=${'a'.repeat(101)}` }).url).toBe('/search');
     expect(send({ url: `/search?query=${'a'.repeat(100)}` }).url).toBe(
