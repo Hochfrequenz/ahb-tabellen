@@ -26,7 +26,12 @@
         [disabled]="authState.isLoading"
         [attr.aria-describedby]="microsoftHintId">
         <img src="assets/icons/microsoft.svg" alt="" class="w-4 h-4" />
-        <span>Mit Microsoft anmelden</span>
+        <!--
+          From lg up to 1099 px the header has no room for the long label next to the form fields and the search
+          input (they overlapped on the AHB page). The text stays in the DOM, so the accessible name is
+          unchanged; only the logo is visible there.
+        -->
+        <span class="lg:max-[1099px]:sr-only">Mit Microsoft anmelden</span>
       </button>
       <!--
         Header space is too tight for a visible hint, but the accessible name must stay the action

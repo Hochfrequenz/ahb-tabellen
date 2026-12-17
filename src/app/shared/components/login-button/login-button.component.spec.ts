@@ -128,6 +128,17 @@ describe('LoginButtonComponent', () => {
     expect(imageNames).toEqual([]);
   });
 
+  it('only visually hides the Microsoft label in the tight lg header, keeping it in the DOM', async () => {
+    // jsdom computes no layout; this pins the class that frees header space from lg up to 1099 px
+    // (measured in Chromium: without it the Prüfi field and the search input overlap at 1024 px).
+    // The text stays in the DOM, so the accessible name does not change.
+    await setup(false);
+    const label = Array.from(
+      (fixture.nativeElement as HTMLElement).querySelectorAll<HTMLElement>('button span')
+    ).find(span => span.textContent?.trim() === 'Mit Microsoft anmelden');
+    expect(label?.classList.contains('lg:max-[1099px]:sr-only')).toBe(true);
+  });
+
   it('offers only Auth0 where no Entra app registration exists', async () => {
     // environment.prod.ts ships placeholder Entra credentials, because the registrations are
     // provisioned only for the `stage` Pulumi stack. Offering the button there sends the user
