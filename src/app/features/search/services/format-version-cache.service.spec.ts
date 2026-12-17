@@ -1,5 +1,5 @@
 import { TestBed } from '@angular/core/testing';
-import { of, throwError } from 'rxjs';
+import { of, Subject, throwError } from 'rxjs';
 import { FormatVersionsService } from '../../../core/api/services/format-versions.service';
 import { FormatVersionCacheService } from './format-version-cache.service';
 
@@ -135,6 +135,42 @@ describe('FormatVersionCacheService', () => {
       expect(loadOnce(service)).toEqual(['FV2510', 'FV2604', 'FV2610']);
       expect(api).toHaveBeenCalledTimes(1);
       expect(service.getCurrentFormatVersion()).toBe('FV2610');
+    });
+
+    it('asks again later the same day when the data delivers the valid version late', () => {
+      jest.setSystemTime(new Date('2026-10-01T08:00:00Z'));
+      const api = jest
+        .fn()
+        .mockReturnValueOnce(of(['FV2510', 'FV2604']))
+        .mockReturnValue(of(['FV2510', 'FV2604', 'FV2610']));
+      loadOnce(setUp(api));
+
+      TestBed.resetTestingModule();
+      jest.setSystemTime(new Date('2026-10-01T10:00:00Z'));
+      const service = setUp(api);
+
+      expect(loadOnce(service)).toEqual(['FV2510', 'FV2604', 'FV2610']);
+      expect(api).toHaveBeenCalledTimes(2);
+      expect(service.getCurrentFormatVersion()).toBe('FV2610');
+    });
+
+    it('records a list fetched across midnight for the version valid when it was requested', () => {
+      jest.setSystemTime(new Date('2026-09-30T21:59:59Z'));
+      const response = new Subject<string[]>();
+      const api = jest
+        .fn()
+        .mockReturnValueOnce(response)
+        .mockReturnValue(of(['FV2510', 'FV2604', 'FV2610']));
+      setUp(api).getFormatVersions().subscribe();
+      jest.setSystemTime(new Date('2026-09-30T22:00:00Z'));
+      response.next(['FV2510', 'FV2604']);
+      response.complete();
+
+      TestBed.resetTestingModule();
+      const service = setUp(api);
+
+      expect(loadOnce(service)).toEqual(['FV2510', 'FV2604', 'FV2610']);
+      expect(api).toHaveBeenCalledTimes(2);
     });
 
     it('falls back to the cached list when the API fails', () => {
