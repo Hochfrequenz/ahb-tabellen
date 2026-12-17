@@ -261,6 +261,15 @@ describe('BedingungUsageService.searchBedingungUsagePage', () => {
     expect(small.pruefis).toHaveLength(5);
   });
 
+  it.each([10001, 1e9, Number.MAX_SAFE_INTEGER])(
+    'answers page %d, far past the end, with 200, the right totals and an empty list',
+    async page => {
+      repository.findUsages.mockResolvedValue({ totalLines: 50, rows: manyPruefis(25) });
+      const result = await service.searchBedingungUsagePage({ ...input, page, pageSize: 100 });
+      expect(result).toMatchObject({ page, totalPruefis: 25, totalLines: 50, pruefis: [] });
+    }
+  );
+
   it('answers a page beyond the last with an empty list', async () => {
     repository.findUsages.mockResolvedValue({ totalLines: 2, rows: manyPruefis(1) });
     const result = await service.searchBedingungUsagePage({ ...input, page: 9 });
@@ -401,14 +410,17 @@ describe('BedingungUsageService.searchBedingungUsagePage', () => {
     expect(result.texts.map(t => t.text)).toEqual(['Zzz', 'Aaa']);
   });
 
-  it.each([{ page: 10001 }, { bedingung: '1'.repeat(13) }])(
-    'rejects absurd input %j',
-    async over => {
-      await expect(service.searchBedingungUsagePage({ ...input, ...over })).rejects.toThrow(
-        ValidationError
-      );
-    }
-  );
+  it.each([
+    { page: Number.MAX_SAFE_INTEGER + 1 },
+    { page: 1e21 },
+    { page: Infinity },
+    { page: NaN },
+    { bedingung: '1'.repeat(13) },
+  ])('rejects absurd input %j', async over => {
+    await expect(service.searchBedingungUsagePage({ ...input, ...over })).rejects.toThrow(
+      ValidationError
+    );
+  });
 
   it('has no text for a key reached only through a package', async () => {
     repository.findUsages.mockResolvedValue({
