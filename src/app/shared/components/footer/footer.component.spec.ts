@@ -21,4 +21,11 @@ describe('FooterComponent', () => {
   it('should create', () => {
     expect(component).toBeTruthy();
   });
+
+  it('ends the centred line with MCP, GitHub, Datenschutz, Impressum', () => {
+    const links = Array.from(
+      fixture.nativeElement.querySelectorAll('p a') as NodeListOf<HTMLElement>
+    ).map(a => a.textContent?.trim());
+    expect(links.slice(-4)).toEqual(['MCP', 'GitHub', 'Datenschutz', 'Impressum']);
+  });
 });
