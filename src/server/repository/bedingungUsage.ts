@@ -23,8 +23,8 @@ export interface BedingungUsageQuery {
   /** Plain (`UTILMD`) or detailed (`UTILMDS`) format. */
   format?: string;
   pruefi?: string;
-  /** Maximum number of distinct lines (not view rows). */
-  limit: number;
+  /** Maximum number of distinct lines (not view rows); no limit when absent. */
+  limit?: number;
 }
 
 export interface BedingungUsageResult {
@@ -37,7 +37,7 @@ export interface BedingungUsageResult {
  * Detailed formats whose value differs from the plain `format` column of the views
  * (`v_ahbtabellen.format` holds `UTILMD` for UTILMDS/UTILMDG/UTILMDW).
  */
-const DETAILED_FORMAT_TO_PLAIN: Readonly<Record<string, string>> = {
+export const DETAILED_FORMAT_TO_PLAIN: Readonly<Record<string, string>> = {
   [EdifactFormat.UTILMDS]: EdifactFormat.UTILMD,
   [EdifactFormat.UTILMDG]: EdifactFormat.UTILMD,
   [EdifactFormat.UTILMDW]: EdifactFormat.UTILMD,
@@ -50,6 +50,17 @@ function formatOfPruefiOrUndefined(pruefi: string): string | undefined {
     return undefined;
   }
 }
+
+export interface ConditionTextsQuery {
+  formatVersion: string;
+  /** Plain format (`UTILMD`), as in `ahb_expressions.format`. */
+  plainFormat: string;
+  /** `line_ahb_status` values (= `ahb_expressions.expression`) of the lines. */
+  expressions: string[];
+}
+
+/** SQLite's host parameter limit is far above this; a chunk keeps statements small anyway. */
+const TEXT_QUERY_CHUNK = 500;
 
 /** Queries the `v_ahb_condition_usages` view (built by xml-fundamend-python). */
 export default class BedingungUsageRepository {
@@ -100,10 +111,36 @@ export default class BedingungUsageRepository {
         totalLines++;
         lastKey = key;
       }
-      if (totalLines <= query.limit) {
+      if (query.limit === undefined || totalLines <= query.limit) {
         keep = i + 1;
       }
     }
     return { totalLines, rows: rows.slice(0, keep) };
+  }
+
+  /**
+   * Reads `node_texts` of `ahb_expressions`: the `\n`-separated texts of all conditions of an
+   * expression, each starting with `[key]`. Returns expression -> `node_texts`.
+   */
+  public async findConditionTexts(query: ConditionTextsQuery): Promise<Map<string, string>> {
+    if (!AppDataSource.isInitialized) {
+      await AppDataSource.initialize();
+    }
+    const texts = new Map<string, string>();
+    const unique = [...new Set(query.expressions)];
+    for (let i = 0; i < unique.length; i += TEXT_QUERY_CHUNK) {
+      const chunk = unique.slice(i, i + TEXT_QUERY_CHUNK);
+      const rows: { expression: string; node_texts: string }[] = await AppDataSource.query(
+        `SELECT expression, node_texts
+           FROM ahb_expressions
+          WHERE edifact_format_version = ? AND format = ?
+            AND expression IN (${chunk.map(() => '?').join(', ')})`,
+        [query.formatVersion, query.plainFormat, ...chunk]
+      );
+      for (const r of rows) {
+        texts.set(r.expression, r.node_texts);
+      }
+    }
+    return texts;
   }
 }

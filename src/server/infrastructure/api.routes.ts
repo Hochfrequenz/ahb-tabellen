@@ -2,6 +2,7 @@ import { Router, IRouter } from 'express';
 import AHBController from '../controller/ahb';
 import AhbDiffController from '../controller/ahbDiff';
 import DatenstandController from '../controller/datenstand';
+import BedingungUsageController from '../controller/bedingungUsage';
 import FormatVersionController from '../controller/formatVersion';
 import FormateController from '../controller/formate';
 import HealthController from '../controller/health';
@@ -22,6 +23,7 @@ export function createApiRouter(
 
   const ahbController = new AHBController();
   const ahbDiffController = new AhbDiffController();
+  const bedingungUsageController = new BedingungUsageController();
   const datenstandController = new DatenstandController();
   const formatVersionController = new FormatVersionController();
   const formateController = new FormateController();
@@ -36,6 +38,10 @@ export function createApiRouter(
 
   router.get('/ahb/:formatVersion/:pruefi', (req, res, next) => {
     ahbController.get(req, res, next);
+  });
+
+  router.get('/bedingung-usage/:formatVersion/:format/:key', (req, res, next) => {
+    void bedingungUsageController.get(req, res, next);
   });
 
   router.get('/ahb-diff-summary', (req, res, next) => {

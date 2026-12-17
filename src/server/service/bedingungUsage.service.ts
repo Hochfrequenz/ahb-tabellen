@@ -1,4 +1,7 @@
-import BedingungUsageRepository, { BedingungUsageRow } from '../repository/bedingungUsage';
+import BedingungUsageRepository, {
+  BedingungUsageRow,
+  DETAILED_FORMAT_TO_PLAIN,
+} from '../repository/bedingungUsage';
 import { ValidationError } from '../infrastructure/errors';
 import { assertPruefi, resolveFormatVersion } from './validation';
 import { EdifactFormat } from '@hochfrequenz/efoli';
@@ -46,6 +49,60 @@ export interface BedingungUsageResult {
   returnedLines: number;
   truncated: boolean;
   pruefis: BedingungUsagePruefi[];
+}
+
+const DEFAULT_PAGE_SIZE = 20;
+const MAX_PAGE_SIZE = 100;
+
+export interface BedingungUsagePageInput {
+  formatVersion: string;
+  /** Plain (`UTILMD`) or detailed (`UTILMDS`) format. */
+  format: string;
+  bedingung: string;
+  pruefi?: string;
+  /** 1-based; default 1. */
+  page?: number;
+  /** Prüfidentifikatoren per page; default 20, 1 to 100. */
+  pageSize?: number;
+}
+
+export interface BedingungUsagePagePruefi extends BedingungUsagePruefi {
+  lineCount: number;
+}
+
+/** One text of the condition and the Prüfidentifikatoren whose lines carry it. */
+export interface BedingungText {
+  text: string;
+  pruefidentifikatoren: string[];
+}
+
+export interface BedingungUsagePageResult {
+  formatVersion: string;
+  bedingung: string;
+  page: number;
+  pageSize: number;
+  /** Over all pages, after the `pruefi` and format filters. */
+  totalPruefis: number;
+  totalLines: number;
+  /** Over all Prüfidentifikatoren of the result, not only the page; empty if there is none. */
+  texts: BedingungText[];
+  pruefis: BedingungUsagePagePruefi[];
+}
+
+/**
+ * The text of condition `key` in `node_texts` of an expression: one entry per line, each
+ * starting with `[key]`. Texts may contain other keys, so entries are split on `\n` only.
+ */
+export function extractConditionText(nodeTexts: string, key: string): string | undefined {
+  const token = `[${key}]`;
+  for (const entry of nodeTexts.split('\n')) {
+    const trimmed = entry.trim();
+    if (trimmed === token) return '';
+    if (trimmed.startsWith(token) && /\s/.test(trimmed.charAt(token.length))) {
+      return trimmed.slice(token.length).trim();
+    }
+  }
+  return undefined;
 }
 
 /** Package with a cardinality as written in AHB expressions, e.g. `1P0..1`, `12P0..N`. */
@@ -128,6 +185,99 @@ export default class BedingungUsageService {
       truncated: returnedLines < totalLines,
       pruefis,
     };
+  }
+
+  /**
+   * One page of "where is condition X used?", grouped per Prüfidentifikator, without a line
+   * limit, plus the texts of the condition (from `node_texts`, over the whole result).
+   */
+  public async searchBedingungUsagePage(
+    input: BedingungUsagePageInput
+  ): Promise<BedingungUsagePageResult> {
+    const formatVersion = resolveFormatVersion(input.formatVersion);
+    const conditionKey = normalizeBedingung(input.bedingung);
+    if (input.pruefi !== undefined) {
+      assertPruefi(input.pruefi);
+    }
+    const page = input.page ?? 1;
+    if (!Number.isInteger(page) || page < 1) {
+      throw new ValidationError('page must be an integer of at least 1.');
+    }
+    const pageSize = input.pageSize ?? DEFAULT_PAGE_SIZE;
+    if (!Number.isInteger(pageSize) || pageSize < 1 || pageSize > MAX_PAGE_SIZE) {
+      throw new ValidationError(`pageSize must be an integer between 1 and ${MAX_PAGE_SIZE}.`);
+    }
+    const format = input.format.trim().toUpperCase();
+    if (!KNOWN_FORMATS.has(format)) {
+      throw new ValidationError(
+        `Invalid format: ${input.format}. Expected an EDIFACT format such as "UTILMD" or "UTILMDS".`
+      );
+    }
+
+    const { totalLines, rows } = await this.repository.findUsages({
+      formatVersion,
+      conditionKey,
+      format,
+      pruefi: input.pruefi,
+    });
+    const all = this.group(rows);
+    const texts = await this.collectTexts(
+      formatVersion,
+      Object.prototype.hasOwnProperty.call(DETAILED_FORMAT_TO_PLAIN, format)
+        ? DETAILED_FORMAT_TO_PLAIN[format]
+        : format,
+      conditionKey,
+      all
+    );
+    const start = (page - 1) * pageSize;
+    return {
+      formatVersion,
+      bedingung: conditionKey,
+      page,
+      pageSize,
+      totalPruefis: all.length,
+      totalLines,
+      texts,
+      pruefis: all.slice(start, start + pageSize).map(p => ({ ...p, lineCount: p.lines.length })),
+    };
+  }
+
+  /**
+   * The distinct texts of `key` over the lines that use it directly (a key reached only through a
+   * package or UB condition has none), each with the Prüfidentifikatoren it applies to.
+   */
+  private async collectTexts(
+    formatVersion: string,
+    plainFormat: string,
+    key: string,
+    pruefis: BedingungUsagePruefi[]
+  ): Promise<BedingungText[]> {
+    const expressions = new Set<string>();
+    for (const p of pruefis) {
+      for (const line of p.lines) {
+        if (line.via.includes(null) && line.lineAhbStatus) expressions.add(line.lineAhbStatus);
+      }
+    }
+    if (expressions.size === 0) return [];
+    const nodeTexts = await this.repository.findConditionTexts({
+      formatVersion,
+      plainFormat,
+      expressions: [...expressions],
+    });
+    const byText = new Map<string, Set<string>>();
+    for (const p of pruefis) {
+      for (const line of p.lines) {
+        if (!line.via.includes(null) || !line.lineAhbStatus) continue;
+        const raw = nodeTexts.get(line.lineAhbStatus);
+        const text = raw === undefined ? undefined : extractConditionText(raw, key);
+        if (text === undefined || text === '') continue;
+        if (!byText.has(text)) byText.set(text, new Set());
+        byText.get(text)?.add(p.pruefidentifikator);
+      }
+    }
+    return [...byText.entries()]
+      .map(([text, ids]) => ({ text, pruefidentifikatoren: [...ids].sort() }))
+      .sort((a, b) => a.pruefidentifikatoren[0].localeCompare(b.pruefidentifikatoren[0]));
   }
 
   /** Rows arrive ordered by Prüfidentifikator, sort_path; one line may span several rows (one per via). */
