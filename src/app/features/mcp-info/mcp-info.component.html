@@ -145,6 +145,30 @@
               >
             </p>
           }
+          @case (6) {
+            <p class="text-xs md:text-sm mt-1 opacity-70">
+              In <code class="font-mono">~/.gemini/settings.json</code> eintragen:
+            </p>
+            <app-code-block [text]="geminiOwn" />
+            <p class="text-xs md:text-sm mt-1 opacity-70">
+              Die Konfiguration verbindet Gemini CLI mit dem Produktivserver. Danach in Gemini CLI
+              mit <code class="font-mono">/mcp auth ahb-tabellen</code> anmelden. Der Login muss
+              innerhalb von 5 Minuten abgeschlossen sein. Zeigt Gemini CLI den Server als
+              „Disabled“, kann das daran liegen, dass der aktuelle Ordner nicht als vertrauenswürdig
+              gilt: Gemini CLI dann in einem vertrauenswürdigen Ordner starten. Mit
+              <code class="font-mono">/permissions</code> nur Ordner freigeben, deren Inhalt und
+              Konfiguration bekannt sind.
+            </p>
+            <p class="mt-2 text-xs md:text-sm">
+              <a
+                class="font-medium text-hf-dunkel-blau hover:underline"
+                target="_blank"
+                rel="noopener noreferrer"
+                href="https://geminicli.com/docs/tools/mcp-server/"
+                >Anleitung</a
+              >
+            </p>
+          }
         }
       </app-tabs>
 
@@ -192,6 +216,12 @@
               <code class="font-mono">~/.cursor/mcp.json</code> für die fünf Produktivserver.
             </p>
             <app-code-block [text]="cursorAll" />
+          }
+          @case (6) {
+            <p class="text-xs md:text-sm mt-1 opacity-70">
+              <code class="font-mono">~/.gemini/settings.json</code> für die fünf Produktivserver.
+            </p>
+            <app-code-block [text]="geminiAll" />
           }
         }
       </app-tabs>
