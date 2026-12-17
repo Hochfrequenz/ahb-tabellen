@@ -305,7 +305,7 @@ codex mcp login ahb-tabellen
 }
 ```
 
-**Gemini CLI** — add this entry to `~/.gemini/settings.json` and log in with `/mcp auth ahb-tabellen` (the login has to be completed within 5 minutes; if Gemini CLI shows the server as "Disabled", trust the folder first with `/permissions`). Verified with Gemini CLI 0.74.0 against AHB-Tabellen production on 2026-12-17: login, consent screen, tool list, a tool call, and renewal of an expired access token with a rotated refresh token. The language model was replaced by a local stand-in for the tool call, so a real Gemini model's tool choice is not tested.
+**Gemini CLI** — add this entry to `~/.gemini/settings.json` and log in with `/mcp auth ahb-tabellen` (the login has to be completed within 5 minutes; if Gemini CLI shows the server as "Disabled", the current folder may be untrusted: start Gemini CLI in a trusted folder, and use `/permissions` only for folders whose content and configuration you know). Verified with Gemini CLI 0.74.0 against AHB-Tabellen production on 2026-12-17: login, consent screen, tool list, a tool call, and renewal of an expired access token with a rotated refresh token. The language model was replaced by a local stand-in for the tool call, so a real Gemini model's tool choice is not tested.
 
 ```json
 {
