@@ -1,0 +1,215 @@
+<div class="h-screen flex flex-col">
+  <app-header class="flex-none" />
+
+  <main class="flex-1 overflow-y-auto overflow-x-hidden bg-hf-pastell-rose">
+    <div class="mx-auto max-w-6xl px-4 md:px-6 lg:px-8 py-6">
+      <div class="flex flex-wrap items-baseline justify-between gap-x-6 gap-y-1">
+        <h1 class="text-2xl font-bold text-hf-text-color break-words min-w-0">
+          Verwendung der Bedingung [{{ key() }}]
+        </h1>
+        <p class="text-sm text-hf-text-color" data-testid="scope">
+          {{ formatVersion() }} · {{ format() }}
+        </p>
+      </div>
+      <p class="mt-2 text-sm text-hf-text-color max-w-3xl">
+        Diese Seite zeigt, in welchen Zeilen der AHBs die Bedingung steht. „Über“ nennt das Paket
+        oder die UB-Bedingung, durch die eine Zeile sie erreicht; „direkt“ heißt: sie steht in der
+        Zeile selbst.
+      </p>
+
+      @switch (state().kind) {
+        @case ('error') {
+          <div
+            role="alert"
+            data-testid="error"
+            class="mt-6 p-4 rounded-xl bg-hf-negative-light text-hf-negative-dark">
+            {{ $any(state()).message }}
+            <button type="button" class="ml-2 underline" (click)="retry()">Erneut versuchen</button>
+          </div>
+        }
+        @case ('loading') {
+          <p class="mt-6 text-hf-text-color" data-testid="loading">Lade Verwendung…</p>
+        }
+        @case ('loaded') {
+          @let u = usage()!;
+
+          <!-- Text of the Bedingung -->
+          <section class="mt-6 rounded-2xl bg-white p-4 md:p-5 shadow-sm" data-testid="texts">
+            @if (u.texts.length === 0) {
+              <p class="text-sm text-hf-weiches-schwarz">
+                Für diese Bedingung ist in den AHBs kein eigener Text hinterlegt.
+              </p>
+            } @else {
+              @if (kindLabel(); as label) {
+                <p class="mb-2 text-xs font-semibold uppercase tracking-wide text-hf-text-color">
+                  {{ label }} [{{ u.bedingung }}]
+                </p>
+              }
+              @for (t of u.texts; track t.text) {
+                <div class="mb-3 last:mb-0 text-sm text-hf-weiches-schwarz break-words">
+                  <span class="font-semibold">{{ textLabel() }}:</span>{{ ' ' }}
+                  @for (part of splitKeys(t.text); track $index) {
+                    @if (part.key) {
+                      <a
+                        class="font-bold text-hf-dunkel-blau hover:underline"
+                        [routerLink]="['/bedingung', u.formatVersion, format(), part.key]"
+                        >{{ part.text }}</a
+                      >
+                    } @else {
+                      <span>{{ part.text }}</span>
+                    }
+                  }
+                  @if (severalTexts()) {
+                    <div class="mt-0.5 text-xs text-hf-text-color">
+                      gilt für: {{ appliesTo(t) }}
+                    </div>
+                  }
+                </div>
+              }
+              @if (severalTexts()) {
+                <p class="text-xs text-hf-text-color">
+                  Der Text unterscheidet sich je nach Prüfidentifikator.
+                </p>
+              }
+            }
+          </section>
+
+          <!-- Filter and counter -->
+          <div
+            class="mt-6 flex flex-wrap items-end justify-between gap-x-6 gap-y-3"
+            id="bedingung-pruefis">
+            <form class="flex items-end gap-2" (ngSubmit)="applyFilter()" #f="ngForm">
+              <label class="flex flex-col text-xs text-hf-text-color gap-1">
+                <span>Prüfidentifikator</span>
+                <input
+                  type="text"
+                  name="pruefi"
+                  inputmode="numeric"
+                  autocomplete="off"
+                  maxlength="5"
+                  placeholder="z. B. 55001"
+                  [(ngModel)]="filterInput"
+                  class="h-10 w-36 rounded-lg border border-gray-300 bg-white px-3 text-sm text-hf-weiches-schwarz focus:outline-none focus:ring-2 focus:ring-hf-dunkel-rose" />
+              </label>
+              <button
+                type="submit"
+                class="h-10 rounded-lg bg-hf-dunkel-rose px-4 text-sm text-white hover:opacity-90">
+                Filtern
+              </button>
+              @if (pruefiFilter()) {
+                <button
+                  type="button"
+                  aria-label="Filter entfernen"
+                  title="Filter entfernen"
+                  (click)="clearFilter()"
+                  class="h-10 w-10 rounded-lg border border-gray-300 bg-white text-hf-weiches-schwarz hover:ring-2 hover:ring-gray-300">
+                  ✕
+                </button>
+              }
+            </form>
+            <p class="text-sm text-hf-text-color" data-testid="count">{{ countLabel(u) }}</p>
+          </div>
+
+          @if (u.totalPruefis === 0) {
+            <p
+              data-testid="no-hit"
+              class="mt-4 p-4 rounded-xl bg-white text-hf-weiches-schwarz shadow-sm">
+              @if (pruefiFilter()) {
+                Die Bedingung [{{ u.bedingung }}] wird in {{ u.formatVersion }} ({{ format() }}) im
+                Prüfidentifikator {{ pruefiFilter() }} in keiner Zeile verwendet.
+              } @else {
+                Die Bedingung [{{ u.bedingung }}] wird in {{ u.formatVersion }} ({{ format() }}) in
+                keiner Zeile eines AHB verwendet oder existiert nicht.
+              }
+            </p>
+          }
+
+          <!-- One block per Prüfidentifikator -->
+          <div class="mt-4 flex flex-col gap-3">
+            @for (p of u.pruefis; track p.pruefidentifikator) {
+              <section class="rounded-2xl bg-white shadow-sm" data-testid="pruefi-block">
+                <div class="flex flex-wrap items-center gap-x-3 gap-y-1 px-3 py-2">
+                  <button
+                    type="button"
+                    class="flex-none h-8 w-8 rounded-lg text-hf-weiches-schwarz hover:bg-hf-weiss-rose"
+                    [attr.aria-expanded]="isOpen(p.pruefidentifikator)"
+                    [attr.aria-label]="
+                      'Zeilen von ' + p.pruefidentifikator + ' ein- oder ausklappen'
+                    "
+                    (click)="toggle(p.pruefidentifikator)">
+                    {{ isOpen(p.pruefidentifikator) ? '▾' : '▸' }}
+                  </button>
+                  <a
+                    class="font-mono font-bold text-hf-dunkel-blau hover:underline"
+                    [routerLink]="['/ahb', u.formatVersion, p.pruefidentifikator]"
+                    [queryParams]="{ query: hitQuery(p.lines[0]) }"
+                    title="AHB {{ p.pruefidentifikator }} öffnen"
+                    >{{ p.pruefidentifikator }}</a
+                  >
+                  <span
+                    class="min-w-0 flex-1 basis-48 text-sm text-hf-weiches-schwarz break-words"
+                    >{{ p.description }}</span
+                  >
+                  <span class="flex-none text-sm text-hf-text-color"
+                    >{{ p.lineCount }} {{ p.lineCount === 1 ? 'Zeile' : 'Zeilen' }}</span
+                  >
+                </div>
+
+                @if (isOpen(p.pruefidentifikator)) {
+                  <div class="overflow-x-auto border-t border-hf-pastell-rose">
+                    <table class="w-full text-left text-sm text-hf-weiches-schwarz">
+                      <thead class="text-xs text-hf-text-color">
+                        <tr>
+                          <th class="px-3 py-2 font-semibold">Segmentgruppe</th>
+                          <th class="px-3 py-2 font-semibold">Segment</th>
+                          <th class="px-3 py-2 font-semibold">Datenelement</th>
+                          <th class="px-3 py-2 font-semibold">Qualifier</th>
+                          <th class="px-3 py-2 font-semibold">Name</th>
+                          <th class="px-3 py-2 font-semibold">Status</th>
+                          <th class="px-3 py-2 font-semibold">Über</th>
+                          <th class="px-3 py-2 font-semibold"><span class="sr-only">AHB</span></th>
+                        </tr>
+                      </thead>
+                      <tbody>
+                        @for (line of p.lines; track line.sortPath) {
+                          <tr class="border-t border-hf-pastell-rose align-top">
+                            <td class="px-3 py-2 whitespace-nowrap">{{ line.segmentgroupKey }}</td>
+                            <td class="px-3 py-2 whitespace-nowrap">{{ line.segmentCode }}</td>
+                            <td class="px-3 py-2 whitespace-nowrap">{{ line.dataElement }}</td>
+                            <td class="px-3 py-2 whitespace-nowrap">{{ qualifier(line) }}</td>
+                            <td class="px-3 py-2 min-w-48">{{ line.lineName }}</td>
+                            <td class="px-3 py-2 min-w-40">{{ line.lineAhbStatus }}</td>
+                            <td class="px-3 py-2 whitespace-nowrap">{{ viaLabel(line) }}</td>
+                            <td class="px-3 py-2 whitespace-nowrap">
+                              <a
+                                class="font-bold text-hf-dunkel-blau hover:underline"
+                                [routerLink]="['/ahb', u.formatVersion, p.pruefidentifikator]"
+                                [queryParams]="{ query: hitQuery(line) }"
+                                >AHB →</a
+                              >
+                            </td>
+                          </tr>
+                        }
+                      </tbody>
+                    </table>
+                  </div>
+                }
+              </section>
+            }
+          </div>
+
+          @if (u.totalPruefis > pageSize) {
+            <mat-paginator
+              class="mt-4 rounded-2xl"
+              [length]="u.totalPruefis"
+              [pageSize]="pageSize"
+              [pageIndex]="page() - 1"
+              [hidePageSize]="true"
+              showFirstLastButtons
+              (page)="onPage($event)" />
+          }
+        }
+      }
+    </div>
+  </main>
+</div>
