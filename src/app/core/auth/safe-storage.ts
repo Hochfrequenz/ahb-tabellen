@@ -26,3 +26,16 @@ export function safeStorageRemove(storage: Storage, key: string): void {
     // ignore — storage unavailable
   }
 }
+
+/** Whether `localStorage` can be read and written, for libraries that use it without a fallback. */
+export function isLocalStorageAvailable(): boolean {
+  const key = 'ahb.storageProbe';
+  try {
+    localStorage.setItem(key, '1');
+    const readable = localStorage.getItem(key) === '1';
+    localStorage.removeItem(key);
+    return readable;
+  } catch {
+    return false;
+  }
+}
