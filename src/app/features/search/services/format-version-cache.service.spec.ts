@@ -56,6 +56,10 @@ describe('FormatVersionCacheService', () => {
     expect(currentFormatVersionFor(['FV2610'])).toBe('FV2610');
   });
 
+  it('returns null when the list has only future versions', () => {
+    expect(currentFormatVersionFor(['FV2704'])).toBeNull();
+  });
+
   it('returns null when no version is available', () => {
     expect(currentFormatVersionFor([])).toBeNull();
   });
