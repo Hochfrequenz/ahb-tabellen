@@ -201,7 +201,7 @@ export function registerAhbTools(server: McpServer, services: McpServices): void
         ' links cover the formats of the returned lines; narrow the search with format to get all. ' +
         'links.app is the page that shows the same answer to a human. Without it (several ' +
         'formats, or none in the result), link_templates.app has the placeholder {format}: ' +
-        'replace it by a format of the result (e.g. UTILMD).',
+        'fill it only with a format you know for the Prüfidentifikator, else call again with format; never guess.',
       inputSchema: {
         formatVersion: z.string().describe(FORMAT_VERSION_DESC),
         bedingung: z

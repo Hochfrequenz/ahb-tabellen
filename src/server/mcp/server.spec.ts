@@ -274,6 +274,8 @@ describe('MCP server (in-memory integration)', () => {
       expect(tool?.description).toContain('https://ahbicht.hochfrequenz.app/mcp');
       expect(tool?.description).toContain('"links" object');
       expect(tool?.description).toContain('narrow the search with format to get all');
+      expect(tool?.description).toContain('never guess');
+      expect(tool?.description).not.toContain('of the result (e.g.');
     });
 
     it('search_bedingung_usage rejects an out-of-range limit before calling the service', async () => {
