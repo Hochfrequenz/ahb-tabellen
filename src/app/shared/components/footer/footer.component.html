@@ -48,6 +48,12 @@
             href="https://www.hochfrequenz.de/datenschutz/"
             >Datenschutz</a
           >
+          @if (reachMeasurementConfigured) {
+            |
+            <a class="ml-1 mr-2 hover:underline" routerLink="/reichweitenmessung"
+              >Reichweitenmessung</a
+            >
+          }
           |
           <a
             class="ml-1 mr-2 hover:underline"

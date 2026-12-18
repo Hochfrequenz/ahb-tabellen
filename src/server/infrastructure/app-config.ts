@@ -33,6 +33,7 @@ export const ENV_VARS = {
   allowSearchIndexing: 'APP_ALLOW_SEARCH_INDEXING',
   enablePruefiComparison: 'APP_ENABLE_PRUEFI_COMPARISON',
   enableMigView: 'APP_ENABLE_MIG_VIEW',
+  umamiWebsiteId: 'APP_UMAMI_WEBSITE_ID',
 } as const satisfies Record<keyof RuntimeConfig, string>;
 
 function setIfPresent<K extends keyof RuntimeConfig>(
@@ -81,6 +82,27 @@ function readList(env: NodeJS.ProcessEnv, name: string): string[] | undefined {
   return entries.length > 0 ? entries : undefined;
 }
 
+/** Shape of a Umami website id; the bundle accepts nothing else (see `umami.ts`). */
+const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
+
+/** Variables already warned about, so a misconfiguration is logged once, not per request. */
+const warnedInvalid = new Set<string>();
+
+/**
+ * A UUID, or `undefined`. A value of another shape (a placeholder like `TODO`) is left out with a
+ * warning instead of failing the request: the bundle would ignore it anyway, and a typo in an
+ * optional measurement must not take the app down.
+ */
+function readUuid(env: NodeJS.ProcessEnv, name: string): string | undefined {
+  const value = readString(env, name);
+  if (value === undefined || UUID.test(value)) return value;
+  if (!warnedInvalid.has(name)) {
+    warnedInvalid.add(name);
+    console.warn(`${name} is not a UUID and is ignored, got "${value}"`);
+  }
+  return undefined;
+}
+
 /**
  * Collect the runtime configuration this deployment overrides.
  *
@@ -108,6 +130,9 @@ export function buildRuntimeConfig(env: NodeJS.ProcessEnv = process.env): Runtim
   setIfPresent(config, 'allowSearchIndexing', readBoolean(env, ENV_VARS.allowSearchIndexing));
   setIfPresent(config, 'enablePruefiComparison', readBoolean(env, ENV_VARS.enablePruefiComparison));
   setIfPresent(config, 'enableMigView', readBoolean(env, ENV_VARS.enableMigView));
+  // Unset, empty or not a UUID means no reach measurement at all: the bundle compiles no
+  // fallback id.
+  setIfPresent(config, 'umamiWebsiteId', readUuid(env, ENV_VARS.umamiWebsiteId));
 
   return config;
 }
