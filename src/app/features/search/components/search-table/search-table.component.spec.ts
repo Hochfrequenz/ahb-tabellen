@@ -285,4 +285,9 @@ describe('SearchTableComponent template', () => {
     expect(button.firstElementChild.textContent).toBe('11001');
     expect(button.firstElementChild.querySelector('mark').textContent).toBe('100');
   });
+
+  it('sets an important minimum width on the table', () => {
+    const table = fixture.nativeElement.querySelector('mat-table');
+    expect(table.classList.contains('min-w-[1200px]!')).toBe(true);
+  });
 });
