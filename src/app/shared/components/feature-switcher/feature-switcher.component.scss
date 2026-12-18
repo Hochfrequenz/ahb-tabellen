@@ -82,6 +82,9 @@
 // Mobile specific styles
 @media (max-width: 1023px) {
   .feature-switcher {
+    .feature-content {
+      min-height: 40px;
+    }
     width: 100%;
     margin-bottom: 8px;
     text-align: center;
