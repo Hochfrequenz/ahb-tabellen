@@ -92,6 +92,7 @@ function isSensitive(value: string): boolean {
   return (
     value.length > UMAMI_MAX_VALUE_LENGTH ||
     value.includes('@') || // e-mail address; no search term in this app needs an `@`
+    /%[0-9a-f]{2}/i.test(value) || // still percent-encoded after decoding: fail closed
     SENSITIVE_VALUE_PATTERNS.some(pattern => pattern.test(normalizeForPatternCheck(value)))
   );
 }

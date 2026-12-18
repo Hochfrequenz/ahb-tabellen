@@ -87,9 +87,17 @@ describe('umamiBeforeSend', () => {
     ['a bare @', 'foo@bar'],
     ['ten digits in a row', '0123456789'],
     ['a long run of digits, split', '0151 2345 6789'],
+    ['a double-encoded e-mail address', 'max%40example.com'],
+    ['a double-encoded MaLo-ID', '%35%31%32%33%38%36%39%36%37%38%31'],
   ])('drops a kept parameter whose value is %s (bypass attempt)', (_, value) => {
     const url = `/search?query=${encodeURIComponent(value)}&fv-new=FV2504`;
     expect(send({ url }).url).toBe('/search?fv-new=FV2504');
+  });
+
+  it('keeps a search term with spaces and umlauts', () => {
+    expect(send({ url: `/search?query=${encodeURIComponent('Zähler Wechsel')}` }).url).toBe(
+      '/search?query=Z%C3%A4hler+Wechsel'
+    );
   });
 
   it('keeps short numbers that are no identifier', () => {
