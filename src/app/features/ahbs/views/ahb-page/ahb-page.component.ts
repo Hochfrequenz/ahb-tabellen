@@ -29,6 +29,7 @@ import { DvgwFallbackPageComponent } from '../../../../shared/components/dvgw-fa
 import { MatProgressSpinnerModule } from '@angular/material/progress-spinner';
 import { environment } from '../../../../environments/environment';
 import { getFormatOfPruefidentifikator } from '@hochfrequenz/efoli';
+import { hasEbdPruefiMapping } from '../../../../shared/utils/ebd-format-versions';
 import { buildMakoProzesseUrl } from '../../../../shared/utils/mako-prozesse-url';
 import { isDvgwPruefi } from '../../../../shared/utils/dvgw-pruefi.utils';
 
@@ -70,6 +71,13 @@ export class AhbPageComponent implements OnInit, OnDestroy {
   edifactFormat = computed(() => this.getEdifactFormat(this.pruefi()));
   /** Link to the processes of this Prüfidentifikator. */
   makoProzesseUrl = computed(() => buildMakoProzesseUrl(this.pruefi()));
+  /** Link to the EBDs mapped to this Prüfidentifikator (exact lookup in the EBD app). */
+  ebdUrl = computed(
+    () =>
+      `${environment.ebdBaseUrl}/ebd/?formatversion=${encodeURIComponent(this.formatVersion())}&pruefi=${encodeURIComponent(this.pruefi())}`
+  );
+  /** The EBD app maps Prüfidentifikatoren to EBDs only from FV2510 on. */
+  showEbdLink = computed(() => hasEbdPruefiMapping(this.formatVersion()));
 
   // Computed properties for fallback pages.
   // DVGW Prüfidentifikatoren (TSIMSG, SSQNOT) are only published as PDF by the DVGW and are

@@ -112,6 +112,21 @@
                 [attr.aria-label]="'Prozesse mit ' + pruefi() + ' in MaKo-Prozesse'">
                 Prozesse
               </a>
+              @if (showEbdLink()) {
+                <a
+                  class="rounded-full bg-hf-grell-rose text-[16px] font-bold py-3 px-5 text-white"
+                  [href]="ebdUrl()"
+                  target="_blank"
+                  rel="noopener"
+                  [title]="
+                    'Entscheidungsbäume zu ' + pruefi() + ' in Entscheidungsbaumdiagramme anzeigen'
+                  "
+                  [attr.aria-label]="
+                    'Entscheidungsbäume zu ' + pruefi() + ' in Entscheidungsbaumdiagramme anzeigen'
+                  ">
+                  EBDs
+                </a>
+              }
               <app-icon-copy-url />
               <app-export-button [formatVersion]="formatVersion()" [pruefi]="pruefi()" />
             </div>
