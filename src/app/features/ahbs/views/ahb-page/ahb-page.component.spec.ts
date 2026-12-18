@@ -204,7 +204,7 @@ describe('AhbPageComponent', () => {
         const links = linkOf(fixture);
         expect(links.length).toBe(1);
         expect(links[0].getAttribute('href')).toBe(
-          `${environment.makoProzesseBaseUrl}/prozesse?q=55001`
+          `${environment.makoProzesseBaseUrl}/prozesse?pruefi=55001`
         );
         expect(links[0].target).toBe('_blank');
         expect(links[0].rel).toBe('noopener');
@@ -217,7 +217,7 @@ describe('AhbPageComponent', () => {
       return buildWithPruefi('55 0/1&x').then(() => {
         const fixture = MockRender(AhbPageComponent);
         expect(fixture.point.componentInstance.makoProzesseUrl()).toBe(
-          `${environment.makoProzesseBaseUrl}/prozesse?q=55%200%2F1%26x`
+          `${environment.makoProzesseBaseUrl}/prozesse?pruefi=55%200%2F1%26x`
         );
       });
     });

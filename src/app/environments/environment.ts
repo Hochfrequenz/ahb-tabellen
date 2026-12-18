@@ -18,8 +18,7 @@ const defaults: EnvironmentInterface = {
   bedingungsbaumBaseUrl: 'https://bedingungsbaum-stage.hochfrequenz.app',
   ebdBaseUrl: 'https://ebd-stage.hochfrequenz.app',
   fristenkalenderBaseUrl: 'https://fristenkalender-stage.hochfrequenz.app',
-  // planned host (ADR-0007 in Hochfrequenz/hf-apps-collection), not live yet
-  // (see Hochfrequenz/mako_prozesse#65) - same URL as in every other environment
+  // host of MaKo-Prozesse
   makoProzesseBaseUrl: 'https://mako-prozesse.hochfrequenz.app',
   auth0Domain: 'auth.hochfrequenz.de',
   auth0ClientId: 'Hku0EniRjy4B2krnx1sCwTIOzAiVta1B',

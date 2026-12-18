@@ -1,7 +1,8 @@
 import { ActivatedRoute, Router } from '@angular/router';
 import { BreakpointObserver } from '@angular/cdk/layout';
 import { MockBuilder, MockRender } from 'ng-mocks';
-import { NEVER, of } from 'rxjs';
+import { NEVER, of, throwError } from 'rxjs';
+import { environment } from '../../../../environments/environment';
 import { AhbService, PrufidentifikatorenService } from '../../../../core/api';
 import { FormatVersionCacheService } from '../../../search/services/format-version-cache.service';
 import { ComparisonPageComponent } from './comparison-page.component';
@@ -23,7 +24,15 @@ describe('ComparisonPageComponent', () => {
       })
       .then(() => MockRender(ComparisonPageComponent));
 
-  beforeEach(() => jest.clearAllMocks());
+  const prozesseLinks = (root: HTMLElement) =>
+    (Array.from(root.querySelectorAll('a')) as HTMLAnchorElement[]).filter(
+      a => a.textContent?.trim() === 'Prozesse'
+    );
+
+  beforeEach(() => {
+    jest.clearAllMocks();
+    getAhbDiff.mockImplementation(() => NEVER);
+  });
 
   it.each([
     ['2023-11-01', 'FV2504', 'FV2310', 'FV2504'],
@@ -45,5 +54,36 @@ describe('ComparisonPageComponent', () => {
 
     expect(navigate).not.toHaveBeenCalled();
     expect(getAhbDiff).toHaveBeenCalledTimes(1);
+  });
+
+  it('links the processes of the Prüfidentifikator by exact lookup', async () => {
+    const fixture = await render({ 'fv-old': 'FV2504', 'fv-new': 'FV2610' });
+
+    const links = (
+      Array.from(fixture.nativeElement.querySelectorAll('a')) as HTMLAnchorElement[]
+    ).filter(a => a.textContent?.trim() === 'Prozesse');
+    expect(links.length).toBe(1);
+    expect(links[0].getAttribute('href')).toBe(
+      `${environment.makoProzesseBaseUrl}/prozesse?pruefi=55001`
+    );
+    expect(links[0].target).toBe('_blank');
+    expect(links[0].rel).toBe('noopener');
+    expect(links[0].getAttribute('aria-label')).toBe('Prozesse mit 55001 in MaKo-Prozesse');
+    expect(links[0].title).toBe('Prozesse mit 55001 in MaKo-Prozesse');
+  });
+
+  it('renders the Prozesse link while the diff is loading', async () => {
+    getAhbDiff.mockImplementation(() => NEVER);
+    const fixture = await render({ 'fv-old': 'FV2410', 'fv-new': 'FV2504' });
+
+    expect(prozesseLinks(fixture.nativeElement).length).toBe(1);
+  });
+
+  it('renders the Prozesse link when the diff failed', async () => {
+    getAhbDiff.mockImplementation(() => throwError(() => new Error('boom')));
+    const fixture = await render({ 'fv-old': 'FV2410', 'fv-new': 'FV2504' });
+    fixture.detectChanges();
+
+    expect(prozesseLinks(fixture.nativeElement).length).toBe(1);
   });
 });
