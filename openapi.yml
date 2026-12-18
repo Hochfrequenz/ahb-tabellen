@@ -32,6 +32,8 @@ tags:
     description: EDIFACT format versions e.g. `FV2510`
   - name: prüfidentifikatoren
     description: Prüfidentifikatoren which is defined by edi@energy, e.g. 55001
+  - name: bedingung
+    description: Where a Bedingung (condition, package or UB condition) is used in the AHBs
   - name: mig
     description: Message Implementation Guides (MIGs), the structure of an EDIFACT message
   - name: maintenance
@@ -359,6 +361,78 @@ paths:
           description: Invalid format version or Prüfidentifikator
         '404':
           description: No such AHB, or no MIG for its format (or the database contains no MIG data)
+  /api/bedingung-usage/{format-version}/{format}/{key}:
+    get:
+      tags:
+        - bedingung
+      summary: Where is a Bedingung used? One page of Prüfidentifikatoren with their lines, plus the texts of the Bedingung
+      description: >-
+        Lists, per Prüfidentifikator, the AHB lines whose conditions contain the key, directly
+        (`via` is `null`) or through a package or UB condition. The result is paged by
+        Prüfidentifikator. `texts` covers all Prüfidentifikatoren of the result, not only the page.
+        A page beyond the last answers 200 with an empty `pruefis`.
+      operationId: getBedingungUsage
+      parameters:
+        - name: format-version
+          in: path
+          description: FVxxxx code, 'current', or an ISO date YYYY-MM-DD
+          required: true
+          schema:
+            $ref: '#/components/schemas/FormatVersion'
+        - name: format
+          in: path
+          description: Plain (UTILMD) or detailed (UTILMDS) EDIFACT format. A detailed format only covers the Prüfidentifikatoren of that variant.
+          required: true
+          schema:
+            type: string
+            example: 'UTILMDS'
+        - name: key
+          in: path
+          description: Key of the Bedingung without brackets, e.g. 931, 2P or UB1
+          required: true
+          schema:
+            type: string
+            example: '931'
+        - name: pruefi
+          in: query
+          description: Only this Prüfidentifikator
+          required: false
+          schema:
+            type: string
+            pattern: '^\d{5}$'
+        - name: page
+          in: query
+          description: >-
+            Page number, starting at 1. Any positive integer up to 9007199254740991 is valid; a page
+            past the last answers 200 with an empty `pruefis` and the right totals.
+          required: false
+          schema:
+            type: integer
+            minimum: 1
+            maximum: 9007199254740991
+            default: 1
+        - name: pageSize
+          in: query
+          description: Prüfidentifikatoren per page
+          required: false
+          schema:
+            type: integer
+            minimum: 1
+            maximum: 100
+            default: 20
+      responses:
+        '200':
+          description: successful operation
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/BedingungUsage'
+        '400':
+          description: Invalid format version, format, key, Prüfidentifikator, page or pageSize
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
   /api/pruefidentifikatoren/{format-version}:
     get:
       tags:
@@ -1052,6 +1126,127 @@ components:
           type: array
           items:
             $ref: '#/components/schemas/AhbMigLink'
+    BedingungUsageLine:
+      type: object
+      required:
+        [
+          segmentgroupKey,
+          segmentCode,
+          dataElement,
+          qualifier,
+          lineName,
+          lineAhbStatus,
+          sortPath,
+          via,
+        ]
+      properties:
+        segmentgroupKey:
+          type: string
+          nullable: true
+        segmentCode:
+          type: string
+          nullable: true
+        dataElement:
+          type: string
+          nullable: true
+        qualifier:
+          type: string
+          nullable: true
+        lineName:
+          type: string
+          nullable: true
+        lineAhbStatus:
+          type: string
+          nullable: true
+        sortPath:
+          type: string
+          description: Position of the line in the AHB
+        via:
+          type: array
+          description: All ways the line reaches the Bedingung; null is direct use, otherwise the package or UB key. Sorted, null first.
+          items:
+            type: string
+            nullable: true
+          example: [null, 'UB1']
+    BedingungUsagePruefi:
+      type: object
+      required: [pruefidentifikator, description, lineCount, lines]
+      properties:
+        pruefidentifikator:
+          type: string
+          example: '55001'
+        description:
+          type: string
+          nullable: true
+        lineCount:
+          type: integer
+        lines:
+          type: array
+          items:
+            $ref: '#/components/schemas/BedingungUsageLine'
+    BedingungText:
+      type: object
+      required: [text, pruefidentifikatoren]
+      properties:
+        text:
+          type: string
+          example: 'Format: ZZZ = +00'
+        pruefidentifikatoren:
+          type: array
+          description: All Prüfidentifikatoren of the result (not only the page) whose lines carry this text
+          items:
+            type: string
+    BedingungUsage:
+      type: object
+      required:
+        [
+          formatVersion,
+          bedingung,
+          page,
+          pageSize,
+          totalPruefis,
+          totalLines,
+          texts,
+          generalTexts,
+          pruefis,
+        ]
+      properties:
+        formatVersion:
+          type: string
+          description: The resolved FVxxxx code
+          example: 'FV2610'
+        bedingung:
+          type: string
+          description: The normalised key
+          example: '931'
+        page:
+          type: integer
+        pageSize:
+          type: integer
+        totalPruefis:
+          type: integer
+          description: Prüfidentifikatoren of the whole result (all pages)
+        totalLines:
+          type: integer
+          description: Lines of the whole result (all pages)
+        texts:
+          type: array
+          description: One entry per distinct text of the Bedingung; empty if the key has no text of its own (e.g. a key only used through a package)
+          items:
+            $ref: '#/components/schemas/BedingungText'
+        generalTexts:
+          type: array
+          description: >-
+            The general text of the key from the AHB's tables (`bedingung`, `paket`, `ubbedingung`),
+            without attribution to a Prüfidentifikator. Only filled when `texts` is empty although the
+            key is used (e.g. a key reached only through a UB condition); empty for an unused key and
+            where the tables hold no text.
+          items:
+            type: string
+        pruefis:
+          type: array
+          items:
+            $ref: '#/components/schemas/BedingungUsagePruefi'
     Datenstand:
       type: object
       description: Latest publication date of the AHB data

@@ -17,7 +17,9 @@ import { HighlightPipe, HighlightResult } from '../../../../shared/pipes/highlig
 import { environment } from '../../../../environments/environment';
 import { IconLinkComponent } from '../../../../shared/components/icon-link/icon-link.component';
 import { DomSanitizer } from '@angular/platform-browser';
+import { RouterLink } from '@angular/router';
 import { getFormatFromPruefi } from '../../../../shared/utils/pruefi-format.utils';
+import { ConditionTextPart, splitConditionKeys } from '../../../../shared/utils/condition-keys';
 import { hasEbdData } from '../../../../shared/utils/ebd-format-versions';
 import { RowGuide, hiddenRows, treeGuides } from '../../ahb-tree-guides';
 import { MigElementDetailsComponent } from '../../../mig/components/mig-element-details/mig-element-details.component';
@@ -29,7 +31,7 @@ interface ExpandedState {
 @Component({
   selector: 'app-ahb-table',
   standalone: true,
-  imports: [HighlightPipe, IconLinkComponent, MigElementDetailsComponent],
+  imports: [HighlightPipe, IconLinkComponent, MigElementDetailsComponent, RouterLink],
   changeDetection: ChangeDetectionStrategy.Eager,
   templateUrl: './ahb-table.component.html',
 })
@@ -310,6 +312,20 @@ export class AhbTableComponent {
     // EBD detection now happens in the backend (line.ebd_key); we only build the link.
     // e.g. https://ebd-stage.hochfrequenz.app/ebd/?formatversion=FV2504&ebd=E_0004
     return `${environment.ebdBaseUrl}/ebd/?formatversion=${this.formatVersion()}&ebd=${ebdKey}`;
+  }
+
+  /** One condition of the conditions column as text and key parts; see {@link splitConditionKeys}. */
+  conditionParts(condition: string): ConditionTextPart[] {
+    return splitConditionKeys(condition);
+  }
+
+  /**
+   * Route of the page that shows where a key is used, in the detailed format of this AHB
+   * (`UTILMDS`); null, and so no link, if the format of the Prüfidentifikator is unknown.
+   */
+  bedingungLink(key: string): string[] | null {
+    const format = getFormatFromPruefi(this.pruefi());
+    return format ? ['/bedingung', this.formatVersion(), format, key] : null;
   }
 
   // split before [<condition>] and remove empty strings
