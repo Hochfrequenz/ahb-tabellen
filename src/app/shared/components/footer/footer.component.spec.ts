@@ -40,11 +40,14 @@ describe('FooterComponent', () => {
       expect(fixture.nativeElement.textContent).not.toContain('Reichweitenmessung');
     });
 
-    it('hides it for a blank website id, too', async () => {
-      window.__APP_CONFIG__ = { umamiWebsiteId: '  ' };
-      await render();
-      expect(linkTexts()).not.toContain('Reichweitenmessung');
-    });
+    it.each(['  ', 'site-id', 'TODO'])(
+      'hides it for the website id "%s", which is not a UUID',
+      async id => {
+        window.__APP_CONFIG__ = { umamiWebsiteId: id };
+        await render();
+        expect(linkTexts()).not.toContain('Reichweitenmessung');
+      }
+    );
 
     it('ends the centred line with MCP, GitHub, Datenschutz, Impressum', async () => {
       await render();
@@ -54,7 +57,7 @@ describe('FooterComponent', () => {
 
   describe('with a configured website id', () => {
     beforeEach(() => {
-      window.__APP_CONFIG__ = { umamiWebsiteId: 'site-id' };
+      window.__APP_CONFIG__ = { umamiWebsiteId: '0b7e4a3c-1d2f-4e5a-9b6c-7d8e9f0a1b2c' };
     });
 
     it('ends the centred line with MCP, GitHub, Datenschutz, Reichweitenmessung, Impressum', async () => {

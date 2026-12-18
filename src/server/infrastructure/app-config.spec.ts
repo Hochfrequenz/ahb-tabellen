@@ -52,6 +52,18 @@ describe('buildRuntimeConfig', () => {
     expect(buildRuntimeConfig({ APP_UMAMI_WEBSITE_ID: '  ' })).toEqual({});
   });
 
+  it('leaves a Umami website id that is not a UUID out and warns once', () => {
+    const warn = jest.spyOn(console, 'warn').mockImplementation(() => undefined);
+    try {
+      expect(buildRuntimeConfig({ APP_UMAMI_WEBSITE_ID: 'TODO' })).toEqual({});
+      expect(buildRuntimeConfig({ APP_UMAMI_WEBSITE_ID: 'site-id' })).toEqual({});
+      expect(warn).toHaveBeenCalledTimes(1);
+      expect(warn.mock.calls[0][0]).toContain('APP_UMAMI_WEBSITE_ID');
+    } finally {
+      warn.mockRestore();
+    }
+  });
+
   it('maps the API token audience and scope', () => {
     expect(
       buildRuntimeConfig({

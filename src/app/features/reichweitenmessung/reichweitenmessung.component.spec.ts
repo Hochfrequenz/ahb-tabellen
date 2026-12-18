@@ -12,7 +12,7 @@ describe('ReichweitenmessungComponent', () => {
 
   async function render(): Promise<void> {
     // The route guard only lets the page render while a website id is configured.
-    window.__APP_CONFIG__ ??= { umamiWebsiteId: 'site-id' };
+    window.__APP_CONFIG__ ??= { umamiWebsiteId: '0b7e4a3c-1d2f-4e5a-9b6c-7d8e9f0a1b2c' };
     await TestBed.configureTestingModule({
       imports: [ReichweitenmessungComponent],
       // The embedded <app-footer> pulls in version/datenstand displays that inject HttpClient.

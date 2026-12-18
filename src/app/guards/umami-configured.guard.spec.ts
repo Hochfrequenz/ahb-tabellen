@@ -23,7 +23,7 @@ describe('umamiConfiguredGuard', () => {
   });
 
   it('allows activation when a website id is configured', () => {
-    window.__APP_CONFIG__ = { umamiWebsiteId: 'site-id' };
+    window.__APP_CONFIG__ = { umamiWebsiteId: '0b7e4a3c-1d2f-4e5a-9b6c-7d8e9f0a1b2c' };
     expect(runGuard()).toBe(true);
     expect(mockRouter.createUrlTree).not.toHaveBeenCalled();
   });
@@ -33,9 +33,12 @@ describe('umamiConfiguredGuard', () => {
     expect(mockRouter.createUrlTree).toHaveBeenCalledWith(['/']);
   });
 
-  it('redirects to the start page when the website id is blank', () => {
-    window.__APP_CONFIG__ = { umamiWebsiteId: '   ' };
-    expect(runGuard()).toBe(dummyUrlTree);
-    expect(mockRouter.createUrlTree).toHaveBeenCalledWith(['/']);
-  });
+  it.each(['   ', 'site-id', 'TODO'])(
+    'redirects to the start page when the website id is "%s", which is not a UUID',
+    id => {
+      window.__APP_CONFIG__ = { umamiWebsiteId: id };
+      expect(runGuard()).toBe(dummyUrlTree);
+      expect(mockRouter.createUrlTree).toHaveBeenCalledWith(['/']);
+    }
+  );
 });

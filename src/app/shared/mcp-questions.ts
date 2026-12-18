@@ -15,7 +15,7 @@ export const MCP_QUESTIONS = [
 ] as const;
 
 const PRUEFI = /^\d{5}$/;
-const FORMAT_VERSION = /^FV\d{4}$/;
+export const FORMAT_VERSION = /^FV\d{4}$/;
 
 function question(pruefi: string, formatVersion: string): string {
   const fv = formatVersion === 'current' ? 'der aktuellen Formatversion' : formatVersion;
