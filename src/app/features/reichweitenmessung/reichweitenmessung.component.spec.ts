@@ -11,6 +11,8 @@ describe('ReichweitenmessungComponent', () => {
   let el: HTMLElement;
 
   async function render(): Promise<void> {
+    // The route guard only lets the page render while a website id is configured.
+    window.__APP_CONFIG__ ??= { umamiWebsiteId: 'site-id' };
     await TestBed.configureTestingModule({
       imports: [ReichweitenmessungComponent],
       // The embedded <app-footer> pulls in version/datenstand displays that inject HttpClient.
@@ -62,16 +64,10 @@ describe('ReichweitenmessungComponent', () => {
     expect(query('umami-status')?.textContent).toContain('deaktiviert');
   });
 
-  it('works without a configured website id and says so', async () => {
-    await render();
-    expect(query('umami-toggle')).not.toBeNull();
-    expect(query('umami-not-configured')).not.toBeNull();
-  });
-
-  it('drops the "not configured" note once the deployment measures', async () => {
-    window.__APP_CONFIG__ = { umamiWebsiteId: 'site-id' };
+  it('no longer carries a "not configured in this environment" note', async () => {
     await render();
     expect(query('umami-not-configured')).toBeNull();
+    expect(el.textContent).not.toContain('nicht eingeschaltet');
   });
 
   it('links the privacy policy the footer links', async () => {

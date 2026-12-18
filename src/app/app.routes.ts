@@ -2,6 +2,7 @@ import { Routes } from '@angular/router';
 import { AuthGuard } from './guards/auth.guard';
 import { pruefiComparisonEnabledGuard } from './guards/pruefi-comparison-enabled.guard';
 import { migViewEnabledGuard } from './guards/mig-view-enabled.guard';
+import { umamiConfiguredGuard } from './guards/umami-configured.guard';
 
 export const routes: Routes = [
   {
@@ -58,10 +59,12 @@ export const routes: Routes = [
   { path: 'mcp-integration', redirectTo: 'mcp-info', pathMatch: 'full' },
   {
     // Opt-out page of the reach measurement. Public on purpose: opting out must not need a login.
+    // Only exists while a Umami website id is configured; otherwise redirects to the start page.
     path: 'reichweitenmessung',
     loadComponent: async () =>
       (await import('./features/reichweitenmessung/reichweitenmessung.component'))
         .ReichweitenmessungComponent,
+    canActivate: [umamiConfiguredGuard],
   },
   {
     // Retired: the provider choice now lives on the landing page. Kept as a redirect so existing

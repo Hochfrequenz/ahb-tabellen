@@ -438,7 +438,9 @@ hf-apps-collection.
   are longer than 100 characters, or, once separators (whitespace, `.`, `-`, `_`, `/`) are removed,
   contain a MaLo/MeLo/NeLo/TR/SR id or any run of ten or more digits.
 - `/reichweitenmessung` (linked in the footer, no login needed) explains the measurement and lets
-  visitors opt out in their browser (`localStorage['umami.disabled']`).
+  visitors opt out in their browser (`localStorage['umami.disabled']`). Like the tracker, the page
+  and its footer link exist only while `APP_UMAMI_WEBSITE_ID` is set; without it the footer link is
+  hidden and the route redirects to the start page.
 - There is no Content-Security-Policy to extend: neither the Express server nor the platform's
   Traefik sets one for this app. If one is added, allow `https://analytics.hochfrequenz.app` in
   `script-src` and `connect-src`.

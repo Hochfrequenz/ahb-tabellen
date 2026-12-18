@@ -56,10 +56,28 @@ describe('app routes', () => {
   });
 
   describe('the opt-out page of the reach measurement', () => {
-    it('is reachable while signed out', async () => {
+    afterEach(() => {
+      delete window.__APP_CONFIG__;
+    });
+
+    it('is reachable while signed out when a website id is configured', async () => {
+      window.__APP_CONFIG__ = { umamiWebsiteId: 'site-id' };
       const router = createRouter(false);
       await router.navigateByUrl('/reichweitenmessung');
       expect(router.url).toBe('/reichweitenmessung');
+    });
+
+    it('is reachable while signed in when a website id is configured', async () => {
+      window.__APP_CONFIG__ = { umamiWebsiteId: 'site-id' };
+      const router = createRouter(true);
+      await router.navigateByUrl('/reichweitenmessung');
+      expect(router.url).toBe('/reichweitenmessung');
+    });
+
+    it('redirects to the start page without a website id', async () => {
+      const router = createRouter(false);
+      await router.navigateByUrl('/reichweitenmessung');
+      expect(router.url).toBe('/');
     });
   });
 
