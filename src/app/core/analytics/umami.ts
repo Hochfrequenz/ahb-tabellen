@@ -85,7 +85,7 @@ export const UMAMI_MAX_VALUE_LENGTH = 100;
  */
 const SENSITIVE_VALUE_PATTERNS: readonly RegExp[] = [
   /(?:^|\D)\d{11}(?!\d)/, // MaLo-ID
-  /DE[0-9A-Z]{31}/i, // Zählpunktbezeichnung / MeLo-ID
+  /DE\d{11}[0-9A-Z]{20}/i, // Zählpunktbezeichnung / MeLo-ID: DE, grid operator (6), postcode (5), 20 chars
   /(?:^|[^0-9A-Z])[ECD]\d{10}(?!\d)/i, // NeLo-, TR- and SR-ID
   /\d{10,}/, // any long run of digits (catches the above when split oddly, phone numbers, …)
 ];

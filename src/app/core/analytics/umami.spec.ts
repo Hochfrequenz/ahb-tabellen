@@ -53,6 +53,12 @@ describe('umamiBeforeSend', () => {
       '/mig/FV2504/UTILMD?version=S2.1'
     );
     expect(send({ url: '/search?query=Zählpunkt' }).url).toBe('/search?query=Z%C3%A4hlpunkt');
+    // `de` followed by 31 letters once matched the Zählpunkt pattern after normalization.
+    expect(
+      send({
+        url: `/search?query=${encodeURIComponent('der Marktlokation zuordnen und abrechnen')}`,
+      }).url
+    ).toBe('/search?query=der+Marktlokation+zuordnen+und+abrechnen');
     expect(send({ url: '/bedingung/FV2504/UTILMDS/931?pruefi=55001' }).url).toBe(
       '/bedingung/FV2504/UTILMDS/931?pruefi=55001'
     );
