@@ -74,7 +74,7 @@ describe('AhbPageComponent', () => {
   });
 
   // Reconfigures the testing module so the route resolves to the given Prüfidentifikator.
-  const buildWithPruefi = (pruefi: string) =>
+  const buildWithPruefi = (pruefi: string, formatVersion = 'FV2504') =>
     MockBuilder(AhbPageComponent)
       .keep(AhbTableComponent)
       .provide({
@@ -99,7 +99,7 @@ describe('AhbPageComponent', () => {
         provide: ActivatedRoute,
         useValue: {
           queryParams: of({}),
-          params: of({ formatVersion: 'FV2504', pruefi }),
+          params: of({ formatVersion, pruefi }),
         },
       })
       .provide({
@@ -218,6 +218,56 @@ describe('AhbPageComponent', () => {
         const fixture = MockRender(AhbPageComponent);
         expect(fixture.point.componentInstance.makoProzesseUrl()).toBe(
           `${environment.makoProzesseBaseUrl}/prozesse?pruefi=55%200%2F1%26x`
+        );
+      });
+    });
+  });
+
+  describe('EBDs link to the EBD app', () => {
+    const linkOf = (fixture: { nativeElement: HTMLElement }) =>
+      Array.from(fixture.nativeElement.querySelectorAll('a')).filter(
+        a => (a as HTMLAnchorElement).textContent?.trim() === 'EBDs'
+      ) as HTMLAnchorElement[];
+
+    it('is rendered with Formatversion and Prüfidentifikator in the URL', () => {
+      return buildWithPruefi('55001', 'FV2610').then(() => {
+        const fixture = MockRender(AhbPageComponent);
+        const links = linkOf(fixture);
+        expect(links.length).toBe(1);
+        expect(links[0].getAttribute('href')).toBe(
+          `${environment.ebdBaseUrl}/ebd/?formatversion=FV2610&pruefi=55001`
+        );
+        expect(links[0].target).toBe('_blank');
+        expect(links[0].rel).toBe('noopener');
+        const label = 'Entscheidungsbäume zu 55001 in Entscheidungsbaumdiagramme anzeigen';
+        expect(links[0].getAttribute('aria-label')).toBe(label);
+        expect(links[0].title).toBe(label);
+      });
+    });
+
+    it('sits directly after the Prozesse link', () => {
+      return buildWithPruefi('55001', 'FV2610').then(() => {
+        const fixture = MockRender(AhbPageComponent);
+        const anchors = Array.from(
+          fixture.nativeElement.querySelectorAll('a')
+        ) as HTMLAnchorElement[];
+        const texts = anchors.map(a => a.textContent?.trim());
+        expect(texts.indexOf('EBDs')).toBe(texts.indexOf('Prozesse') + 1);
+      });
+    });
+
+    it.each(['FV2504', 'FV2310'])('is not rendered on %s', formatVersion => {
+      return buildWithPruefi('55001', formatVersion).then(() => {
+        const fixture = MockRender(AhbPageComponent);
+        expect(linkOf(fixture).length).toBe(0);
+      });
+    });
+
+    it('percent-encodes the Prüfidentifikator', () => {
+      return buildWithPruefi('55 0/1&x', 'FV2610').then(() => {
+        const fixture = MockRender(AhbPageComponent);
+        expect(fixture.point.componentInstance.ebdUrl()).toBe(
+          `${environment.ebdBaseUrl}/ebd/?formatversion=FV2610&pruefi=55%200%2F1%26x`
         );
       });
     });
