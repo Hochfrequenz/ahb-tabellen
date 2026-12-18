@@ -17,6 +17,12 @@ export const routes: Routes = [
     canActivate: [AuthGuard],
   },
   {
+    path: 'bedingung',
+    loadChildren: async () =>
+      (await import('./features/bedingung/bedingung.routes')).BEDINGUNG_ROUTES,
+    canActivate: [AuthGuard],
+  },
+  {
     path: 'compare',
     loadChildren: async () =>
       (await import('./features/comparison/comparison.routes')).COMPARISON_ROUTES,

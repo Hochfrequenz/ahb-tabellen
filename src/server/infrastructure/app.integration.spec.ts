@@ -50,6 +50,16 @@ jest.mock('../controller/health', () => ({
   },
 }));
 
+jest.mock('../controller/bedingungUsage', () => ({
+  __esModule: true,
+  default: class {
+    get(req: ExpressRequest, res: ExpressResponse): Promise<void> {
+      res.json({ route: 'bedingung-usage', params: req.params, query: req.query });
+      return Promise.resolve();
+    }
+  },
+}));
+
 const SECRET = 'test-shared-secret';
 const ISSUER = 'https://issuer-a.example.com/';
 const AUDIENCE = 'https://host/mcp';
@@ -109,6 +119,20 @@ describe('createApp wiring', () => {
     });
     expect(res.status).toBe(200);
     expect(await res.json()).toEqual({ route: 'formate' });
+  });
+
+  it('requires a token for /api/bedingung-usage and routes it with a valid one', async () => {
+    const path = '/api/bedingung-usage/FV2610/UTILMDS/931?page=2';
+    expect((await fetch(`${baseUrl}${path}`)).status).toBe(401);
+    const res = await fetch(`${baseUrl}${path}`, {
+      headers: { authorization: `Bearer ${validToken()}` },
+    });
+    expect(res.status).toBe(200);
+    expect(await res.json()).toEqual({
+      route: 'bedingung-usage',
+      params: { formatVersion: 'FV2610', format: 'UTILMDS', key: '931' },
+      query: { page: '2' },
+    });
   });
 
   it.each(['/API/formate', '/Api/Formate', '/API/DATENSTAND', '/api/HEALTH'])(

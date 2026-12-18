@@ -1,12 +1,15 @@
 import { Injectable, inject } from '@angular/core';
 import { Observable, BehaviorSubject, of, throwError } from 'rxjs';
 import { catchError, tap } from 'rxjs/operators';
+import { getCurrentEdifactFormatVersion } from '@hochfrequenz/efoli';
 import { FormatVersionsService } from '../../../core/api/services/format-versions.service';
 
 interface CachedFormatVersions {
   data: string[];
   timestamp: number;
   expiresAt: number;
+  /** The format version that was valid when the list was fetched from the API */
+  fetchedWhileValid?: string;
 }
 
 @Injectable({
@@ -16,6 +19,8 @@ export class FormatVersionCacheService {
   private formatVersionsService = inject(FormatVersionsService);
 
   private readonly CACHE_DURATION_MS = 7 * 24 * 60 * 60 * 1000; // 7 days in milliseconds
+  // A list without the version valid today is kept only briefly: the data may deliver it late.
+  private readonly INCOMPLETE_CACHE_DURATION_MS = 60 * 60 * 1000; // 1 hour in milliseconds
   private readonly CACHE_KEY = 'format_versions_cache';
 
   private formatVersionsSubject = new BehaviorSubject<string[]>([]);
@@ -31,7 +36,7 @@ export class FormatVersionCacheService {
   getFormatVersions(): Observable<string[]> {
     const cached = this.getCachedData();
 
-    if (cached && this.isCacheValid(cached)) {
+    if (cached && this.isCacheValid(cached) && this.isCacheCurrent(cached)) {
       this.formatVersionsSubject.next(cached.data);
       return of(cached.data);
     }
@@ -47,18 +52,18 @@ export class FormatVersionCacheService {
   }
 
   /**
-   * Get the current stable format version (second-to-last in the list)
-   * The last format version is typically a development/preview version,
-   * so the current stable version is the second-to-last one.
+   * Get the format version that is valid today (German time). If the data does not contain it,
+   * the newest earlier one is returned. The position in the list says nothing about validity:
+   * the last entry is a future version only until it takes effect.
    *
-   * @returns The current stable format version, or null if not available
+   * @returns The current format version, or null if not available
    */
   getCurrentFormatVersion(): string | null {
     const formatVersions = this.formatVersionsSubject.value;
-    if (Array.isArray(formatVersions) && formatVersions.length >= 2) {
-      return formatVersions[formatVersions.length - 2];
-    }
-    return null;
+    if (!Array.isArray(formatVersions)) return null;
+    const validToday: string = getCurrentEdifactFormatVersion();
+    // The list is sorted ascending, and codes like FV2610 sort chronologically as strings.
+    return formatVersions.filter(v => v <= validToday).at(-1) ?? null;
   }
 
   /**
@@ -76,10 +81,10 @@ export class FormatVersionCacheService {
   }
 
   /**
-   * Check if a format version is the current stable version
+   * Check if a format version is the one valid today
    *
    * @param formatVersion The format version to check
-   * @returns True if the format version is the current stable version
+   * @returns True if the format version is the one valid today
    */
   isCurrentFormatVersion(formatVersion: string): boolean {
     return this.getCurrentFormatVersion() === formatVersion;
@@ -116,6 +121,20 @@ export class FormatVersionCacheService {
   }
 
   /**
+   * Check if cached data can still name the format version valid today. A list without it is
+   * fetched again, because the version may have been added to the data after the list was
+   * cached. If the API did not have it either when the list was fetched, the list is reused
+   * until it expires, which for such a list is after an hour (see `cacheData`).
+   */
+  private isCacheCurrent(cached: CachedFormatVersions): boolean {
+    const validToday = getCurrentEdifactFormatVersion();
+    return (
+      (Array.isArray(cached.data) && cached.data.includes(validToday)) ||
+      cached.fetchedWhileValid === validToday
+    );
+  }
+
+  /**
    * Load format versions from cache on service initialization
    */
   private loadFromCache(): void {
@@ -129,9 +148,11 @@ export class FormatVersionCacheService {
    * Fetch format versions from API and cache them
    */
   private fetchFromApi(): Observable<string[]> {
+    // Taken when the request starts: a response arriving after midnight answers for this version.
+    const validWhenRequested = getCurrentEdifactFormatVersion();
     return this.formatVersionsService.getFormatVersions().pipe(
       tap((formatVersions: string[]) => {
-        this.cacheData(formatVersions);
+        this.cacheData(formatVersions, validWhenRequested);
         this.formatVersionsSubject.next(formatVersions);
       }),
       catchError(error => {
@@ -150,12 +171,14 @@ export class FormatVersionCacheService {
   /**
    * Cache the format versions data
    */
-  private cacheData(data: string[]): void {
+  private cacheData(data: string[], validWhenRequested: string): void {
     const now = Date.now();
+    const complete = Array.isArray(data) && data.includes(validWhenRequested);
     const cacheData: CachedFormatVersions = {
       data,
       timestamp: now,
-      expiresAt: now + this.CACHE_DURATION_MS,
+      expiresAt: now + (complete ? this.CACHE_DURATION_MS : this.INCOMPLETE_CACHE_DURATION_MS),
+      fetchedWhileValid: validWhenRequested,
     };
 
     try {

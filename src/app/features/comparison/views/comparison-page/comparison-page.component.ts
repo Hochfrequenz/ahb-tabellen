@@ -24,6 +24,7 @@ import { ComparisonTableComponent } from '../../components/comparison-table/comp
 import { ComparisonSearchFormHeaderComponent } from '../../components/comparison-search-form-header/comparison-search-form-header.component';
 import { AhbService, AhbDiff, AhbDiffLine, PrufidentifikatorenService } from '../../../../core/api';
 import { FormatVersionCacheService } from '../../../search/services/format-version-cache.service';
+import { buildMakoProzesseUrl } from '../../../../shared/utils/mako-prozesse-url';
 import { resolveFormatVersionParam } from '../../../../shared/utils/resolve-format-version';
 
 export interface DiffStats {
@@ -67,6 +68,8 @@ export class ComparisonPageComponent implements OnInit, OnDestroy {
   @ViewChild(ComparisonTableComponent) private comparisonTable?: ComparisonTableComponent;
 
   pruefi = signal<string>('');
+  /** Link to the processes of this Prüfidentifikator. */
+  makoProzesseUrl = computed(() => buildMakoProzesseUrl(this.pruefi()));
   formatVersionOld = signal<string>('');
   formatVersionNew = signal<string>('');
 

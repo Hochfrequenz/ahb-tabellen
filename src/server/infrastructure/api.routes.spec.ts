@@ -20,4 +20,10 @@ describe('createApiRouter', () => {
     for (const path of MIG_PATHS) expect(paths).not.toContain(path);
     expect(paths).toContain('/ahb/:formatVersion/:pruefi');
   });
+
+  it('mounts the Bedingung usage route', () => {
+    expect(getPaths(createApiRouter({ enableMigView: false }))).toContain(
+      '/bedingung-usage/:formatVersion/:format/:key'
+    );
+  });
 });

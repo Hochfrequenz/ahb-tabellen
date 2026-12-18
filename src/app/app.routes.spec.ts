@@ -62,4 +62,12 @@ describe('app routes', () => {
       expect(router.url).toBe('/reichweitenmessung');
     });
   });
+
+  describe('the Bedingung page', () => {
+    it('lands on the landing page while signed out, keeping the link and its filter as target', async () => {
+      const router = createRouter(false);
+      await router.navigateByUrl('/bedingung/current/UTILMDS/931?pruefi=55001');
+      expect(router.url).toBe('/?target=%2Fbedingung%2Fcurrent%2FUTILMDS%2F931%3Fpruefi%3D55001');
+    });
+  });
 });
