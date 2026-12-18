@@ -35,4 +35,12 @@ describe('InputSearchEnhancedComponent', () => {
   it('should create', () => {
     expect(component).toBeTruthy();
   });
+
+  it('gives the previous and next buttons mobile tap targets', () => {
+    const buttons = fixture.nativeElement.querySelectorAll('button');
+    expect(buttons[1].className).toContain('max-lg:h-10');
+    expect(buttons[1].className).toContain('max-lg:w-10');
+    expect(buttons[2].className).toContain('max-lg:h-10');
+    expect(buttons[2].className).toContain('max-lg:w-10');
+  });
 });
