@@ -51,12 +51,14 @@ export const UMAMI_MAX_VALUE_LENGTH = 100;
  * Patterns for personal data and market location identifiers, checked against the NORMALIZED
  * value (see `normalizeForPatternCheck`). A kept parameter whose value matches is dropped
  * entirely, which matters for the free-text `query`. Lookarounds instead of `\b`: `\b` does not
- * separate a letter from a digit, so `malo51238696781` would slip through.
+ * separate a letter from a digit, so `malo51238696781` would slip through. No lookbehind
+ * `(?<!…)`: it is a SyntaxError in Safari before 16.4 and would break the whole bundle there,
+ * hence `(?:^|\D)`.
  */
 const SENSITIVE_VALUE_PATTERNS: readonly RegExp[] = [
-  /(?<!\d)\d{11}(?!\d)/, // MaLo-ID
+  /(?:^|\D)\d{11}(?!\d)/, // MaLo-ID
   /DE[0-9A-Z]{31}/i, // Zählpunktbezeichnung / MeLo-ID
-  /(?<![0-9A-Z])[ECD]\d{10}(?!\d)/i, // NeLo-, TR- and SR-ID
+  /(?:^|[^0-9A-Z])[ECD]\d{10}(?!\d)/i, // NeLo-, TR- and SR-ID
   /\d{10,}/, // any long run of digits (catches the above when split oddly, phone numbers, …)
 ];
 
