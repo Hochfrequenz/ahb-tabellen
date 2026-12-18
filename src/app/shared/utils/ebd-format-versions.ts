@@ -21,3 +21,16 @@ const EBD_UNSUPPORTED_FORMAT_VERSIONS: readonly string[] = [
 export function hasEbdData(formatVersion: string): boolean {
   return !EBD_UNSUPPORTED_FORMAT_VERSIONS.includes(formatVersion);
 }
+
+/** First Formatversion (numeric part of `FVyymm`) for which the EBD app maps Prüfidentifikatoren to EBDs. */
+const EBD_PRUEFI_MAPPING_FROM = 2510;
+
+/**
+ * Whether the EBD app can look up the EBDs of a Prüfidentifikator in this Formatversion.
+ * A lower bound, not a list: newer Formatversionen need no change. Malformed input (including
+ * `current`) returns false.
+ */
+export function hasEbdPruefiMapping(formatVersion: string): boolean {
+  const match = /^FV(\d{4})$/.exec(formatVersion);
+  return match !== null && Number(match[1]) >= EBD_PRUEFI_MAPPING_FROM;
+}

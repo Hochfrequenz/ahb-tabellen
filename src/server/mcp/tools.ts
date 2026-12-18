@@ -4,7 +4,13 @@ import { McpServices } from './services';
 import { toToolResult } from './result';
 import { EBD_JUMP_HINT } from './ebd-hint';
 import { buildBedingungJumpHint } from './bedingung-hint';
-import { createLinkBuilder, withAhbLinks, withDiffLinks, LINKS_DESCRIPTION } from './links';
+import {
+  createLinkBuilder,
+  withAhbLinks,
+  withDiffLinks,
+  withUsageLinks,
+  LINKS_DESCRIPTION,
+} from './links';
 import { Ahb } from '../../app/core/api/models';
 import { MAX_SEARCH_PAGE_SIZE, SearchPayload } from '../repository/ahb';
 
@@ -110,7 +116,10 @@ export function registerAhbTools(server: McpServer, services: McpServices): void
         ' ' +
         bedingungJumpHint +
         ' ' +
-        LINKS_DESCRIPTION,
+        LINKS_DESCRIPTION +
+        ' The result also carries link_templates.bedingungsbaum, a URL with the placeholder ' +
+        '{expression}: replace it by the URL-encoded ahb_expression of a line (encode it once) ' +
+        'and give the link to the user.',
       inputSchema: {
         formatVersion: z.string().describe(FORMAT_VERSION_DESC),
         pruefi: z.string().describe(PRUEFI_DESC),
@@ -186,7 +195,13 @@ export function registerAhbTools(server: McpServer, services: McpServices): void
         'condition [UB1]. Results can be large: at most `limit` lines are returned (default 200); ' +
         'if `truncated` is true, `totalLines` tells how many lines match, so narrow the search ' +
         "with `pruefi` or `format`. Each line's expression is in `lineAhbStatus`. " +
-        bedingungJumpHint,
+        bedingungJumpHint +
+        ' ' +
+        LINKS_DESCRIPTION +
+        ' links cover the formats of the returned lines; narrow the search with format to get all. ' +
+        'links.app is the page that shows the same answer to a human. Without it (several ' +
+        'formats, or none in the result), link_templates.app has the placeholder {format}: ' +
+        'fill it only with a format you know for the Prüfidentifikator, else call again with format; never guess.',
       inputSchema: {
         formatVersion: z.string().describe(FORMAT_VERSION_DESC),
         bedingung: z
@@ -217,14 +232,18 @@ export function registerAhbTools(server: McpServer, services: McpServices): void
       annotations: { ...READ_ONLY, title: 'Search Bedingung usage' },
     },
     async ({ formatVersion, bedingung, format, pruefi, limit }) =>
-      toToolResult(() =>
-        services.bedingungUsage.searchBedingungUsage({
-          formatVersion,
-          bedingung,
+      toToolResult(async () =>
+        withUsageLinks(
+          await services.bedingungUsage.searchBedingungUsage({
+            formatVersion,
+            bedingung,
+            format,
+            pruefi,
+            limit,
+          }),
           format,
-          pruefi,
-          limit,
-        })
+          links
+        )
       )
   );
 
