@@ -81,6 +81,15 @@ describe('ComparisonTableComponent', () => {
       const table: HTMLElement = fixture.nativeElement.querySelector('table');
       expect(table.className).toContain('max-lg:min-w-[1200px]');
     });
+
+    it('keeps right padding inside the scroll area below lg', () => {
+      fixture.componentRef.setInput('lines', [makeLine()]);
+      fixture.detectChanges();
+
+      const wrapper: HTMLElement = fixture.nativeElement.querySelector('table').parentElement;
+      expect(wrapper.className).toContain('max-lg:pr-4');
+      expect(wrapper.className).toContain('max-lg:min-w-[calc(1200px+1rem)]');
+    });
   });
 
   describe('EBD links', () => {
