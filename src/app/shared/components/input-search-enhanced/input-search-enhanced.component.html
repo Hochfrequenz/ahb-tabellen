@@ -5,7 +5,7 @@
   </button>
   <!-- input -->
   <input
-    class="bg-transparent mx-5 align-middle focus:outline-0 flex-1 lg:min-w-32"
+    class="bg-transparent mx-5 align-middle focus:outline-0 flex-1 max-lg:min-w-0 lg:min-w-32"
     type="text"
     [(ngModel)]="searchQuery"
     placeholder="Suchbegriff eingeben ..."
@@ -14,10 +14,14 @@
     <div class="align-middle pe-5 text-gray-500">{{ selectedPosition() }}/{{ totalResults() }}</div>
   }
   <!-- previous/next buttons -->
-  <button class="align-middle" (click)="previousClick.emit()">
+  <button
+    class="align-middle max-lg:my-[-8px] max-lg:flex max-lg:h-10 max-lg:w-10 max-lg:shrink-0 max-lg:items-center max-lg:justify-center"
+    (click)="previousClick.emit()">
     <app-icon-arrow-left />
   </button>
-  <button class="align-middle ms-3" (click)="nextClick.emit()">
+  <button
+    class="align-middle ms-3 max-lg:my-[-8px] max-lg:flex max-lg:h-10 max-lg:w-10 max-lg:shrink-0 max-lg:items-center max-lg:justify-center"
+    (click)="nextClick.emit()">
     <app-icon-arrow-right />
   </button>
 </div>

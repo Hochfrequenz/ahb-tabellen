@@ -187,7 +187,9 @@
                   </div>
                 }
                 @if (shouldShowToggle(line.conditions)) {
-                  <button (click)="toggleExpand(i)" class="text-hf-dunkel-rose text-sm mt-1">
+                  <button
+                    (click)="toggleExpand(i)"
+                    class="text-hf-dunkel-rose text-sm mt-1 max-lg:min-h-10 max-lg:px-2">
                     {{ isExpanded(i) ? 'weniger anzeigen' : 'mehr anzeigen' }}
                   </button>
                 }
