@@ -7,7 +7,7 @@ describe('FooterComponent', () => {
   let component: FooterComponent;
   let fixture: ComponentFixture<FooterComponent>;
 
-  beforeEach(async () => {
+  async function render(): Promise<void> {
     await TestBed.configureTestingModule({
       imports: [FooterComponent],
       providers: [provideHttpClient(), provideRouter([])],
@@ -16,16 +16,67 @@ describe('FooterComponent', () => {
     fixture = TestBed.createComponent(FooterComponent);
     component = fixture.componentInstance;
     fixture.detectChanges();
+  }
+
+  function linkTexts(): (string | undefined)[] {
+    return Array.from(fixture.nativeElement.querySelectorAll('p a') as NodeListOf<HTMLElement>).map(
+      a => a.textContent?.trim()
+    );
+  }
+
+  afterEach(() => {
+    delete window.__APP_CONFIG__;
   });
 
-  it('should create', () => {
+  it('should create', async () => {
+    await render();
     expect(component).toBeTruthy();
   });
 
-  it('ends the centred line with MCP, GitHub, Datenschutz, Impressum', () => {
-    const links = Array.from(
-      fixture.nativeElement.querySelectorAll('p a') as NodeListOf<HTMLElement>
-    ).map(a => a.textContent?.trim());
-    expect(links.slice(-4)).toEqual(['MCP', 'GitHub', 'Datenschutz', 'Impressum']);
+  describe('without a configured website id', () => {
+    it('hides the Reichweitenmessung link', async () => {
+      await render();
+      expect(linkTexts()).not.toContain('Reichweitenmessung');
+      expect(fixture.nativeElement.textContent).not.toContain('Reichweitenmessung');
+    });
+
+    it.each(['  ', 'site-id', 'TODO'])(
+      'hides it for the website id "%s", which is not a UUID',
+      async id => {
+        window.__APP_CONFIG__ = { umamiWebsiteId: id };
+        await render();
+        expect(linkTexts()).not.toContain('Reichweitenmessung');
+      }
+    );
+
+    it('ends the centred line with MCP, GitHub, Datenschutz, Impressum', async () => {
+      await render();
+      expect(linkTexts().slice(-4)).toEqual(['MCP', 'GitHub', 'Datenschutz', 'Impressum']);
+    });
+  });
+
+  describe('with a configured website id', () => {
+    beforeEach(() => {
+      window.__APP_CONFIG__ = { umamiWebsiteId: '0b7e4a3c-1d2f-4e5a-9b6c-7d8e9f0a1b2c' };
+    });
+
+    it('ends the centred line with MCP, GitHub, Datenschutz, Reichweitenmessung, Impressum', async () => {
+      await render();
+      expect(linkTexts().slice(-5)).toEqual([
+        'MCP',
+        'GitHub',
+        'Datenschutz',
+        'Reichweitenmessung',
+        'Impressum',
+      ]);
+    });
+
+    it('links the opt-out page of the reach measurement inside the app', async () => {
+      await render();
+      const link = Array.from(
+        fixture.nativeElement.querySelectorAll('p a') as NodeListOf<HTMLAnchorElement>
+      ).find(a => a.textContent?.trim() === 'Reichweitenmessung');
+      expect(link?.getAttribute('href')).toBe('/reichweitenmessung');
+    });
   });
 });
