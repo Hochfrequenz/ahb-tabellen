@@ -422,6 +422,40 @@ XML lives; this application only names a version to consume.
 Nothing is committed to this repository and no release of this application is required: the
 database and the code version independently.
 
+### Reach measurement (Umami)
+
+The app can count page views with the self-hosted Umami of the platform
+(`https://analytics.hochfrequenz.app/script.js`, stack `umami` in hf-apps-collection, HAPPS-10).
+It is **off unless `APP_UMAMI_WEBSITE_ID` is set to a UUID**: the id reaches the bundle only
+through `/config.js`, nothing is compiled in. Unset, empty or not a UUID: the tracker is not loaded
+at all and the opt-out page does not exist (the server leaves an id of another shape out of
+`/config.js` and logs a warning once). Production gets the id only after the data protection
+officer has signed off; set it in the stack's `.env` in hf-apps-collection.
+
+- `src/app/core/analytics/umami.ts` loads the tracker at startup with `data-do-not-track`,
+  `data-exclude-hash` and a `data-before-send` hook. The hook removes screen resolution and
+  language from every event and cleans `url` and `referrer`:
+  - Only allowlisted query parameters are kept, and only if their value passes the parameter's
+    rule: `query` (free text, no value rule), `fv-old`, `fv-new` and `format-version` (`FV` plus
+    four digits), `version` (MIG version such as `S2.1` or `2.4c`) and `pruefi` (five digits,
+    Bedingung page). Every other parameter is dropped.
+  - Every kept value is dropped if it is longer than 100 characters, contains an `@` (also the
+    fullwidth `＠`, after NFKC normalization), still contains a percent-encoding after decoding, or,
+    once NFKC-normalized and stripped of everything but ASCII letters and digits, contains a
+    MaLo/MeLo/NeLo/TR/SR id or any run of ten or more digits.
+  - A referrer from another site is reduced to its origin (`https://example.com`); a referrer from
+    this app is cleaned like `url`.
+  - A pageview whose cleaned `url` equals the previous pageview's is not sent, so dropping a
+    parameter (e.g. the MIG view's `node`) does not inflate the count. Named events are never
+    dropped.
+- `/reichweitenmessung` (linked in the footer, no login needed) explains the measurement and lets
+  visitors opt out in their browser (`localStorage['umami.disabled']`). Like the tracker, the page
+  and its footer link exist only while `APP_UMAMI_WEBSITE_ID` is a UUID; otherwise the footer link
+  is hidden and the route redirects to the start page.
+- There is no Content-Security-Policy to extend: neither the Express server nor the platform's
+  Traefik sets one for this app. If one is added, allow `https://analytics.hochfrequenz.app` in
+  `script-src` and `connect-src`.
+
 ### Security
 
 The archive password (`SQLITE_AHB_DB_7Z_ARCHIVE_PASSWORD`, in the Hochfrequenz 1Password vault

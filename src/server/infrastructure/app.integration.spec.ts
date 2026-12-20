@@ -7,6 +7,9 @@
  * needed. Tokens are HS256-signed with a shared secret (as in api-auth.integration.spec.ts).
  */
 import crypto from 'crypto';
+import { mkdtempSync, rmSync, writeFileSync } from 'fs';
+import { tmpdir } from 'os';
+import { join } from 'path';
 import type { AddressInfo } from 'net';
 import type { Server } from 'http';
 import type { Request as ExpressRequest, Response as ExpressResponse } from 'express';
@@ -221,5 +224,42 @@ describe('createApp auth configuration', () => {
     expect(() =>
       createApp({ configScript: '', distFolder: '/nonexistent', isDatabaseReady: () => true })
     ).toThrow(/API_AUTH_DISABLED/);
+  });
+});
+
+describe('createApp SPA fallback', () => {
+  let server: Server;
+  let baseUrl: string;
+  let distFolder: string;
+
+  beforeAll(done => {
+    jest.spyOn(console, 'warn').mockImplementation(() => undefined);
+    distFolder = mkdtempSync(join(tmpdir(), 'ahb-dist-'));
+    writeFileSync(join(distFolder, 'index.html'), '<app-root></app-root>');
+    const app = createApp({
+      configScript: 'window.__APP_CONFIG__ = {};\n',
+      distFolder,
+      isDatabaseReady: () => true,
+      apiAuth: (_req, _res, next) => next(),
+      mcp: { authConfig: null, services: {} as McpServices },
+    });
+    server = app.listen(0, () => {
+      baseUrl = `http://127.0.0.1:${(server.address() as AddressInfo).port}`;
+      done();
+    });
+  });
+
+  afterAll(done => {
+    jest.restoreAllMocks();
+    server.close(() => {
+      rmSync(distFolder, { recursive: true, force: true });
+      done();
+    });
+  });
+
+  it('serves the SPA for a direct call of the opt-out page /reichweitenmessung', async () => {
+    const res = await fetch(`${baseUrl}/reichweitenmessung`);
+    expect(res.status).toBe(200);
+    expect(await res.text()).toContain('<app-root>');
   });
 });
