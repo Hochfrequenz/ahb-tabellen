@@ -73,6 +73,16 @@ describe('ComparisonTableComponent', () => {
     });
   });
 
+  describe('layout', () => {
+    it('gives the table a minimum width below lg so it scrolls instead of squeezing', () => {
+      fixture.componentRef.setInput('lines', [makeLine()]);
+      fixture.detectChanges();
+
+      const table: HTMLElement = fixture.nativeElement.querySelector('table');
+      expect(table.className).toContain('max-lg:min-w-[1200px]');
+    });
+  });
+
   describe('EBD links', () => {
     const ebdUrl = (fv: string) => `${environment.ebdBaseUrl}/ebd/?formatversion=${fv}&ebd=E_0401`;
 
