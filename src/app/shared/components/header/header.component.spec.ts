@@ -3,6 +3,8 @@ import { MockBuilder, MockRender, ngMocks } from 'ng-mocks';
 import { provideNoopAnimations } from '@angular/platform-browser/animations';
 import { NavigationEnd, Router } from '@angular/router';
 import { Subject } from 'rxjs';
+import { McpMenuComponent } from '../mcp-menu/mcp-menu.component';
+import { FeatureSwitcherComponent } from '../feature-switcher/feature-switcher.component';
 
 describe('HeaderComponent', () => {
   let routerEvents: Subject<unknown>;
@@ -10,8 +12,10 @@ describe('HeaderComponent', () => {
   beforeEach(() => {
     routerEvents = new Subject<unknown>();
     return MockBuilder(HeaderComponent)
+      .keep(FeatureSwitcherComponent)
+      .keep(McpMenuComponent)
       .provide(provideNoopAnimations())
-      .provide({ provide: Router, useValue: { events: routerEvents.asObservable() } });
+      .provide({ provide: Router, useValue: { events: routerEvents.asObservable(), url: '/' } });
   });
 
   it('names the burger button "Menü"', () => {
@@ -44,6 +48,79 @@ describe('HeaderComponent', () => {
     document.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape' }));
     fixture.detectChanges();
     expect(component.isMobileMenuOpen()).toBe(false);
+    expect(document.activeElement).not.toBe(
+      fixture.nativeElement.querySelector('button[aria-controls="mobile-menu"]')
+    );
+  });
+
+  it('leaves the panel open and focus alone when Escape is already defaultPrevented', () => {
+    const fixture = MockRender(HeaderComponent);
+    const burger: HTMLButtonElement = fixture.nativeElement.querySelector(
+      'button[aria-controls="mobile-menu"]'
+    );
+    fixture.componentInstance.toggleMobileMenu();
+    fixture.detectChanges();
+    const event = new KeyboardEvent('keydown', { key: 'Escape', cancelable: true, bubbles: true });
+    event.preventDefault();
+    document.dispatchEvent(event);
+    expect(fixture.componentInstance.isMobileMenuOpen()).toBe(true);
+    expect(document.activeElement).not.toBe(burger);
+  });
+
+  it('marks the Escape it handled as defaultPrevented', () => {
+    const fixture = MockRender(HeaderComponent);
+    fixture.componentInstance.toggleMobileMenu();
+    fixture.detectChanges();
+    const event = new KeyboardEvent('keydown', { key: 'Escape', cancelable: true, bubbles: true });
+    document.dispatchEvent(event);
+    expect(event.defaultPrevented).toBe(true);
+  });
+
+  describe('with the real feature switcher and MCP menu', () => {
+    const escape = () =>
+      new KeyboardEvent('keydown', { key: 'Escape', cancelable: true, bubbles: true });
+
+    it('closes only the feature switcher dropdown inside the panel on one Escape', () => {
+      const fixture = MockRender(HeaderComponent);
+      fixture.componentInstance.toggleMobileMenu();
+      fixture.detectChanges();
+      const switcherEl: HTMLElement = fixture.nativeElement.querySelector(
+        '#mobile-menu app-feature-switcher'
+      );
+      const switcher = ngMocks.findInstance(
+        '#mobile-menu app-feature-switcher',
+        FeatureSwitcherComponent
+      );
+      switcher.isDropdownOpen = true;
+
+      switcherEl.dispatchEvent(escape());
+      fixture.detectChanges();
+
+      expect(switcher.isDropdownOpen).toBe(false);
+      expect(fixture.componentInstance.isMobileMenuOpen()).toBe(true);
+    });
+
+    it('closes the MCP panel first and the burger panel on the next Escape', () => {
+      const fixture = MockRender(HeaderComponent);
+      const mcp = ngMocks.findInstance(McpMenuComponent);
+      const burger: HTMLButtonElement = fixture.nativeElement.querySelector(
+        'button[aria-controls="mobile-menu"]'
+      );
+      fixture.componentInstance.toggleMobileMenu();
+      mcp.open.set(true);
+      fixture.detectChanges();
+
+      document.dispatchEvent(escape());
+      fixture.detectChanges();
+      expect(mcp.open()).toBe(false);
+      expect(fixture.componentInstance.isMobileMenuOpen()).toBe(true);
+      expect(document.activeElement).not.toBe(burger);
+
+      document.dispatchEvent(escape());
+      fixture.detectChanges();
+      expect(fixture.componentInstance.isMobileMenuOpen()).toBe(false);
+      expect(document.activeElement).toBe(burger);
+    });
   });
 
   it('closes the open panel on a completed navigation', () => {

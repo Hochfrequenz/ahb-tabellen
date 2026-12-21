@@ -47,6 +47,8 @@ export class HeaderComponent {
   private readonly router = inject(Router);
   private readonly burgerButton = viewChild<ElementRef<HTMLButtonElement>>('burgerButton');
 
+  private readonly mcpMenu = viewChild(McpMenuComponent);
+
   isMobileMenuOpen = signal(false);
 
   constructor() {
@@ -62,11 +64,16 @@ export class HeaderComponent {
     this.isMobileMenuOpen.update(current => !current);
   }
 
-  @HostListener('document:keydown.escape')
-  closeMobileMenuOnEscape(): void {
-    if (!this.isMobileMenuOpen()) {
+  /**
+   * One Escape closes one thing. The header is created before the MCP menu, so its document listener runs
+   * first; it therefore yields while the MCP panel is open and lets that one close first.
+   */
+  @HostListener('document:keydown.escape', ['$event'])
+  closeMobileMenuOnEscape(event: Event): void {
+    if (!this.isMobileMenuOpen() || event.defaultPrevented || this.mcpMenu()?.open()) {
       return;
     }
+    event.preventDefault();
     this.isMobileMenuOpen.set(false);
     this.burgerButton()?.nativeElement.focus();
   }
