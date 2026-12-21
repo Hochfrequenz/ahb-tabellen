@@ -1,9 +1,62 @@
 import { HeaderComponent } from './header.component';
 import { MockBuilder, MockRender, ngMocks } from 'ng-mocks';
 import { provideNoopAnimations } from '@angular/platform-browser/animations';
+import { NavigationEnd, Router } from '@angular/router';
+import { Subject } from 'rxjs';
 
 describe('HeaderComponent', () => {
-  beforeEach(() => MockBuilder(HeaderComponent).provide(provideNoopAnimations()));
+  let routerEvents: Subject<unknown>;
+
+  beforeEach(() => {
+    routerEvents = new Subject<unknown>();
+    return MockBuilder(HeaderComponent)
+      .provide(provideNoopAnimations())
+      .provide({ provide: Router, useValue: { events: routerEvents.asObservable() } });
+  });
+
+  it('names the burger button "Menü"', () => {
+    const fixture = MockRender(HeaderComponent);
+    const button: HTMLButtonElement = fixture.nativeElement.querySelector(
+      'button[aria-controls="mobile-menu"]'
+    );
+    expect(button.textContent?.trim()).toBe('Menü');
+  });
+
+  it('closes the open panel on Escape and returns focus to the burger button', () => {
+    const fixture = MockRender(HeaderComponent);
+    const button: HTMLButtonElement = fixture.nativeElement.querySelector(
+      'button[aria-controls="mobile-menu"]'
+    );
+    fixture.componentInstance.toggleMobileMenu();
+    fixture.detectChanges();
+    expect(fixture.componentInstance.isMobileMenuOpen()).toBe(true);
+
+    document.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape' }));
+    fixture.detectChanges();
+
+    expect(fixture.componentInstance.isMobileMenuOpen()).toBe(false);
+    expect(document.activeElement).toBe(button);
+  });
+
+  it('ignores Escape when the panel is closed', () => {
+    const fixture = MockRender(HeaderComponent);
+    const component = fixture.componentInstance;
+    document.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape' }));
+    fixture.detectChanges();
+    expect(component.isMobileMenuOpen()).toBe(false);
+  });
+
+  it('closes the open panel on a completed navigation', () => {
+    const fixture = MockRender(HeaderComponent);
+    const component = fixture.componentInstance;
+    component.toggleMobileMenu();
+    fixture.detectChanges();
+
+    routerEvents.next(new NavigationEnd(1, '/a', '/b'));
+    fixture.detectChanges();
+
+    expect(component.isMobileMenuOpen()).toBe(false);
+  });
 
   it('should render', () => {
     const fixture = MockRender(HeaderComponent);
