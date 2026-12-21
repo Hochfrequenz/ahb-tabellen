@@ -72,3 +72,51 @@ describe('PruefiComparisonSearchFormHeaderComponent: late responses (issue #1165
     expect(navigate).not.toHaveBeenCalled();
   });
 });
+
+describe('PruefiComparisonSearchFormHeaderComponent: layout (issue #1206)', () => {
+  let fixture: ComponentFixture<PruefiComparisonSearchFormHeaderComponent>;
+
+  beforeEach(() => {
+    TestBed.configureTestingModule({
+      imports: [PruefiComparisonSearchFormHeaderComponent, NoopAnimationsModule],
+      providers: [
+        {
+          provide: FormatVersionCacheService,
+          useValue: { getFormatVersions: () => of(['FV2504', 'FV2510']) },
+        },
+        { provide: PrufidentifikatorenService, useValue: { getPruefis: () => of([]) } },
+        { provide: Router, useValue: { navigate: jest.fn() } },
+      ],
+    });
+    fixture = TestBed.createComponent(PruefiComparisonSearchFormHeaderComponent);
+    fixture.detectChanges();
+  });
+
+  it('stacks the header fields in one column below lg', () => {
+    const form = fixture.nativeElement.querySelector('form') as HTMLFormElement;
+    expect(form.className).toMatch(/\bflex-col\b/);
+    expect(form.className).toMatch(/\blg:flex-row\b/);
+    expect(form.className).toMatch(/\blg:items-center\b/);
+  });
+
+  it('makes the version select and both Prüfi inputs full width below lg', () => {
+    const form = fixture.nativeElement.querySelector('form') as HTMLFormElement;
+    const selectWrapper = form.querySelector('select')?.parentElement as HTMLElement;
+    expect(selectWrapper.className).toMatch(/\bw-full\b/);
+    expect(selectWrapper.className).toMatch(/\blg:w-36\b/);
+
+    const pruefiInputs = Array.from(form.querySelectorAll('app-pruefi-input')) as HTMLElement[];
+    expect(pruefiInputs).toHaveLength(2);
+    pruefiInputs.forEach(input => {
+      expect(input.className).toMatch(/\bw-full\b/);
+      expect(input.className).toMatch(/\blg:w-64\b/);
+    });
+  });
+
+  it('hides the arrow separator below lg', () => {
+    const separator = fixture.nativeElement.querySelector('form > span') as HTMLElement;
+    expect(separator.textContent?.trim()).toBe('↔');
+    expect(separator.className).toMatch(/\bhidden\b/);
+    expect(separator.className).toMatch(/\blg:inline\b/);
+  });
+});

@@ -50,6 +50,44 @@ describe('ComparisonSearchFormHeaderComponent', () => {
     component = fixture.componentInstance;
   });
 
+  describe('layout (issue #1206)', () => {
+    it('stacks the header fields in one column below lg', () => {
+      fixture.detectChanges();
+
+      const form = fixture.nativeElement.querySelector('form') as HTMLFormElement;
+      expect(form.className).toMatch(/\bflex-col\b/);
+      expect(form.className).toMatch(/\blg:flex-row\b/);
+      expect(form.className).toMatch(/\blg:items-center\b/);
+    });
+
+    it('makes each field full width below lg and keeps its desktop width from lg', () => {
+      fixture.detectChanges();
+
+      const form = fixture.nativeElement.querySelector('form') as HTMLFormElement;
+      const selectWrappers = Array.from(form.querySelectorAll('select')).map(
+        select => select.parentElement as HTMLElement
+      );
+      expect(selectWrappers).toHaveLength(2);
+      selectWrappers.forEach(wrapper => {
+        expect(wrapper.className).toMatch(/\bw-full\b/);
+        expect(wrapper.className).toMatch(/\blg:w-36\b/);
+      });
+
+      const pruefiInput = form.querySelector('app-pruefi-input') as HTMLElement;
+      expect(pruefiInput.className).toMatch(/\bw-full\b/);
+      expect(pruefiInput.className).toMatch(/\blg:w-64\b/);
+    });
+
+    it('hides the arrow separator below lg', () => {
+      fixture.detectChanges();
+
+      const separator = fixture.nativeElement.querySelector('form > span') as HTMLElement;
+      expect(separator.textContent?.trim()).toBe('→');
+      expect(separator.className).toMatch(/\bhidden\b/);
+      expect(separator.className).toMatch(/\blg:inline\b/);
+    });
+  });
+
   describe('format version loading', () => {
     it('should load format versions from cache service', fakeAsync(() => {
       fixture.detectChanges();
