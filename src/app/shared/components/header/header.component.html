@@ -41,10 +41,11 @@
     <button
       type="button"
       class="lg:hidden inline-flex items-center justify-center p-2 rounded-md text-hf-weiches-schwarz hover:bg-hf-pastell-rose focus:outline-none focus:ring-2 focus:ring-inset focus:ring-hf-dunkel-rose ml-2"
+      #burgerButton
       (click)="toggleMobileMenu()"
       [attr.aria-expanded]="isMobileMenuOpen()"
       aria-controls="mobile-menu">
-      <span class="sr-only">Open main menu</span>
+      <span class="sr-only">Menü</span>
       <!-- Icon when menu is closed -->
       @if (!isMobileMenuOpen()) {
         <svg

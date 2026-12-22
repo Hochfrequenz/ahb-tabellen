@@ -73,6 +73,25 @@ describe('ComparisonTableComponent', () => {
     });
   });
 
+  describe('layout', () => {
+    it('gives the table a minimum width below lg so it scrolls instead of squeezing', () => {
+      fixture.componentRef.setInput('lines', [makeLine()]);
+      fixture.detectChanges();
+
+      const table: HTMLElement = fixture.nativeElement.querySelector('table');
+      expect(table.className).toContain('max-lg:min-w-[1200px]');
+    });
+
+    it('keeps right padding inside the scroll area below lg', () => {
+      fixture.componentRef.setInput('lines', [makeLine()]);
+      fixture.detectChanges();
+
+      const wrapper: HTMLElement = fixture.nativeElement.querySelector('table').parentElement;
+      expect(wrapper.className).toContain('max-lg:pr-4');
+      expect(wrapper.className).toContain('max-lg:min-w-[calc(1200px+1rem)]');
+    });
+  });
+
   describe('EBD links', () => {
     const ebdUrl = (fv: string) => `${environment.ebdBaseUrl}/ebd/?formatversion=${fv}&ebd=E_0401`;
 
