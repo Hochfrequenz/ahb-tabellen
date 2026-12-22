@@ -1,7 +1,7 @@
 // Also brings in the global `Window.__APP_CONFIG__` declaration.
 import type { RuntimeConfig } from '../../environments/runtime-config';
 import { FORMAT_VERSION } from '../../shared/mcp-questions';
-import { safeStorageGet, safeStorageRemove, safeStorageSet } from '../auth/safe-storage';
+import { safeItemGet, safeItemRemove, safeItemSet } from '../auth/safe-storage';
 
 /**
  * Reach measurement with the self-hosted Umami of the hf-apps-collection platform
@@ -314,7 +314,7 @@ export function browserLocalStorage(): Storage | null {
 
 /** Whether the visitor opted out of the measurement in this browser. */
 export function isUmamiOptedOut(storage: Storage | null = browserLocalStorage()): boolean {
-  return storage !== null && Boolean(safeStorageGet(storage, UMAMI_DISABLED_KEY));
+  return storage !== null && Boolean(safeItemGet(storage, UMAMI_DISABLED_KEY));
 }
 
 /** Opt out of (`true`) or back into (`false`) the measurement in this browser. */
@@ -323,6 +323,6 @@ export function setUmamiOptedOut(
   storage: Storage | null = browserLocalStorage()
 ): void {
   if (storage === null) return;
-  if (optedOut) safeStorageSet(storage, UMAMI_DISABLED_KEY, '1');
-  else safeStorageRemove(storage, UMAMI_DISABLED_KEY);
+  if (optedOut) safeItemSet(storage, UMAMI_DISABLED_KEY, '1');
+  else safeItemRemove(storage, UMAMI_DISABLED_KEY);
 }
