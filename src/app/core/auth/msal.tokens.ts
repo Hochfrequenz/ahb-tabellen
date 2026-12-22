@@ -1,7 +1,12 @@
 import { InjectionToken } from '@angular/core';
 import { IPublicClientApplication, PublicClientApplication } from '@azure/msal-browser';
 import { environment } from '../../environments/environment';
-import { safeStorageGet, safeStorageRemove, safeStorageSet } from './safe-storage';
+import {
+  isLocalStorageAvailable,
+  safeStorageGet,
+  safeStorageRemove,
+  safeStorageSet,
+} from './safe-storage';
 
 /**
  * The shared MSAL browser client (Microsoft Entra ID). We use `@azure/msal-browser` directly
@@ -20,7 +25,8 @@ export const MSAL_CLIENT = new InjectionToken<IPublicClientApplication>('MSAL_CL
         redirectUri: `${window.location.origin}/auth/msal-callback`,
         postLogoutRedirectUri: window.location.origin,
       },
-      cache: { cacheLocation: 'localStorage' },
+      // Where storage is blocked, MSAL would throw on its first access; keep the session in memory.
+      cache: { cacheLocation: isLocalStorageAvailable() ? 'localStorage' : 'memoryStorage' },
     }),
 });
 
@@ -96,11 +102,11 @@ function readRealauthOverride(): boolean {
   }
   const param = new URLSearchParams(window.location.search).get('realauth');
   if (param === '1') {
-    safeStorageSet(localStorage, REALAUTH_FLAG_KEY, '1');
+    safeStorageSet('local', REALAUTH_FLAG_KEY, '1');
   } else if (param === '0') {
-    safeStorageRemove(localStorage, REALAUTH_FLAG_KEY);
+    safeStorageRemove('local', REALAUTH_FLAG_KEY);
   }
-  return safeStorageGet(localStorage, REALAUTH_FLAG_KEY) === '1';
+  return safeStorageGet('local', REALAUTH_FLAG_KEY) === '1';
 }
 
 /**
