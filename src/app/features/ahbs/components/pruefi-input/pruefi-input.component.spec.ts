@@ -14,6 +14,21 @@ describe('PruefiInputComponent', () => {
     expect(html).toContain('id="pruefi-list"');
   });
 
+  it('keeps the label on one line at every width (truncate without an lg: prefix)', () => {
+    const fixture = MockRender(PruefiInputComponent, {
+      formatVersion: null,
+    });
+    const label = fixture.nativeElement.querySelector('label') as HTMLLabelElement;
+    expect(label.classList.contains('truncate')).toBe(true);
+    expect(label.classList.contains('max-w-[calc(100%-0.75rem)]')).toBe(true);
+    // No breakpoint-prefixed or wrap-overriding class may apply to the label below lg.
+    const classes = Array.from(label.classList);
+    expect(classes.filter(c => c.includes(':'))).toEqual([]);
+    expect(classes).not.toContain('whitespace-normal');
+    expect(classes).not.toContain('whitespace-pre-wrap');
+    expect(classes).not.toContain('break-words');
+  });
+
   describe('onInputChange', () => {
     it('filters suggestions with * as a case-insensitive wildcard', () => {
       const fixture = MockRender(PruefiInputComponent, {
