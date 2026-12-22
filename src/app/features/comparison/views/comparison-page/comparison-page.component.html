@@ -28,7 +28,7 @@
   <!-- Scrollable Content -->
   <div class="flex-1 overflow-auto relative bg-hf-pastell-rose">
     <!-- Title and description (scrolls away) -->
-    <div class="px-4 md:px-6 lg:px-8 pt-6 mb-4">
+    <div class="sticky left-0 px-4 md:px-6 lg:px-8 pt-6 mb-4">
       <div class="flex flex-wrap items-center gap-3 mb-1">
         <h1 class="text-2xl font-bold text-hf-text-color">AHB Versionsvergleich: {{ pruefi() }}</h1>
         @if (pruefi()) {
@@ -58,7 +58,7 @@
 
     <!-- Statistics / Filter Toggles (sticky directly below header) -->
     @if (stats(); as stats) {
-      <div class="sticky top-0 z-20 bg-hf-pastell-rose py-2 px-4 md:px-6 lg:px-8 mb-2">
+      <div class="sticky top-0 left-0 z-20 bg-hf-pastell-rose py-2 px-4 md:px-6 lg:px-8 mb-2">
         <div class="flex flex-wrap items-center gap-2 text-sm">
           @for (toggle of filterToggles; track toggle.key) {
             <button
