@@ -24,7 +24,7 @@ describe('SolutionsFooterComponent', () => {
   });
 
   it('renders all five solution links with their expected hrefs', () => {
-    const links = fixture.nativeElement.querySelectorAll('#solutions a');
+    const links = fixture.nativeElement.querySelectorAll('.solutions a');
 
     expect(
       Array.from(links, link => [
@@ -48,5 +48,9 @@ describe('SolutionsFooterComponent', () => {
     expect(productionEnvironment.makoProzesseBaseUrl).toBe(
       'https://mako-prozesse.hochfrequenz.app'
     );
+  });
+
+  it('has no element id, because pages render the footer twice (issue #1212)', () => {
+    expect(fixture.nativeElement.querySelector('[id]')).toBeNull();
   });
 });

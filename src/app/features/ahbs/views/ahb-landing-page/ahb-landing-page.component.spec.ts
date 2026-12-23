@@ -32,7 +32,7 @@ describe('AhbLandingPageComponent: pruefi typed before the format version is kno
 
   const render = () => {
     const fixture = MockRender(AhbLandingPageComponent);
-    const inputs = fixture.nativeElement.querySelectorAll('#pruefi-input');
+    const inputs = fixture.nativeElement.querySelectorAll('app-pruefi-input input');
     expect(inputs.length).toBe(2); // desktop and mobile header exist at the same time
     const type = (value: string) => {
       inputs[0].value = value;
