@@ -70,6 +70,19 @@ describe('FooterComponent', () => {
         expect(separator.classList).toContain('max-sm:hidden');
       }
     });
+
+    it('keeps every item of more than one word from breaking below sm', async () => {
+      await render();
+      const line: HTMLElement = fixture.nativeElement.querySelector('p');
+      // Links are single words; all other items except the separators hold a phrase.
+      const phrases = Array.from(line.children).filter(
+        child => child.tagName !== 'A' && !child.hasAttribute('aria-hidden')
+      );
+      expect(phrases).toHaveLength(5);
+      for (const phrase of phrases) {
+        expect(phrase.className).toMatch(/(^| )(max-sm:)?whitespace-nowrap( |$)/);
+      }
+    });
   });
 
   describe('with a configured website id', () => {
