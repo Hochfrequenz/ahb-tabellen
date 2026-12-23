@@ -159,4 +159,23 @@ describe('FormatVersionSelectComponent', () => {
       expect(component2.control.value).toBe('FV2510');
     });
   });
+
+  it('gives every instance its own id and ties the label to its own select', () => {
+    const render = () => {
+      const fixture = MockRender(FormatVersionSelectComponent);
+      const element: HTMLElement = fixture.nativeElement;
+      return {
+        select: element.querySelector('select') as HTMLSelectElement,
+        label: element.querySelector('label') as HTMLLabelElement,
+      };
+    };
+    const first = render();
+    const second = render();
+
+    for (const { select, label } of [first, second]) {
+      expect(select.id).toBeTruthy();
+      expect(label.htmlFor).toBe(select.id);
+    }
+    expect(first.select.id).not.toBe(second.select.id);
+  });
 });

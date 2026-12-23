@@ -112,7 +112,7 @@ body {
   font-family: 'Roboto', sans-serif;
 }
 
-#solutions a {
+.solutions a {
   color: white;
   text-decoration: none;
   margin: 0.5rem;
@@ -125,23 +125,23 @@ body {
   white-space: nowrap;
 }
 
-#solutions a.ahbesser {
+.solutions a.ahbesser {
   background-color: var(--grell-rose);
 }
 
-#solutions a.fristenkalender {
+.solutions a.fristenkalender {
   background-color: var(--grell-tuerkis);
 }
 
-#solutions a.ahahnb {
+.solutions a.ahahnb {
   background-color: var(--grell-gelb);
 }
 
-#solutions a.entscheidungsbaum {
+.solutions a.entscheidungsbaum {
   background-color: var(--grell-blau);
 }
 
-#solutions a.mako {
+.solutions a.mako {
   background-color: var(--grell-lila);
 }
 

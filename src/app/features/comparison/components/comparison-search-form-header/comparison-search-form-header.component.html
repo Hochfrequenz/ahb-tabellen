@@ -4,7 +4,7 @@
   <!-- Old Version Select -->
   <div class="flex flex-col items-start h-16 w-full lg:w-36 pt-2 lg:min-w-24">
     <select
-      id="header-format-version-old"
+      [id]="formatVersionOldId"
       class="inline-block border-2 border-white rounded-lg bg-hf-pastell-rose py-3 ps-3 pe-8 focus:outline-0 w-full"
       formControlName="formatVersionOld">
       @for (fv of availableOldVersions; track fv) {
@@ -12,7 +12,7 @@
       }
     </select>
     <label
-      for="header-format-version-old"
+      [for]="formatVersionOldId"
       class="ml-3 -mt-14 text-xs inline-block text-slate-500 text-[12px] bg-white px-1">
       Alte Version
     </label>
@@ -23,7 +23,7 @@
   <!-- New Version Select -->
   <div class="flex flex-col items-start h-16 w-full lg:w-36 pt-2 lg:min-w-24">
     <select
-      id="header-format-version-new"
+      [id]="formatVersionNewId"
       class="inline-block border-2 border-white rounded-lg bg-hf-pastell-rose py-3 ps-3 pe-8 focus:outline-0 w-full"
       formControlName="formatVersionNew">
       @for (fv of availableNewVersions; track fv) {
@@ -31,7 +31,7 @@
       }
     </select>
     <label
-      for="header-format-version-new"
+      [for]="formatVersionNewId"
       class="ml-3 -mt-14 text-xs inline-block text-slate-500 text-[12px] bg-white px-1">
       Neue Version
     </label>

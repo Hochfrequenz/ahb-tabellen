@@ -15,6 +15,8 @@ import {
   EdifactFormatVersion,
 } from '@hochfrequenz/efoli';
 
+let nextId = 0;
+
 @Component({
   selector: 'app-format-version-select',
   standalone: true,
@@ -33,6 +35,8 @@ export class FormatVersionSelectComponent implements ControlValueAccessor, OnIni
   private readonly formatVersionsService = inject(FormatVersionsService);
 
   control = new FormControl<string>('');
+  /** Unique per instance: the header renders its form twice, desktop and mobile. */
+  readonly selectId = `format-version-select-${nextId++}`;
 
   formatVersions$!: Observable<{ value: string; label: string }[]>;
 
