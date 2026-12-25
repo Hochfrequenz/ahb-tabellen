@@ -184,7 +184,9 @@ export class AhbPageComponent implements OnInit, OnDestroy {
     });
   }
 
-  retryLoad(): void {
+  /** The button disappears: `focusTarget` stays and keeps the keyboard user's place. */
+  retryLoad(focusTarget: HTMLElement): void {
+    focusTarget.focus({ preventScroll: true });
     this.loadAhbData(this.formatVersion(), this.pruefi());
   }
 

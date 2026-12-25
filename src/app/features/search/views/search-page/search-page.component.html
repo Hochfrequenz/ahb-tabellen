@@ -42,6 +42,18 @@
 
       <!-- Search Results Table (header sticks to top) -->
 
+      <!-- Takes the focus on a retry, see onRetry. Its own empty-height box, not a wrapper: a focusable
+       element around the table would take the focus on a click in it and stop keyboard scrolling. -->
+      <div class="relative z-20">
+        <p
+          #retryFocus
+          tabindex="-1"
+          data-testid="retry-focus"
+          class="pointer-events-none absolute right-4 bottom-1 rounded bg-white px-3 py-1 text-sm font-bold text-hf-weiches-schwarz opacity-0 focus-visible:opacity-100">
+          Suchergebnisse
+        </p>
+      </div>
+
       @if (loading) {
         <div class="loading-container">
           <mat-spinner diameter="40"></mat-spinner>
@@ -53,7 +65,7 @@
         <div class="error-container" role="alert">
           <mat-icon color="warn" fontSet="mdi" fontIcon="mdi-alert"></mat-icon>
           <p>{{ error }}</p>
-          <button mat-stroked-button type="button" class="mt-4" (click)="onRetry()">
+          <button mat-stroked-button type="button" class="mt-4" (click)="onRetry(retryFocus)">
             Erneut versuchen
           </button>
         </div>
