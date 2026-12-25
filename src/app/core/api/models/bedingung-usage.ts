@@ -6,36 +6,36 @@ import { BedingungText } from '../models/bedingung-text';
 import { BedingungUsagePruefi } from '../models/bedingung-usage-pruefi';
 export interface BedingungUsage {
 
-/**
- * The normalised key
- */
+  /**
+   * The normalised key
+   */
   bedingung: string;
 
-/**
- * The resolved FVxxxx code
- */
+  /**
+   * The resolved FVxxxx code
+   */
   formatVersion: string;
 
-/**
- * The general text of the key from the AHB's tables (`bedingung`, `paket`, `ubbedingung`), without attribution to a Prüfidentifikator. Only filled when `texts` is empty although the key is used (e.g. a key reached only through a UB condition); empty for an unused key and where the tables hold no text.
- */
+  /**
+   * The general text of the key from the AHB's tables (`bedingung`, `paket`, `ubbedingung`), without attribution to a Prüfidentifikator. Only filled when `texts` is empty although the key is used (e.g. a key reached only through a UB condition); empty for an unused key and where the tables hold no text.
+   */
   generalTexts: Array<string>;
   page: number;
   pageSize: number;
   pruefis: Array<BedingungUsagePruefi>;
 
-/**
- * One entry per distinct text of the Bedingung; empty if the key has no text of its own (e.g. a key only used through a package)
- */
+  /**
+   * One entry per distinct text of the Bedingung; empty if the key has no text of its own (e.g. a key only used through a package)
+   */
   texts: Array<BedingungText>;
 
-/**
- * Lines of the whole result (all pages)
- */
+  /**
+   * Lines of the whole result (all pages)
+   */
   totalLines: number;
 
-/**
- * Prüfidentifikatoren of the whole result (all pages)
- */
+  /**
+   * Prüfidentifikatoren of the whole result (all pages)
+   */
   totalPruefis: number;
 }
