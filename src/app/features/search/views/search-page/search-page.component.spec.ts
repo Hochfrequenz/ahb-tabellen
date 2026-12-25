@@ -69,28 +69,28 @@ describe('SearchPageComponent', () => {
       loading$.next(loading);
       fixture.detectChanges();
     };
-    const region = () => page.querySelector('[aria-label="Suchergebnisse"]') as HTMLElement;
+    const target = () => page.querySelector('[data-testid="retry-focus"]') as HTMLElement;
+    const button = () => page.querySelector('[role="alert"] button') as HTMLButtonElement;
 
     show('Die Suche ist fehlgeschlagen.', false);
-    const button = region()?.querySelector('button') as HTMLButtonElement;
-    button.focus();
-    button.click(); // Enter or Space on a button: a click with `detail` 0
+    button().focus();
+    button().click();
 
     show(null, true);
-    expect(document.activeElement).toBe(region());
+    expect(document.activeElement).toBe(target());
+    expect(target().textContent?.trim()).toBe('Suchergebnisse');
     show('Die Suche ist fehlgeschlagen.', false); // fails again
-    expect(document.activeElement).toBe(region());
-    expect(region().querySelector('button')).not.toBeNull();
+    expect(document.activeElement).toBe(target());
 
-    (region().querySelector('button') as HTMLButtonElement).click();
+    button().click();
     show(null, true);
     show(null, false);
-    expect(document.activeElement).toBe(region());
-    expect(region().querySelector('app-search-table')).not.toBeNull();
+    expect(document.activeElement).toBe(target());
     expect(retry).toHaveBeenCalledTimes(2);
   });
 
-  it('does not move the focus on a retry with the mouse', () => {
+  it('moves the focus also when the click looks like one of the mouse', () => {
+    // Some screen readers click like a mouse, with `detail` 1.
     const fixture = MockRender(SearchPageComponent);
     error$.next('Die Suche ist fehlgeschlagen.');
     fixture.detectChanges();
@@ -98,7 +98,15 @@ describe('SearchPageComponent', () => {
     const button = fixture.nativeElement.querySelector('[role="alert"] button') as HTMLElement;
     button.dispatchEvent(new MouseEvent('click', { bubbles: true, detail: 1 }));
 
-    expect(retry).toHaveBeenCalledTimes(1);
-    expect(document.activeElement).toBe(document.body);
+    expect(document.activeElement?.getAttribute('data-testid')).toBe('retry-focus');
+  });
+
+  // jsdom cannot scroll. A focusable element around the table would take the focus on a click in
+  // it, and the arrow keys and Page Down would no longer reach a scroll container inside.
+  it('has nothing focusable around the results table', () => {
+    const fixture = MockRender(SearchPageComponent);
+    const table = fixture.nativeElement.querySelector('app-search-table') as HTMLElement;
+
+    expect(table.closest('[tabindex]')).toBeNull();
   });
 });

@@ -42,126 +42,125 @@
 
   @let result = ahbResult$ | async;
   <!-- Scrollable Content -->
-  <!-- Stays while its content changes, so that it can hold the focus during a retry -->
-  <div
-    #results
-    tabindex="-1"
-    role="region"
-    aria-label="AHB-Tabelle"
-    class="flex-1 flex flex-col min-h-0 focus-visible:-outline-offset-2">
-    @if (isDvgwPruefi()) {
-      <div class="flex-1 flex items-center justify-center">
-        <app-dvgw-fallback-page class="w-11/12 max-w-4xl" [pruefi]="pruefi()" />
-      </div>
-    } @else if (result?.kind === 'not-found') {
-      <div class="flex-1 flex items-center justify-center">
-        <app-fallback-page
-          class="w-11/12 max-w-4xl"
-          [pruefi]="pruefi()"
-          [formatVersion]="formatVersion()" />
-      </div>
-    } @else if (result?.kind === 'error') {
-      <div class="flex-1 flex items-center justify-center">
-        <section
-          class="w-11/12 max-w-4xl rounded-lg bg-hf-grell-rose p-8 text-center text-hf-weiches-schwarz">
-          <div role="alert">
-            <h2 class="mb-4 text-2xl font-bold">Die AHB-Tabelle konnte nicht geladen werden.</h2>
-          </div>
-          <button
-            type="button"
-            class="rounded-full bg-hf-weiches-schwarz px-5 py-3 font-bold text-white"
-            (click)="retryLoad($event, results)">
-            Erneut versuchen
-          </button>
-        </section>
-      </div>
-    } @else {
-      <div #scroll class="flex-1 overflow-auto relative bg-hf-pastell-rot pb-10">
-        <!-- Metadata Section -->
-        @if (result?.kind === 'loaded') {
-          @let ahb = result.ahb;
-          <div class="flex flex-col md:flex-row mb-10">
-            <section class="pt-10 mx-5">
-              <h2
-                class="border-b-2 inline-block border-hf-grell-rose pb-[12px] mb-[20px] uppercase">
-                Anwendungshandbücher für Menschen
-              </h2>
-              <h3 class="font-bold text-[20px]">
-                Anwendungshandbuch {{ ahb.meta.pruefidentifikator }}
-              </h3>
-              <p class="text-[20px] mb-5">{{ ahb.meta.description }}</p>
-              <p class="text-[14px]">
-                <span class="font-bold">Kommunikationsrichtungen:</span>
-                {{ ahb.meta.direction }}
-              </p>
-              <p class="text-[14px]">
-                <span class="font-bold">Version:</span>
-                <!-- naming is not consistent at bdew. In XML it is 'versionsnummer', in the AHB pdf documents it is 'version' -->
-                {{ ahb.meta.versionsnummer }}
-              </p>
-              <p class="text-[14px]">
-                <span class="font-bold">Publikationsdatum:</span>
-                <!-- naming is not consistent at bdew. In XML it is 'veroeffentlichungsdatum', in the AHB pdf documents it is 'publikationsdatum' -->
-                {{ ahb.meta.veroeffentlichungsdatum | date: 'dd.MM.yyyy' }}
-              </p>
-              <p class="text-[14px]">
-                <span class="font-bold"> Format: </span>
-                {{ edifactFormat() }}
-              </p>
-            </section>
-            <section class="pt-10 mx-5 text-right flex-1">
-              <div class="flex flex-wrap justify-end items-center gap-3">
+  <!-- Takes the focus on a retry, see onRetry. Its own empty-height box, not a wrapper: a focusable
+       element around the table would take the focus on a click in it and stop keyboard scrolling. -->
+  <div class="relative z-20">
+    <p
+      #retryFocus
+      tabindex="-1"
+      data-testid="retry-focus"
+      class="pointer-events-none absolute top-2 left-4 rounded bg-white px-3 py-1 text-sm font-bold text-hf-weiches-schwarz opacity-0 focus-visible:opacity-100">
+      AHB-Tabelle
+    </p>
+  </div>
+
+  @if (isDvgwPruefi()) {
+    <div class="flex-1 flex items-center justify-center">
+      <app-dvgw-fallback-page class="w-11/12 max-w-4xl" [pruefi]="pruefi()" />
+    </div>
+  } @else if (result?.kind === 'not-found') {
+    <div class="flex-1 flex items-center justify-center">
+      <app-fallback-page
+        class="w-11/12 max-w-4xl"
+        [pruefi]="pruefi()"
+        [formatVersion]="formatVersion()" />
+    </div>
+  } @else if (result?.kind === 'error') {
+    <div class="flex-1 flex items-center justify-center">
+      <section
+        class="w-11/12 max-w-4xl rounded-lg bg-hf-grell-rose p-8 text-center text-hf-weiches-schwarz">
+        <div role="alert">
+          <h2 class="mb-4 text-2xl font-bold">Die AHB-Tabelle konnte nicht geladen werden.</h2>
+        </div>
+        <button
+          type="button"
+          class="rounded-full bg-hf-weiches-schwarz px-5 py-3 font-bold text-white"
+          (click)="retryLoad(retryFocus)">
+          Erneut versuchen
+        </button>
+      </section>
+    </div>
+  } @else {
+    <div #scroll class="flex-1 overflow-auto relative bg-hf-pastell-rot pb-10">
+      <!-- Metadata Section -->
+      @if (result?.kind === 'loaded') {
+        @let ahb = result.ahb;
+        <div class="flex flex-col md:flex-row mb-10">
+          <section class="pt-10 mx-5">
+            <h2 class="border-b-2 inline-block border-hf-grell-rose pb-[12px] mb-[20px] uppercase">
+              Anwendungshandbücher für Menschen
+            </h2>
+            <h3 class="font-bold text-[20px]">
+              Anwendungshandbuch {{ ahb.meta.pruefidentifikator }}
+            </h3>
+            <p class="text-[20px] mb-5">{{ ahb.meta.description }}</p>
+            <p class="text-[14px]">
+              <span class="font-bold">Kommunikationsrichtungen:</span>
+              {{ ahb.meta.direction }}
+            </p>
+            <p class="text-[14px]">
+              <span class="font-bold">Version:</span>
+              <!-- naming is not consistent at bdew. In XML it is 'versionsnummer', in the AHB pdf documents it is 'version' -->
+              {{ ahb.meta.versionsnummer }}
+            </p>
+            <p class="text-[14px]">
+              <span class="font-bold">Publikationsdatum:</span>
+              <!-- naming is not consistent at bdew. In XML it is 'veroeffentlichungsdatum', in the AHB pdf documents it is 'publikationsdatum' -->
+              {{ ahb.meta.veroeffentlichungsdatum | date: 'dd.MM.yyyy' }}
+            </p>
+            <p class="text-[14px]">
+              <span class="font-bold"> Format: </span>
+              {{ edifactFormat() }}
+            </p>
+          </section>
+          <section class="pt-10 mx-5 text-right flex-1">
+            <div class="flex flex-wrap justify-end items-center gap-3">
+              <a
+                class="rounded-full bg-hf-grell-rose text-[16px] font-bold py-3 px-5 text-white"
+                [href]="makoProzesseUrl()"
+                target="_blank"
+                rel="noopener"
+                [title]="'Prozesse mit ' + pruefi() + ' in MaKo-Prozesse'"
+                [attr.aria-label]="'Prozesse mit ' + pruefi() + ' in MaKo-Prozesse'">
+                Prozesse
+              </a>
+              @if (showEbdLink()) {
                 <a
                   class="rounded-full bg-hf-grell-rose text-[16px] font-bold py-3 px-5 text-white"
-                  [href]="makoProzesseUrl()"
+                  [href]="ebdUrl()"
                   target="_blank"
                   rel="noopener"
-                  [title]="'Prozesse mit ' + pruefi() + ' in MaKo-Prozesse'"
-                  [attr.aria-label]="'Prozesse mit ' + pruefi() + ' in MaKo-Prozesse'">
-                  Prozesse
+                  [title]="
+                    'Entscheidungsbäume zu ' + pruefi() + ' in Entscheidungsbaumdiagramme anzeigen'
+                  "
+                  [attr.aria-label]="
+                    'Entscheidungsbäume zu ' + pruefi() + ' in Entscheidungsbaumdiagramme anzeigen'
+                  ">
+                  EBDs
                 </a>
-                @if (showEbdLink()) {
-                  <a
-                    class="rounded-full bg-hf-grell-rose text-[16px] font-bold py-3 px-5 text-white"
-                    [href]="ebdUrl()"
-                    target="_blank"
-                    rel="noopener"
-                    [title]="
-                      'Entscheidungsbäume zu ' +
-                      pruefi() +
-                      ' in Entscheidungsbaumdiagramme anzeigen'
-                    "
-                    [attr.aria-label]="
-                      'Entscheidungsbäume zu ' +
-                      pruefi() +
-                      ' in Entscheidungsbaumdiagramme anzeigen'
-                    ">
-                    EBDs
-                  </a>
-                }
-                <app-icon-copy-url />
-                <app-export-button [formatVersion]="formatVersion()" [pruefi]="pruefi()" />
-              </div>
-            </section>
-          </div>
-          <app-ahb-table
-            [lines]="ahb.lines"
-            [highlight]="searchQuery()"
-            [formatVersion]="formatVersion()"
-            [pruefi]="pruefi()"
-            [migLinks]="migLinks()"
-            (scrollToElement)="scrollToElement($event.element, $event.offsetY)" />
-        } @else {
-          <div class="h-full flex flex-col items-center justify-center">
-            <mat-spinner diameter="40"></mat-spinner>
-            <p class="mt-4 text-gray-500">AHB-Tabelle wird geladen ...</p>
-          </div>
-        }
-        <!-- Solutions footer inside scroll: visible only on small screens -->
-        <app-solutions-footer class="block md:hidden"></app-solutions-footer>
-      </div>
-    }
-  </div>
+              }
+              <app-icon-copy-url />
+              <app-export-button [formatVersion]="formatVersion()" [pruefi]="pruefi()" />
+            </div>
+          </section>
+        </div>
+        <app-ahb-table
+          [lines]="ahb.lines"
+          [highlight]="searchQuery()"
+          [formatVersion]="formatVersion()"
+          [pruefi]="pruefi()"
+          [migLinks]="migLinks()"
+          (scrollToElement)="scrollToElement($event.element, $event.offsetY)" />
+      } @else {
+        <div class="h-full flex flex-col items-center justify-center">
+          <mat-spinner diameter="40"></mat-spinner>
+          <p class="mt-4 text-gray-500">AHB-Tabelle wird geladen ...</p>
+        </div>
+      }
+      <!-- Solutions footer inside scroll: visible only on small screens -->
+      <app-solutions-footer class="block md:hidden"></app-solutions-footer>
+    </div>
+  }
 
   <!-- Solutions footer for desktop/tablet: visible on md+ screens at bottom -->
   <app-solutions-footer class="flex-none hidden md:block"></app-solutions-footer>

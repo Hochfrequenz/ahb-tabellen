@@ -29,7 +29,6 @@ import { DvgwFallbackPageComponent } from '../../../../shared/components/dvgw-fa
 import { MatProgressSpinnerModule } from '@angular/material/progress-spinner';
 import { environment } from '../../../../environments/environment';
 import { getFormatOfPruefidentifikator } from '@hochfrequenz/efoli';
-import { focusOnKeyboardClick } from '../../../../shared/utils/focus-on-keyboard-click';
 import { hasEbdPruefiMapping } from '../../../../shared/utils/ebd-format-versions';
 import { buildMakoProzesseUrl } from '../../../../shared/utils/mako-prozesse-url';
 import { isDvgwPruefi } from '../../../../shared/utils/dvgw-pruefi.utils';
@@ -185,8 +184,9 @@ export class AhbPageComponent implements OnInit, OnDestroy {
     });
   }
 
-  retryLoad(event: MouseEvent, results: HTMLElement): void {
-    focusOnKeyboardClick(event, results);
+  /** The button disappears: `focusTarget` stays and keeps the keyboard user's place. */
+  retryLoad(focusTarget: HTMLElement): void {
+    focusTarget.focus({ preventScroll: true });
     this.loadAhbData(this.formatVersion(), this.pruefi());
   }
 

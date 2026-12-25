@@ -330,28 +330,30 @@ describe('AhbPageComponent', () => {
       .mockReturnValueOnce(third);
     const fixture = MockRender(AhbPageComponent);
     const page = fixture.nativeElement as HTMLElement;
-    const region = () => page.querySelector('[aria-label="AHB-Tabelle"]') as HTMLElement;
-    const button = () => region()?.querySelector('button') as HTMLButtonElement;
+    const target = () => page.querySelector('[data-testid="retry-focus"]') as HTMLElement;
+    const button = () => page.querySelector('button') as HTMLButtonElement;
 
     button().focus();
-    button().click(); // Enter or Space on a button: a click with `detail` 0
+    button().click();
     fixture.detectChanges();
-    expect(document.activeElement).toBe(region());
+    expect(document.activeElement).toBe(target());
+    expect(target().textContent?.trim()).toBe('AHB-Tabelle');
 
     second.error(new HttpErrorResponse({ status: 500 })); // fails again
     fixture.detectChanges();
-    expect(document.activeElement).toBe(region());
+    expect(document.activeElement).toBe(target());
 
     button().click();
     fixture.detectChanges();
     third.next({ meta: { pruefidentifikator: '123' }, lines: [] });
     third.complete();
     fixture.detectChanges();
-    expect(document.activeElement).toBe(region());
-    expect(region().querySelector('app-ahb-table')).not.toBeNull();
+    expect(document.activeElement).toBe(target());
+    expect(page.querySelector('app-ahb-table')).not.toBeNull();
   });
 
-  it('does not move the focus on a retry with the mouse', () => {
+  it('moves the focus also when the click looks like one of the mouse', () => {
+    // Some screen readers click like a mouse, with `detail` 1.
     mockAhbService.getAhb$Json.mockReturnValueOnce(
       throwError(() => new HttpErrorResponse({ status: 500 }))
     );
@@ -361,8 +363,17 @@ describe('AhbPageComponent', () => {
     button.dispatchEvent(new MouseEvent('click', { bubbles: true, detail: 1 }));
     fixture.detectChanges();
 
-    expect(mockAhbService.getAhb$Json).toHaveBeenCalledTimes(2);
-    expect(document.activeElement).toBe(document.body);
+    expect(document.activeElement?.getAttribute('data-testid')).toBe('retry-focus');
+  });
+
+  // jsdom cannot scroll. A focusable element around the table would take the focus on a click in
+  // it, and the arrow keys and Page Down would no longer scroll the table.
+  it('has nothing focusable around the AHB table', () => {
+    const fixture = MockRender(AhbPageComponent);
+    fixture.detectChanges();
+    const table = fixture.nativeElement.querySelector('app-ahb-table') as HTMLElement;
+
+    expect(table.closest('[tabindex]')).toBeNull();
   });
 
   it('keeps the existing fallback for a missing AHB', () => {
