@@ -11,6 +11,7 @@ import { FormateService } from './services/formate.service';
 import { SearchService } from './services/search.service';
 import { FormatVersionsService } from './services/format-versions.service';
 import { MigService } from './services/mig.service';
+import { BedingungService } from './services/bedingung.service';
 import { PrufidentifikatorenService } from './services/prufidentifikatoren.service';
 import { MaintenanceService } from './services/maintenance.service';
 
@@ -27,6 +28,7 @@ import { MaintenanceService } from './services/maintenance.service';
     SearchService,
     FormatVersionsService,
     MigService,
+    BedingungService,
     PrufidentifikatorenService,
     MaintenanceService,
     ApiConfiguration

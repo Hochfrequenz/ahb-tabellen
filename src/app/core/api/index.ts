@@ -44,6 +44,6 @@ export { FormateService } from './services/formate.service';
 export { SearchService } from './services/search.service';
 export { FormatVersionsService } from './services/format-versions.service';
 export { MigService } from './services/mig.service';
+export { BedingungService } from './services/bedingung.service';
 export { PrufidentifikatorenService } from './services/prufidentifikatoren.service';
 export { MaintenanceService } from './services/maintenance.service';
-export { BedingungService } from './services/bedingung.service';
