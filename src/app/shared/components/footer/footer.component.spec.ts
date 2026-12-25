@@ -98,6 +98,14 @@ describe('FooterComponent', () => {
       expect(lineStart()).toBe(`©${component.currentYear}-`);
     });
 
+    // jsdom has no layout: these guard the classes measured in a browser at 360 and 390 px.
+    it('leaves room for the focus rings below sm and keeps the links off the content above', async () => {
+      await render();
+      const line: HTMLElement = fixture.nativeElement.querySelector('p');
+      expect(line.classList).toContain('max-sm:[&_a:focus-visible]:outline-offset-0');
+      expect(fixture.nativeElement.querySelector('footer').classList).toContain('max-sm:py-0.5');
+    });
+
     it('wraps every separator, hidden below sm and from screen readers', async () => {
       await render();
       answer('v1.2.3', '2026-01-01');
