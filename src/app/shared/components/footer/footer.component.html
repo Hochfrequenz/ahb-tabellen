@@ -18,10 +18,19 @@
         <p class="flex items-center flex-wrap justify-center max-sm:gap-x-3 max-sm:gap-y-1">
           <span class="max-sm:whitespace-nowrap sm:contents">© {{ currentYear }}</span>
           &ngsp;
-          <span aria-hidden="true" class="max-sm:hidden sm:contents">-</span>
-          <app-version-display class="max-sm:whitespace-nowrap max-sm:empty:hidden" />
-          <span aria-hidden="true" class="max-sm:hidden sm:contents">-</span>
-          <app-datenstand-display class="max-sm:whitespace-nowrap max-sm:empty:hidden" />
+          <!-- A part that shows nothing takes its separator with it. -->
+          @if (versionDisplay.version) {
+            <span aria-hidden="true" class="max-sm:hidden sm:contents">-</span>
+          }
+          <app-version-display
+            #versionDisplay
+            class="max-sm:whitespace-nowrap max-sm:empty:hidden" />
+          @if (datenstandDisplay.datenstand) {
+            <span aria-hidden="true" class="max-sm:hidden sm:contents">-</span>
+          }
+          <app-datenstand-display
+            #datenstandDisplay
+            class="max-sm:whitespace-nowrap max-sm:empty:hidden" />
           <span aria-hidden="true" class="max-sm:hidden sm:contents">-</span>
           <span class="flex items-center whitespace-nowrap sm:contents">
             made with

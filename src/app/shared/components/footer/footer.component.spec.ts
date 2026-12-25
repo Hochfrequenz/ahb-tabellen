@@ -1,6 +1,7 @@
 import { ComponentFixture, TestBed } from '@angular/core/testing';
 import { FooterComponent } from './footer.component';
 import { provideHttpClient } from '@angular/common/http';
+import { HttpTestingController, provideHttpClientTesting } from '@angular/common/http/testing';
 import { provideRouter } from '@angular/router';
 
 describe('FooterComponent', () => {
@@ -10,12 +11,36 @@ describe('FooterComponent', () => {
   async function render(): Promise<void> {
     await TestBed.configureTestingModule({
       imports: [FooterComponent],
-      providers: [provideHttpClient(), provideRouter([])],
+      providers: [provideHttpClient(), provideHttpClientTesting(), provideRouter([])],
     }).compileComponents();
 
     fixture = TestBed.createComponent(FooterComponent);
     component = fixture.componentInstance;
     fixture.detectChanges();
+  }
+
+  /** Answers the requests of the two displays; `null` answers with an error. */
+  function answer(version: string | null, datenstand: string | null): void {
+    const http = TestBed.inject(HttpTestingController);
+    const versionRequest = http.expectOne('/version');
+    if (version === null) {
+      versionRequest.flush('', { status: 404, statusText: 'Not Found' });
+    } else {
+      versionRequest.flush(JSON.stringify({ version, commitHash: 'abc', buildDate: 'today' }));
+    }
+    const datenstandRequest = http.expectOne(request => request.url.endsWith('datenstand'));
+    if (datenstand === null) {
+      datenstandRequest.flush('', { status: 404, statusText: 'Not Found' });
+    } else {
+      datenstandRequest.flush({ veroeffentlichungsdatum: datenstand });
+    }
+    fixture.detectChanges();
+  }
+
+  /** The centred line up to "made with", as read from left to right. */
+  function lineStart(): string {
+    const text: string = fixture.nativeElement.querySelector('p').textContent;
+    return text.replace(/\s+/g, ' ').split('made with')[0].replace(/ /g, '');
   }
 
   function linkTexts(): (string | undefined)[] {
@@ -54,8 +79,28 @@ describe('FooterComponent', () => {
       expect(linkTexts().at(-1)).toBe('Impressum');
     });
 
+    it.each([
+      ['v1.2.3', '2026-01-01', '-v1.2.3-Datenstand:2026-01-01-'],
+      ['v1.2.3', null, '-v1.2.3-'],
+      [null, '2026-01-01', '-Error-Datenstand:2026-01-01-'],
+    ])(
+      'leaves one hyphen between the parts for version %s and Datenstand %s',
+      async (version, datenstand, expected) => {
+        jest.spyOn(console, 'error').mockImplementation(() => undefined);
+        await render();
+        answer(version, datenstand);
+        expect(lineStart()).toBe(`©${component.currentYear}${expected}`);
+      }
+    );
+
+    it('shows one hyphen while neither part has arrived', async () => {
+      await render();
+      expect(lineStart()).toBe(`©${component.currentYear}-`);
+    });
+
     it('wraps every separator, hidden below sm and from screen readers', async () => {
       await render();
+      answer('v1.2.3', '2026-01-01');
       const line: HTMLElement = fixture.nativeElement.querySelector('p');
       const looseText = Array.from(line.childNodes).filter(
         node => node.nodeType === Node.TEXT_NODE && node.textContent?.trim()
