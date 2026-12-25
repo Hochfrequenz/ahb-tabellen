@@ -32,6 +32,7 @@ import { getFormatOfPruefidentifikator } from '@hochfrequenz/efoli';
 import { hasEbdPruefiMapping } from '../../../../shared/utils/ebd-format-versions';
 import { buildMakoProzesseUrl } from '../../../../shared/utils/mako-prozesse-url';
 import { isDvgwPruefi } from '../../../../shared/utils/dvgw-pruefi.utils';
+import { RetryFocusTargetDirective } from '../../../../shared/directives/retry-focus-target.directive';
 
 type AhbLoadResult = { kind: 'loaded'; ahb: Ahb } | { kind: 'not-found' } | { kind: 'error' };
 
@@ -39,6 +40,7 @@ type AhbLoadResult = { kind: 'loaded'; ahb: Ahb } | { kind: 'not-found' } | { ki
   selector: 'app-ahb-page',
   standalone: true,
   imports: [
+    RetryFocusTargetDirective,
     FormsModule,
     ReactiveFormsModule,
     HeaderComponent,
@@ -184,7 +186,9 @@ export class AhbPageComponent implements OnInit, OnDestroy {
     });
   }
 
-  retryLoad(): void {
+  /** The button disappears: `focusTarget` stays and keeps the keyboard user's place. */
+  retryLoad(focusTarget: HTMLElement): void {
+    focusTarget.focus({ preventScroll: true });
     this.loadAhbData(this.formatVersion(), this.pruefi());
   }
 

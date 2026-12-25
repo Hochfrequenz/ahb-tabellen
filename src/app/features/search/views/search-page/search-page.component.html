@@ -30,7 +30,17 @@
         </mat-card>
 
         <!-- Search Results Header (scrolls away) -->
-        <div class="results-header">
+        <div class="results-header relative">
+          <!-- Takes the focus on a retry, see onRetry. Not a wrapper: a focusable element around the
+               table would take the focus on a click in it and stop keyboard scrolling. It sits in the
+               gap above the heading, so that it covers nothing while shown. -->
+          <p
+            #retryFocus
+            appRetryFocusTarget
+            data-testid="retry-focus"
+            class="pointer-events-none absolute right-0 bottom-full rounded bg-white px-3 text-xs leading-4 font-bold text-hf-weiches-schwarz opacity-0 focus-visible:opacity-100 focus-visible:outline-1 focus-visible:outline-solid focus-visible:-outline-offset-1">
+            Suchergebnisse
+          </p>
           <h2 class="text-xl font-medium text-hf-text-color">
             Ergebnisse
             @if (searchResults && !loading && !error) {
@@ -53,7 +63,7 @@
         <div class="error-container" role="alert">
           <mat-icon color="warn" fontSet="mdi" fontIcon="mdi-alert"></mat-icon>
           <p>{{ error }}</p>
-          <button mat-stroked-button type="button" class="mt-4" (click)="onRetry()">
+          <button mat-stroked-button type="button" class="mt-4" (click)="onRetry(retryFocus)">
             Erneut versuchen
           </button>
         </div>
