@@ -320,6 +320,51 @@ describe('AhbPageComponent', () => {
     expect(fixture.nativeElement.querySelector('[role="alert"], mat-spinner')).toBeNull();
   });
 
+  it('keeps the keyboard focus in the results area through a retry', () => {
+    const failing = () => throwError(() => new HttpErrorResponse({ status: 500 }));
+    const second = new Subject();
+    const third = new Subject();
+    mockAhbService.getAhb$Json
+      .mockImplementationOnce(failing)
+      .mockReturnValueOnce(second)
+      .mockReturnValueOnce(third);
+    const fixture = MockRender(AhbPageComponent);
+    const page = fixture.nativeElement as HTMLElement;
+    const region = () => page.querySelector('[aria-label="AHB-Tabelle"]') as HTMLElement;
+    const button = () => region()?.querySelector('button') as HTMLButtonElement;
+
+    button().focus();
+    button().click(); // Enter or Space on a button: a click with `detail` 0
+    fixture.detectChanges();
+    expect(document.activeElement).toBe(region());
+
+    second.error(new HttpErrorResponse({ status: 500 })); // fails again
+    fixture.detectChanges();
+    expect(document.activeElement).toBe(region());
+
+    button().click();
+    fixture.detectChanges();
+    third.next({ meta: { pruefidentifikator: '123' }, lines: [] });
+    third.complete();
+    fixture.detectChanges();
+    expect(document.activeElement).toBe(region());
+    expect(region().querySelector('app-ahb-table')).not.toBeNull();
+  });
+
+  it('does not move the focus on a retry with the mouse', () => {
+    mockAhbService.getAhb$Json.mockReturnValueOnce(
+      throwError(() => new HttpErrorResponse({ status: 500 }))
+    );
+    const fixture = MockRender(AhbPageComponent);
+    const button = fixture.nativeElement.querySelector('button') as HTMLButtonElement;
+
+    button.dispatchEvent(new MouseEvent('click', { bubbles: true, detail: 1 }));
+    fixture.detectChanges();
+
+    expect(mockAhbService.getAhb$Json).toHaveBeenCalledTimes(2);
+    expect(document.activeElement).toBe(document.body);
+  });
+
   it('keeps the existing fallback for a missing AHB', () => {
     mockAhbService.getAhb$Json.mockReturnValue(
       throwError(() => new HttpErrorResponse({ status: 404 }))

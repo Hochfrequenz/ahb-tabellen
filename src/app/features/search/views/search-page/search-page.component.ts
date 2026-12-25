@@ -12,6 +12,7 @@ import { SearchFilters, SortRule } from '../../../../core/api/models';
 import { SearchResults, SearchService } from '../../services/search.service';
 import { SearchTableComponent } from '../../components/search-table/search-table.component';
 import { SearchFiltersComponent } from '../../components/search-filters/search-filters.component';
+import { focusOnKeyboardClick } from '../../../../shared/utils/focus-on-keyboard-click';
 import { HeaderComponent } from '../../../../shared/components/header/header.component';
 import { FooterComponent } from '../../../../shared/components/footer/footer.component';
 import { SolutionsFooterComponent } from '../../../../shared/components/solutions-footer/solutions-footer.component';
@@ -108,7 +109,8 @@ export class SearchPageComponent implements OnInit, OnDestroy {
     this.searchService.updateFilters(filters);
   }
 
-  onRetry(): void {
+  onRetry(event: MouseEvent, results: HTMLElement): void {
+    focusOnKeyboardClick(event, results);
     this.searchService.retry();
   }
 

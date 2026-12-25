@@ -60,4 +60,45 @@ describe('SearchPageComponent', () => {
     fixture.detectChanges();
     expect(page.querySelector('[role="alert"], .result-count')).toBeNull();
   });
+
+  it('keeps the keyboard focus in the results area through a retry', () => {
+    const fixture = MockRender(SearchPageComponent);
+    const page = fixture.nativeElement as HTMLElement;
+    const show = (error: string | null, loading: boolean) => {
+      error$.next(error);
+      loading$.next(loading);
+      fixture.detectChanges();
+    };
+    const region = () => page.querySelector('[aria-label="Suchergebnisse"]') as HTMLElement;
+
+    show('Die Suche ist fehlgeschlagen.', false);
+    const button = region()?.querySelector('button') as HTMLButtonElement;
+    button.focus();
+    button.click(); // Enter or Space on a button: a click with `detail` 0
+
+    show(null, true);
+    expect(document.activeElement).toBe(region());
+    show('Die Suche ist fehlgeschlagen.', false); // fails again
+    expect(document.activeElement).toBe(region());
+    expect(region().querySelector('button')).not.toBeNull();
+
+    (region().querySelector('button') as HTMLButtonElement).click();
+    show(null, true);
+    show(null, false);
+    expect(document.activeElement).toBe(region());
+    expect(region().querySelector('app-search-table')).not.toBeNull();
+    expect(retry).toHaveBeenCalledTimes(2);
+  });
+
+  it('does not move the focus on a retry with the mouse', () => {
+    const fixture = MockRender(SearchPageComponent);
+    error$.next('Die Suche ist fehlgeschlagen.');
+    fixture.detectChanges();
+
+    const button = fixture.nativeElement.querySelector('[role="alert"] button') as HTMLElement;
+    button.dispatchEvent(new MouseEvent('click', { bubbles: true, detail: 1 }));
+
+    expect(retry).toHaveBeenCalledTimes(1);
+    expect(document.activeElement).toBe(document.body);
+  });
 });
