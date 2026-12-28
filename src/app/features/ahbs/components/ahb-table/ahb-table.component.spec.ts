@@ -345,4 +345,143 @@ describe('AhbTableComponent', () => {
       expect([...cell.querySelectorAll('mark')].map(m => m.textContent)).toEqual(['931', 'Format']);
     });
   });
+
+  describe('links to single lines', () => {
+    const lines: Ahb['lines'] = [
+      { ...line, id_path: 'UNH>' },
+      { ...line, guid: 'g2', id_path: 'BGM>', segment_code: 'BGM', conditions: 'treffer' },
+      { ...line, guid: 'g3', id_path: 'SG2+MS>', segment_code: 'NAD', conditions: 'treffer' },
+    ];
+
+    // Bound in a template, so that nothing emitted during the first rendering is missed.
+    const render = (inputs: { linkedLine?: string; highlight?: string } = {}) => {
+      const scrolled: { element: HTMLElement }[] = [];
+      const fixture = MockRender(
+        `<app-ahb-table
+          [lines]="lines"
+          formatVersion="FV2610"
+          pruefi="13002"
+          [highlight]="highlight"
+          [linkedLine]="linkedLine"
+          (scrollToElement)="scroll($event)" />`,
+        {
+          lines,
+          highlight: inputs.highlight,
+          linkedLine: inputs.linkedLine,
+          scroll: (event: { element: HTMLElement }) => scrolled.push(event),
+        }
+      );
+      const host = ngMocks.find('app-ahb-table');
+      const table: AhbTableComponent = host.componentInstance;
+      const element: HTMLElement = host.nativeElement;
+      const rows = () => [...element.querySelectorAll('tbody tr')];
+      const buttons = () => [...element.querySelectorAll<HTMLButtonElement>('[data-line-link]')];
+      return { fixture, table, rows, buttons, scrolled, element };
+    };
+
+    beforeEach(async () => {
+      await MockBuilder(AhbTableComponent).keep(HighlightDirective);
+      jest.useFakeTimers();
+    });
+    afterEach(() => jest.useRealTimers());
+
+    const settle = (fixture: { detectChanges(): void }) => {
+      fixture.detectChanges();
+      jest.advanceTimersByTime(10);
+      fixture.detectChanges();
+    };
+
+    it('offers one named control per line, only one of them in the tab order', () => {
+      const { fixture, buttons, rows } = render();
+      settle(fixture);
+      expect(buttons().map(b => b.getAttribute('aria-label'))).toEqual([
+        'Link zu Zeile 1 kopieren: UNH',
+        'Link zu Zeile 2 kopieren: BGM',
+        'Link zu Zeile 3 kopieren: NAD',
+      ]);
+      expect(buttons().map(b => b.tabIndex)).toEqual([0, -1, -1]);
+      // Nothing that would end up in copied table text.
+      expect(rows()[0].querySelector('td')?.textContent?.trim()).toBe('');
+    });
+
+    it('moves between the controls with the arrow keys, Home and End', () => {
+      const { fixture, buttons, element } = render();
+      document.body.append(element);
+      settle(fixture);
+      buttons()[0].focus();
+      const press = (key: string) => {
+        document.activeElement?.dispatchEvent(new KeyboardEvent('keydown', { key, bubbles: true }));
+        fixture.detectChanges();
+        return buttons().indexOf(document.activeElement as HTMLButtonElement);
+      };
+      expect(press('ArrowDown')).toBe(1);
+      expect(buttons().map(b => b.tabIndex)).toEqual([-1, 0, -1]);
+      expect(press('End')).toBe(2);
+      expect(press('ArrowDown')).toBe(2);
+      expect(press('ArrowUp')).toBe(1);
+      expect(press('Home')).toBe(0);
+      element.remove();
+    });
+
+    it('copies the address of the page with the line', async () => {
+      const writeText = jest.fn(() => Promise.resolve());
+      Object.assign(navigator, { clipboard: { writeText } });
+      window.history.replaceState(null, '', '/ahb/FV2610/13002?query=abc');
+      const { fixture, buttons, element } = render();
+      settle(fixture);
+      buttons()[2].click();
+      await Promise.resolve();
+      fixture.detectChanges();
+      const url = new URL((writeText.mock.calls[0] as unknown as string[])[0]);
+      expect(url.pathname).toBe('/ahb/FV2610/13002');
+      expect(url.searchParams.get('query')).toBe('abc');
+      expect(url.searchParams.get('zeile')).toBe('SG2+MS>');
+      expect(element.querySelector('[role="status"]')?.textContent).toContain('Link kopiert.');
+      window.history.replaceState(null, '', '/');
+    });
+
+    it('says so if the link cannot be copied', async () => {
+      Object.assign(navigator, { clipboard: undefined });
+      const { fixture, buttons, element } = render();
+      settle(fixture);
+      buttons()[0].click();
+      await Promise.resolve();
+      await Promise.resolve();
+      fixture.detectChanges();
+      expect(element.querySelector('[role="status"]')?.textContent).toContain(
+        'Der Link konnte nicht kopiert werden.'
+      );
+    });
+
+    it('marks the linked line, scrolls to it and starts the tab order there', () => {
+      const { fixture, rows, buttons, scrolled } = render({ linkedLine: 'SG2+MS>' });
+      settle(fixture);
+      expect(rows().map(r => r.getAttribute('aria-current'))).toEqual([null, null, 'location']);
+      expect(rows()[2].classList).toContain('ahb-linked-row');
+      expect(buttons()[2].getAttribute('aria-label')).toBe(
+        'Verlinkte Zeile. Link zu Zeile 3 kopieren: NAD'
+      );
+      expect(buttons().map(b => b.tabIndex)).toEqual([-1, -1, 0]);
+      expect(scrolled.map(s => s.element)).toEqual([rows()[2]]);
+    });
+
+    it('does not let the search scroll away from the linked line until the user steps on', () => {
+      const { fixture, table, rows, scrolled } = render({
+        linkedLine: 'SG2+MS>',
+        highlight: 'treffer',
+      });
+      settle(fixture);
+      expect(rows()[1].querySelector('mark')).not.toBeNull();
+      expect(scrolled.map(s => s.element)).toEqual([rows()[2]]);
+      table.nextResult();
+      expect(scrolled[1].element).toBe(rows()[2].querySelector('mark'));
+    });
+
+    it('leaves the table at the top for a line that does not exist', () => {
+      const { fixture, rows, scrolled } = render({ linkedLine: 'NOPE>', highlight: 'treffer' });
+      settle(fixture);
+      expect(rows().some(r => r.hasAttribute('aria-current'))).toBe(false);
+      expect(scrolled).toEqual([]);
+    });
+  });
 });

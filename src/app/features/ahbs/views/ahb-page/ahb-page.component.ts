@@ -68,6 +68,8 @@ export class AhbPageComponent implements OnInit, OnDestroy {
   formatVersion = signal<string>('');
   pruefi = signal<string>('');
   searchQuery = signal<string | undefined>('');
+  /** `id_path` of the line this page was linked to (`?zeile=`). */
+  linkedLine = signal<string | undefined>(undefined);
   edifactFormat = computed(() => this.getEdifactFormat(this.pruefi()));
   /** Link to the processes of this Prüfidentifikator. */
   makoProzesseUrl = computed(() => buildMakoProzesseUrl(this.pruefi()));
@@ -115,6 +117,8 @@ export class AhbPageComponent implements OnInit, OnDestroy {
     this.route.queryParams
       .pipe(takeUntil(this.destroy$), distinctUntilChanged())
       .subscribe(params => {
+        const zeile = params['zeile'];
+        this.linkedLine.set(typeof zeile === 'string' && zeile ? zeile : undefined);
         const query = params['query'];
         if (query) {
           this.searchQuery.set(query);
@@ -173,15 +177,24 @@ export class AhbPageComponent implements OnInit, OnDestroy {
   }
 
   onFormatVersionChange(newFormatVersion: string) {
-    this.router.navigate(['/ahb', newFormatVersion, this.pruefi()], {
-      queryParamsHandling: 'preserve',
-    });
+    this.navigateToAhb(newFormatVersion, this.pruefi());
   }
 
   onPruefiChange(newPruefi: string) {
-    this.router.navigate(['/ahb', this.formatVersion(), newPruefi], {
-      queryParamsHandling: 'preserve',
+    this.navigateToAhb(this.formatVersion(), newPruefi);
+  }
+
+  /** Keeps the search, drops the linked line: it belongs to the AHB left behind. */
+  private navigateToAhb(formatVersion: string, pruefi: string): void {
+    this.router.navigate(['/ahb', formatVersion, pruefi], {
+      queryParams: { zeile: null },
+      queryParamsHandling: 'merge',
     });
+  }
+
+  isLineMissing(lines: Ahb['lines']): boolean {
+    const linked = this.linkedLine();
+    return !!linked && !lines.some(line => line.id_path === linked);
   }
 
   retryLoad(): void {
@@ -205,7 +218,11 @@ export class AhbPageComponent implements OnInit, OnDestroy {
     this.title.setTitle(full);
   }
 
-  scrollToElement(element: HTMLElement, offsetY: number): void {
+  scrollToElement(
+    element: HTMLElement,
+    offsetY: number,
+    behavior: ScrollBehavior = 'smooth'
+  ): void {
     const scrollContainer = this.scroll();
     if (!scrollContainer?.nativeElement) return;
 
@@ -217,11 +234,7 @@ export class AhbPageComponent implements OnInit, OnDestroy {
     const containerRect = container.getBoundingClientRect();
     const scrollTop = elementRect.top - containerRect.top + container.scrollTop - offsetY;
 
-    // Scroll smoothly to the element
-    container.scrollTo({
-      top: scrollTop,
-      behavior: 'smooth',
-    });
+    container.scrollTo({ top: scrollTop, behavior });
   }
 
   onSearchQueryChange(query: string | undefined) {

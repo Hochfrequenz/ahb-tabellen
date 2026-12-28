@@ -593,12 +593,8 @@ describe('AHBRepository - Sender and Empfaenger Filters', () => {
   describe('id_path of AHB lines', () => {
     const line = { id: 'guid-1', id_path: 'SG4>SG8+Z79>', line_type: 'segment_group' } as AhbLine;
 
-    it('is sent with the MIG view on', () => {
-      expect(new AHBRepository(true)['mapLine'](line).id_path).toBe('SG4>SG8+Z79>');
-    });
-
-    it('is left out with the MIG view off', () => {
-      expect(new AHBRepository(false)['mapLine'](line)).not.toHaveProperty('id_path');
+    it('is sent, links to single lines are built on it', () => {
+      expect(new AHBRepository()['mapLine'](line).id_path).toBe('SG4>SG8+Z79>');
     });
   });
 });

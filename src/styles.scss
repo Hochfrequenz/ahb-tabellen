@@ -145,6 +145,47 @@ body {
   background-color: var(--grell-lila);
 }
 
+/* AHB table: the control that copies a link to a line, and the line a link leads to. */
+.ahb-line-link {
+  width: 2rem;
+  height: 2rem;
+  color: var(--weiches-schwarz, #25141d);
+  opacity: 0.55;
+}
+
+.ahb-line-link::before {
+  content: '#';
+}
+
+.ahb-line-link:hover,
+.ahb-line-link:focus-visible {
+  opacity: 1;
+}
+
+.ahb-line-link--copied::before {
+  content: '✓';
+}
+
+/* A frame and a pointer, not a colour alone; a search hit is a filled word. */
+.ahb-linked-row > td {
+  box-shadow:
+    inset 0 3px 0 #25141d,
+    inset 0 -3px 0 #25141d;
+}
+
+.ahb-linked-row .ahb-line-link {
+  opacity: 1;
+  font-weight: 700;
+}
+
+.ahb-linked-row .ahb-line-link::before {
+  content: '▶';
+}
+
+.ahb-linked-row .ahb-line-link--copied::before {
+  content: '✓';
+}
+
 /* Essential responsive improvements - minimal changes */
 .sr-only {
   position: absolute;

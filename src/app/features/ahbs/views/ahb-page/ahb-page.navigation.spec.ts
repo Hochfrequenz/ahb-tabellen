@@ -40,7 +40,7 @@ describe('AHB page navigation', () => {
       add: { imports: [ProjectedHeaderComponent] },
     });
 
-    const initialUrl = '/ahb/FV2310/55001?query=foo#frag';
+    const initialUrl = '/ahb/FV2310/55001?query=foo&zeile=UNH%3E#frag';
     const router = TestBed.inject(Router);
     const navigations: string[] = [];
     router.events.subscribe(event => {
@@ -73,5 +73,42 @@ describe('AHB page navigation', () => {
       '/ahb/FV2404/55001?query=foo',
       '/ahb/FV2404/55002?query=foo',
     ]);
+  });
+
+  it.each([
+    ['BGM%3E', false],
+    ['NOPE%3E', true],
+    ['', false],
+  ])('says so if the linked line is not in the table (zeile=%s)', async (zeile, missing) => {
+    TestBed.configureTestingModule({
+      providers: [
+        provideRouter([{ path: 'ahb', children: AHB_ROUTES }]),
+        {
+          provide: AhbService,
+          useValue: {
+            getAhb$Json: () =>
+              of({
+                meta: { pruefidentifikator: '55001' },
+                lines: [{ ahb_expression: '', conditions: '', id_path: 'BGM>' }],
+              }),
+          },
+        },
+        { provide: FormatVersionsService, useValue: { getFormatVersions: () => of([]) } },
+        { provide: PrufidentifikatorenService, useValue: { getPruefis: () => of([]) } },
+        { provide: MigService, useValue: { getAhbMigLinks: () => of(null) } },
+      ],
+    });
+    TestBed.overrideComponent(AhbPageComponent, {
+      remove: { imports: [HeaderComponent] },
+      add: { imports: [ProjectedHeaderComponent] },
+    });
+
+    const harness = await RouterTestingHarness.create(`/ahb/FV2310/55001?zeile=${zeile}`);
+    await harness.fixture.whenStable();
+
+    const text = harness.routeNativeElement?.textContent;
+    expect(text?.includes('Die verlinkte Zeile gibt es in dieser Tabelle nicht.')).toBe(missing);
+    const marked = harness.routeNativeElement?.querySelectorAll('tr[aria-current]');
+    expect(marked?.length).toBe(zeile === 'BGM%3E' ? 1 : 0);
   });
 });
