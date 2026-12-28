@@ -2,7 +2,7 @@ import { Router } from '@angular/router';
 import { AhbSearchFormHeaderComponent } from './ahb-search-form-header.component';
 import { MockBuilder, MockRender } from 'ng-mocks';
 import { ReactiveFormsModule } from '@angular/forms';
-import { of } from 'rxjs';
+import { NEVER, of, throwError } from 'rxjs';
 import { PrufidentifikatorenService } from '../../../../core/api';
 import { PruefiInputComponent } from '../pruefi-input/pruefi-input.component';
 
@@ -112,6 +112,29 @@ describe('AhbSearchFormHeaderComponent', () => {
 
       expect(getPruefis).toHaveBeenCalledWith({ 'format-version': 'FV2504' });
       expect(emitted).toEqual(['11001', '55002']);
+    });
+
+    it('goes back to the nearest smaller Prüfidentifikator, not to the first one', () => {
+      const { emitted, previous } = render('55002');
+
+      previous.click();
+
+      expect(emitted).toEqual(['55001']);
+    });
+
+    it.each([
+      ['is still loading', NEVER],
+      ['failed to load', throwError(() => new Error('offline'))],
+    ])('keeps both buttons inactive while the list %s', (_, response) => {
+      getPruefis.mockReturnValueOnce(response);
+      const { emitted, previous, next } = render('55001');
+
+      previous.click();
+      next.click();
+
+      expect(previous.getAttribute('aria-disabled')).toBe('true');
+      expect(next.getAttribute('aria-disabled')).toBe('true');
+      expect(emitted).toEqual([]);
     });
 
     it.each([
