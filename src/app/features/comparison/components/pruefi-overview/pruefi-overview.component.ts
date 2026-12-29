@@ -136,9 +136,32 @@ export class PruefiOverviewComponent implements OnChanges {
     },
   ];
 
+  // The format groups as far as the role toggles let them through: every count is based on these
+  private readonly roleGroups = computed(() => {
+    const enabledRoleKeys = new Set(
+      this.roleToggles.filter(toggle => toggle.signal()).map(toggle => toggle.key)
+    );
+    return new Map(
+      this.formatGroups().map(group => {
+        const pruefis = group.pruefis.filter(p => this.isRoleVisible(p, enabledRoleKeys));
+        return [group.format, this.toFormatGroup(group.format, pruefis)];
+      })
+    );
+  });
+
+  // Visible Pruefis the role toggles cannot classify; 0 as long as no role is switched off
+  readonly unclassifiedCount = computed(() => {
+    if (this.roleToggles.every(toggle => toggle.signal())) {
+      return 0;
+    }
+    return Array.from(this.filteredPruefisCache().values())
+      .flat()
+      .filter(p => getRolesForPruefi(p.roles).length === 0).length;
+  });
+
   // Computed stats for filter counts - reacts to both formatGroups and diffSummary changes
   readonly stats = computed(() => {
-    const groups = this.formatGroups();
+    const groups = Array.from(this.roleGroups().values());
     const diffSummary = this.diffSummary();
     let added = 0;
     let removed = 0;
@@ -170,21 +193,18 @@ export class PruefiOverviewComponent implements OnChanges {
 
   // Cached filtered pruefis - computed once when signals change, used in template
   readonly filteredPruefisCache = computed(() => {
-    const groups = this.formatGroups();
+    const groups = Array.from(this.roleGroups().values());
     const diffSummary = this.diffSummary();
     const showAdded = this.showAdded();
     const showRemoved = this.showRemoved();
     const showChanged = this.showChanged();
     const showIdentical = this.showIdentical();
-    const enabledRoleKeys = new Set(
-      this.roleToggles.filter(toggle => toggle.signal()).map(toggle => toggle.key)
-    );
 
     const cache = new Map<string, PruefiComparison[]>();
 
     for (const group of groups) {
       const filtered = group.pruefis.filter(pruefi => {
-        const statusVisible = (() => {
+        return (() => {
           if (pruefi.status === PruefiStatus.ADDED) {
             return showAdded;
           }
@@ -202,8 +222,6 @@ export class PruefiOverviewComponent implements OnChanges {
           // If diff summary not loaded yet, show by default
           return true;
         })();
-
-        return statusVisible && this.isRoleVisible(pruefi, enabledRoleKeys);
       });
       cache.set(group.format, filtered);
     }
@@ -355,29 +373,29 @@ export class PruefiOverviewComponent implements OnChanges {
     const allFormats = getAllFormats();
     const groups: FormatGroup[] = allFormats
       .filter(format => formatMap.has(format))
-      .map(format => {
-        const pruefis = formatMap.get(format)!;
-        return {
-          format,
-          pruefis,
-          addedCount: pruefis.filter(p => p.status === PruefiStatus.ADDED).length,
-          removedCount: pruefis.filter(p => p.status === PruefiStatus.REMOVED).length,
-        };
-      });
+      .map(format => this.toFormatGroup(format, formatMap.get(format)!));
 
     // Add any formats not in the known list (e.g., 'Unbekannt' for unknown prefixes)
     formatMap.forEach((pruefis, format) => {
       if (!allFormats.includes(format)) {
-        groups.push({
-          format,
-          pruefis,
-          addedCount: pruefis.filter(p => p.status === PruefiStatus.ADDED).length,
-          removedCount: pruefis.filter(p => p.status === PruefiStatus.REMOVED).length,
-        });
+        groups.push(this.toFormatGroup(format, pruefis));
       }
     });
 
     this.formatGroups.set(groups);
+  }
+
+  private toFormatGroup(format: string, pruefis: PruefiComparison[]): FormatGroup {
+    return {
+      format,
+      pruefis,
+      addedCount: pruefis.filter(p => p.status === PruefiStatus.ADDED).length,
+      removedCount: pruefis.filter(p => p.status === PruefiStatus.REMOVED).length,
+    };
+  }
+
+  getRoleGroup(group: FormatGroup): FormatGroup {
+    return this.roleGroups().get(group.format) ?? group;
   }
 
   getRowClass(pruefi: PruefiComparison): string {

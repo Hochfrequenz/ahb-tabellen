@@ -525,4 +525,71 @@ describe('PruefiOverviewComponent', () => {
       expect(filtered.map(p => p.pruefidentifikator).sort()).toEqual(['11001', '11002', '11003']);
     }));
   });
+
+  describe('counts and texts under a role filter', () => {
+    const lf = { pruefidentifikator: '11001', name: 'LF', roles: ['LF'] };
+    const msbChanged = { pruefidentifikator: '11002', name: 'MSB changed', roles: ['MSB'] };
+    const msbAdded = { pruefidentifikator: '11003', name: 'MSB added', roles: ['MSB'] };
+    const msbRemoved = { pruefidentifikator: '11004', name: 'MSB removed', roles: ['MSB'] };
+    const unmapped = { pruefidentifikator: '13001', name: 'ohne', roles: [] };
+
+    function load(): void {
+      mockPrufidentifikatorenService.getPruefis.mockImplementation(params =>
+        of(
+          params['format-version'] === 'FV2410'
+            ? [lf, msbChanged, msbRemoved, unmapped]
+            : [lf, msbChanged, msbAdded, unmapped]
+        )
+      );
+      fixture.componentRef.setInput('formatVersionOld', 'FV2410');
+      fixture.componentRef.setInput('formatVersionNew', 'FV2504');
+      fixture.detectChanges();
+      tick();
+      const changed = { added: 0, deleted: 0, modified: 1 };
+      const same = { added: 0, deleted: 0, modified: 0 };
+      component.diffSummary.set({ '11001': same, '11002': changed, '13001': same });
+      fixture.detectChanges();
+    }
+
+    function disable(key: string): void {
+      component.toggleRoleFilter(component.roleToggles.find(t => t.key === key)!);
+      fixture.detectChanges();
+    }
+
+    const text = () => (fixture.nativeElement.textContent as string).replace(/\s+/g, ' ');
+    const header = (format: string) =>
+      Array.from<HTMLElement>(fixture.nativeElement.querySelectorAll('mat-panel-title'))
+        .find(t => t.textContent!.includes(format))!
+        .textContent!.replace(/\s+/g, '');
+
+    it('counts per format and per status toggle only what the role filter lets through', fakeAsync(() => {
+      load();
+      expect(header('UTILMD')).toBe('UTILMD+1,~1,-1');
+      expect(component.stats()).toEqual({ added: 1, removed: 1, changed: 1, identical: 2 });
+
+      disable('MSB');
+
+      expect(header('UTILMD')).toBe('UTILMD');
+      expect(component.stats()).toEqual({ added: 0, removed: 0, changed: 0, identical: 2 });
+    }));
+
+    it('says how many Prüfidentifikatoren stay visible because no role can be assigned', fakeAsync(() => {
+      load();
+      expect(text()).not.toContain('bleiben sichtbar');
+
+      disable('MSB');
+
+      expect(text()).toContain('1 Prüfidentifikator ohne Angabe zu diesen Rollen bleibt sichtbar.');
+    }));
+
+    it('says so in a format with nothing left to show', fakeAsync(() => {
+      load();
+      disable('MSB');
+      disable('LF');
+      const utilmd = Array.from<HTMLElement>(
+        fixture.nativeElement.querySelectorAll('mat-expansion-panel')
+      ).find(panel => panel.textContent!.includes('UTILMD'))!;
+      expect(utilmd.textContent).toContain('Keine Prüfidentifikatoren für diese Auswahl.');
+    }));
+  });
 });
