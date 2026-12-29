@@ -39,11 +39,13 @@ export interface DiffDescription {
   descriptionOld?: string | null;
   descriptionNew?: string | null;
 }
+import { StickyFilterBarDirective } from '../../../../shared/directives/sticky-filter-bar.directive';
 
 @Component({
   selector: 'app-comparison-page',
   standalone: true,
   imports: [
+    StickyFilterBarDirective,
     CommonModule,
     FormsModule,
     HeaderComponent,

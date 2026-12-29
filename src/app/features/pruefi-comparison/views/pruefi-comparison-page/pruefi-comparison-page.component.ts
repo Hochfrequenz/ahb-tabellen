@@ -30,11 +30,13 @@ import {
 } from '../../../../core/api';
 import { resolveFormatVersionParam } from '../../../../shared/utils/resolve-format-version';
 import { DiffStats } from '../../../comparison/views/comparison-page/comparison-page.component';
+import { StickyFilterBarDirective } from '../../../../shared/directives/sticky-filter-bar.directive';
 
 @Component({
   selector: 'app-pruefi-comparison-page',
   standalone: true,
   imports: [
+    StickyFilterBarDirective,
     CommonModule,
     FormsModule,
     HeaderComponent,
