@@ -30,6 +30,13 @@ export interface SearchState {
 /** A response together with the term it was requested for. */
 export type SearchResults = SearchQueryResponse & { q: string };
 
+/** The XLSX of a search; `exported` is smaller than `total` when hits are missing in it. */
+export interface SearchExport {
+  file: Blob;
+  total: number;
+  exported: number;
+}
+
 @Injectable({
   providedIn: 'root',
 })
@@ -107,6 +114,18 @@ export class SearchService {
     this.updateState({});
   }
 
+  /** All hits of the current search, not only the shown page. */
+  exportResults(): Observable<SearchExport> {
+    const body = this.toRequest(this.stateSubject.value);
+    return this.apiSearchService.exportSearchAhbLines$Response({ body }).pipe(
+      map(response => ({
+        file: response.body,
+        total: Number(response.headers.get('X-Total-Count')),
+        exported: Number(response.headers.get('X-Exported-Count')),
+      }))
+    );
+  }
+
   clearError(): void {
     this.errorSubject.next(null);
   }
@@ -118,14 +137,16 @@ export class SearchService {
   }
 
   private performSearch(state: SearchState): Observable<SearchQueryResponse> {
-    const request: SearchQueryRequest = {
+    return this.apiSearchService.searchAhbLines({ body: this.toRequest(state) });
+  }
+
+  private toRequest(state: SearchState): SearchQueryRequest {
+    return {
       page: state.page,
       pageSize: state.pageSize,
       sort: state.sort,
       q: state.q,
       filters: state.filters,
     };
-
-    return this.apiSearchService.searchAhbLines({ body: request });
   }
 }

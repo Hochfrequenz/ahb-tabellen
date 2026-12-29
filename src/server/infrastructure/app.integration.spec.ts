@@ -149,6 +149,13 @@ describe('createApp wiring', () => {
     }
   );
 
+  it('guards the export of the search like the search itself', async () => {
+    for (const path of ['/api/search/query', '/api/search/export']) {
+      const response = await fetch(`${baseUrl}${path}`, { method: 'POST' });
+      expect([path, response.status]).toEqual([path, 401]);
+    }
+  });
+
   it('requires a token for HEAD /api/formate', async () => {
     expect((await fetch(`${baseUrl}/api/formate`, { method: 'HEAD' })).status).toBe(401);
   });

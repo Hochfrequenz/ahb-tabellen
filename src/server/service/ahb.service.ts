@@ -1,6 +1,12 @@
 import { EdifactFormatVersion } from '@hochfrequenz/efoli';
 import { Ahb } from '../../app/core/api/models';
-import AHBRepository, { FileType, SearchPayload, SearchResult } from '../repository/ahb';
+import AHBRepository, {
+  FileType,
+  MAX_SEARCH_EXPORT_ROWS,
+  SearchPayload,
+  SearchResult,
+} from '../repository/ahb';
+import { XlsxGeneratorService } from '../infrastructure/xlsx-generator.service';
 import { ValidationError } from '../infrastructure/errors';
 import { assertPruefi, resolveFormatVersion, parseFileType } from './validation';
 import { extractEbdKey } from './ebd';
@@ -14,6 +20,12 @@ import { extractEbdKey } from './ebd';
  * serialization and protocol-specific concerns (headers, content types, ...).
  */
 export default class AhbService {
+  /**
+   * Exports run one at a time, across all instances: the rows and the workbook of one take about
+   * 100 MB, and the deployed container has 512 MB.
+   */
+  private static exportQueue: Promise<unknown> = Promise.resolve();
+
   private repository: AHBRepository;
 
   constructor(repository?: AHBRepository) {
@@ -55,6 +67,27 @@ export default class AhbService {
    * delegating to the repository.
    */
   public async searchAhbLines(payload: SearchPayload): Promise<SearchResult> {
+    return this.repository.searchAhbLines(this.validateSearch(payload));
+  }
+
+  /**
+   * All hits of a search as XLSX, regardless of its page, up to {@link MAX_SEARCH_EXPORT_ROWS}.
+   * `total` larger than `exported` means that hits are missing in the file.
+   */
+  public async exportSearch(
+    payload: SearchPayload
+  ): Promise<{ content: Buffer; total: number; exported: number }> {
+    const search = this.validateSearch(payload);
+    const result = AhbService.exportQueue.then(async () => {
+      const { items, total } = await this.repository.searchAhbLines(search, MAX_SEARCH_EXPORT_ROWS);
+      const content = new XlsxGeneratorService().generateSearchXlsx(items, total);
+      return { content, total, exported: items.length };
+    });
+    AhbService.exportQueue = result.catch(() => undefined);
+    return result;
+  }
+
+  private validateSearch(payload: SearchPayload): SearchPayload {
     if (typeof payload?.page !== 'number' || payload.page < 1) {
       throw new ValidationError('page must be a positive integer');
     }
@@ -71,6 +104,6 @@ export default class AhbService {
     // Whitelist the known fields (as the controller did before) so stray body
     // keys never reach the repository.
     const { page, pageSize, sort, q, filters } = payload;
-    return this.repository.searchAhbLines({ page, pageSize, sort, q, filters });
+    return { page, pageSize, sort, q, filters };
   }
 }

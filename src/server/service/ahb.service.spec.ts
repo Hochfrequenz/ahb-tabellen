@@ -1,5 +1,5 @@
 import AhbService from './ahb.service';
-import AHBRepository, { FileType } from '../repository/ahb';
+import AHBRepository, { FileType, MAX_SEARCH_EXPORT_ROWS } from '../repository/ahb';
 import { ValidationError } from '../infrastructure/errors';
 
 describe('AhbService', () => {
@@ -133,5 +133,52 @@ describe('AhbService', () => {
 
   it('creates its own repository when none is provided', () => {
     expect(new AhbService()).toBeInstanceOf(AhbService);
+  });
+
+  describe('exportSearch', () => {
+    const payload = { page: 2, pageSize: 25, sort: [], q: 'abc' };
+
+    it('asks for all hits up to the export limit', async () => {
+      mockRepository.searchAhbLines.mockResolvedValue({
+        items: [],
+        total: 30000,
+        page: 1,
+        pageSize: 25,
+      });
+
+      const result = await service.exportSearch(payload);
+
+      expect(mockRepository.searchAhbLines).toHaveBeenCalledWith(
+        { ...payload, filters: undefined },
+        MAX_SEARCH_EXPORT_ROWS
+      );
+      expect(result).toEqual({ content: expect.any(Buffer), total: 30000, exported: 0 });
+    });
+
+    it('runs one export after the other, also after a failed one', async () => {
+      let fail!: (error: Error) => void;
+      mockRepository.searchAhbLines
+        .mockReturnValueOnce(new Promise((_, reject) => (fail = reject)))
+        .mockResolvedValue({ items: [], total: 0, page: 1, pageSize: 25 });
+
+      const first = service.exportSearch(payload);
+      const second = new AhbService(mockRepository).exportSearch(payload);
+      await new Promise(resolve => setTimeout(resolve));
+      expect(mockRepository.searchAhbLines).toHaveBeenCalledTimes(1);
+
+      fail(new Error('broken'));
+      await expect(first).rejects.toThrow('broken');
+      await expect(second).resolves.toMatchObject({ total: 0 });
+    });
+
+    it.each([
+      { ...payload, page: 0 },
+      { ...payload, pageSize: undefined },
+      { ...payload, sort: 'format' },
+      { ...payload, q: 1 },
+    ])('rejects what the search rejects: %j', async invalid => {
+      await expect(service.exportSearch(invalid as never)).rejects.toThrow(ValidationError);
+      expect(mockRepository.searchAhbLines).not.toHaveBeenCalled();
+    });
   });
 });

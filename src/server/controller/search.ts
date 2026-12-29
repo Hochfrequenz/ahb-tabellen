@@ -16,4 +16,22 @@ export default class SearchController {
       next(error);
     }
   }
+
+  public async export(req: Request, res: Response, next: NextFunction): Promise<void> {
+    try {
+      const { content, total, exported } = await this.service.exportSearch(req.body || {});
+      res
+        .status(200)
+        .setHeader(
+          'Content-Type',
+          'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet'
+        )
+        .setHeader('Content-Disposition', 'attachment; filename=AHB-Suche.xlsx')
+        .setHeader('X-Total-Count', String(total))
+        .setHeader('X-Exported-Count', String(exported))
+        .send(content);
+    } catch (error) {
+      next(error);
+    }
+  }
 }
