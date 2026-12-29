@@ -1,3 +1,4 @@
+import { Database } from 'sqlite3';
 import AhbDiffRepository from './ahbDiff';
 import { AppDataSource } from '../infrastructure/database';
 import { AppError } from '../infrastructure/errors';
@@ -83,6 +84,64 @@ describe('AhbDiffRepository', () => {
   beforeEach(() => {
     repository = new AhbDiffRepository();
     jest.clearAllMocks();
+  });
+
+  // The other tests mock the answer of the query, so they can't notice a broken join: here the
+  // description queries run against a real (in-memory) database.
+  describe('join of the AHB document', () => {
+    let db: Database;
+    const run = <T>(sql: string, params: string[] = []) =>
+      new Promise<T[]>((resolve, reject) =>
+        db.all(sql, params, (error, rows) => (error ? reject(error) : resolve(rows as T[])))
+      );
+
+    beforeAll(done => {
+      db = new Database(':memory:');
+      db.exec(
+        `CREATE TABLE anwendungshandbuch (primary_key, versionsnummer, veroeffentlichungsdatum);
+         CREATE TABLE v_ahbtabellen
+           (format_version, pruefidentifikator, description, anwendungshandbuch_primary_key);
+         INSERT INTO anwendungshandbuch VALUES
+           ('a', '2.1', '2026-06-29'), ('b', '2.2', '2026-11-19'),
+           ('c', '3.0', '2026-03-02'), ('d', '3.1', '2026-04-01');
+         INSERT INTO v_ahbtabellen VALUES
+           ('FV2604', '55001', '', 'a'), ('FV2610', '55001', '', 'b'),
+           ('FV2604', '55002', '', 'c'), ('FV2610', '55002', '', 'd');`,
+        done
+      );
+    });
+    afterAll(done => {
+      db.close(done);
+    });
+
+    beforeEach(() => {
+      (AppDataSource.query as jest.Mock).mockImplementation((sql: string, params: string[]) =>
+        sql.includes('FROM v_ahbtabellen') ? run(sql, params) : Promise.resolve([createMockRow()])
+      );
+    });
+    afterEach(() => (AppDataSource.query as jest.Mock).mockReset());
+
+    it('takes each side of getDiff from its format version', async () => {
+      const { meta } = await repository.getDiff('55001', 'FV2610', 'FV2604');
+
+      expect(meta).toMatchObject({
+        versionsnummer_old: '2.1',
+        veroeffentlichungsdatum_old: '2026-06-29',
+        versionsnummer_new: '2.2',
+        veroeffentlichungsdatum_new: '2026-11-19',
+      });
+    });
+
+    it('takes each side of getPruefiDiff from its Pruefi in the format version', async () => {
+      const { meta } = await repository.getPruefiDiff('FV2610', '55002', '55001');
+
+      expect(meta).toMatchObject({
+        versionsnummer_old: '3.1',
+        veroeffentlichungsdatum_old: '2026-04-01',
+        versionsnummer_new: '2.2',
+        veroeffentlichungsdatum_new: '2026-11-19',
+      });
+    });
   });
 
   describe('getDiff', () => {
