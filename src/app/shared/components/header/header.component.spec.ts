@@ -195,6 +195,18 @@ describe('HeaderComponent', () => {
       expect(document.activeElement).toBe(inPanel);
     });
 
+    it('keeps the panel open on the first letter typed after the page load', () => {
+      const { fixture, inPanel } = open();
+      inPanel.focus();
+
+      // the mocked router is at '/', and nothing has navigated since the header was created
+      navigate('/?query=M');
+      fixture.detectChanges();
+
+      expect(fixture.componentInstance.isMobileMenuOpen()).toBe(true);
+      expect(document.activeElement).toBe(inPanel);
+    });
+
     it('closes the panel when another query parameter changes', () => {
       const { fixture } = open();
       navigate('/compare/55001?fv-old=FV2504');
