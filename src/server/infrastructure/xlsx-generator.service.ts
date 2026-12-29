@@ -18,6 +18,14 @@ const SEARCH_COLUMNS: [keyof SearchResultItem, string, number][] = [
   ['direction', 'Richtung', 25],
 ];
 
+/**
+ * A sheet of texts with plain line breaks: the library writes a CR, as the database has it, as
+ * `_x000d_`. Every text sheet of an XLSX is made here.
+ */
+function textSheet(rows: string[][]): XLSX.WorkSheet {
+  return XLSX.utils.aoa_to_sheet(rows.map(row => row.map(text => text.replace(/\r\n?/g, '\n'))));
+}
+
 export class XlsxGeneratorService {
   /**
    * The hits of a search. `total` is the number of all hits; if `items` are fewer, a first sheet
@@ -27,7 +35,7 @@ export class XlsxGeneratorService {
     const workbook = XLSX.utils.book_new();
 
     if (items.length < total) {
-      const note = XLSX.utils.aoa_to_sheet([
+      const note = textSheet([
         [
           `Unvollständig: Diese Datei enthält nur die ersten ${items.length} von ${total} ` +
             'Treffern. Grenzen Sie die Suche ein, um alle zu exportieren.',
@@ -37,7 +45,7 @@ export class XlsxGeneratorService {
       XLSX.utils.book_append_sheet(workbook, note, 'Hinweis');
     }
 
-    const sheet = XLSX.utils.aoa_to_sheet([
+    const sheet = textSheet([
       SEARCH_COLUMNS.map(([, title]) => title),
       ...items.map(item => SEARCH_COLUMNS.map(([field]) => this.searchCell(field, item[field]))),
     ]);
@@ -51,7 +59,7 @@ export class XlsxGeneratorService {
   private searchCell(field: keyof SearchResultItem, value: string | null | undefined): string {
     if (!value) return '';
     if (field === 'data_element') return value.replace(/^D_/, '');
-    if (field !== 'direction') return value.replace(/\r\n/g, '\n'); // else `_x000d_`
+    if (field !== 'direction') return value;
     try {
       const directions: { sender: string; empfaenger: string }[] = JSON.parse(value);
       return directions.map(d => `${d.sender} → ${d.empfaenger}`).join('\n');
@@ -66,7 +74,7 @@ export class XlsxGeneratorService {
 
     // Create the main data sheet
     const mainSheetData = this.prepareMainSheetData(ahb);
-    const mainSheet = XLSX.utils.aoa_to_sheet(mainSheetData);
+    const mainSheet = textSheet(mainSheetData);
 
     // Set column widths
     const columnWidths = {
