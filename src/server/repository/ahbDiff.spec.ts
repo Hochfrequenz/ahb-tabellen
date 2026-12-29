@@ -86,6 +86,32 @@ describe('AhbDiffRepository', () => {
   });
 
   describe('getDiff', () => {
+    it('sends the AHB version and publication date of both format versions', async () => {
+      (AppDataSource.query as jest.Mock)
+        .mockResolvedValueOnce([createMockRow()])
+        .mockResolvedValueOnce([
+          {
+            description: 'Desc A',
+            format_version: 'FV2610',
+            versionsnummer: '2.2',
+            veroeffentlichungsdatum: '2026-11-19',
+          },
+          {
+            description: 'Desc B',
+            format_version: 'FV2604',
+            versionsnummer: '2.1',
+            veroeffentlichungsdatum: null,
+          },
+        ]);
+
+      const { meta } = await repository.getDiff('55001', 'FV2610', 'FV2604');
+
+      expect(meta.versionsnummer_new).toBe('2.2');
+      expect(meta.veroeffentlichungsdatum_new).toBe('2026-11-19');
+      expect(meta.versionsnummer_old).toBe('2.1');
+      expect(meta.veroeffentlichungsdatum_old).toBeUndefined();
+    });
+
     it('should return diff result with transformed lines', async () => {
       const mockRawRows = [createMockRow()];
       const mockDescriptionRows = [
@@ -298,6 +324,27 @@ describe('AhbDiffRepository', () => {
       { description: 'Desc Old', pruefidentifikator: '13002' },
       { description: 'Desc New', pruefidentifikator: '13003' },
     ];
+
+    it('sends the AHB version and publication date of both Pruefis', async () => {
+      (AppDataSource.query as jest.Mock)
+        .mockResolvedValueOnce([
+          { ...mockExistenceRows[0], versionsnummer: '3.1f', veroeffentlichungsdatum: '' },
+          {
+            ...mockExistenceRows[1],
+            versionsnummer: '3.1g',
+            veroeffentlichungsdatum: '2026-03-02',
+          },
+        ])
+        .mockResolvedValueOnce([createMockRow()]);
+
+      // reversed order: the values must stay with their Pruefi
+      const { meta } = await repository.getPruefiDiff('FV2604', '13003', '13002');
+
+      expect(meta.versionsnummer_old).toBe('3.1g');
+      expect(meta.veroeffentlichungsdatum_old).toBe('2026-03-02');
+      expect(meta.versionsnummer_new).toBe('3.1f');
+      expect(meta.veroeffentlichungsdatum_new).toBeUndefined();
+    });
 
     it('returns diff result with transformed lines', async () => {
       const mockRawRows = [

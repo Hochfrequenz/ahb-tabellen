@@ -131,6 +131,7 @@
         </div>
       } @else if (filteredLines().length > 0) {
         <app-comparison-table
+          [meta]="meta()"
           [lines]="filteredLines()"
           [formatVersionOld]="formatVersionOld()"
           [formatVersionNew]="formatVersionNew()"

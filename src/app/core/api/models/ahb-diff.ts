@@ -19,5 +19,9 @@ export interface AhbDiff {
  * Description of the Pruefidentifikator in the old version
  */
 'description_old'?: string | null;
+'versionsnummer_new'?: string | null;
+'versionsnummer_old'?: string | null;
+'veroeffentlichungsdatum_new'?: string | null;
+'veroeffentlichungsdatum_old'?: string | null;
 };
 }

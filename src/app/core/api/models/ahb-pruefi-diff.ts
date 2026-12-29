@@ -23,5 +23,9 @@ export interface AhbPruefiDiff {
  * Description of the old (first) Pruefidentifikator
  */
 'description_old'?: string | null;
+'versionsnummer_new'?: string | null;
+'versionsnummer_old'?: string | null;
+'veroeffentlichungsdatum_new'?: string | null;
+'veroeffentlichungsdatum_old'?: string | null;
 };
 }

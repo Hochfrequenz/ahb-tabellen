@@ -874,6 +874,26 @@ components:
               type: string
               nullable: true
               description: Description of the Pruefidentifikator in the old version
+            versionsnummer_new:
+              type: string
+              nullable: true
+              description: Versionsnummer of the AHB of the new side
+              example: '2.2'
+            versionsnummer_old:
+              type: string
+              nullable: true
+              description: Versionsnummer of the AHB of the old side
+              example: '2.1'
+            veroeffentlichungsdatum_new:
+              type: string
+              nullable: true
+              description: Publication date (YYYY-MM-DD) of the AHB of the new side
+              example: '2026-11-19'
+            veroeffentlichungsdatum_old:
+              type: string
+              nullable: true
+              description: Publication date (YYYY-MM-DD) of the AHB of the old side
+              example: '2026-06-29'
           required:
             - pruefidentifikator
             - format_version_new
@@ -911,6 +931,26 @@ components:
               type: string
               nullable: true
               description: Description of the old (first) Pruefidentifikator
+            versionsnummer_new:
+              type: string
+              nullable: true
+              description: Versionsnummer of the AHB of the new side
+              example: '2.2'
+            versionsnummer_old:
+              type: string
+              nullable: true
+              description: Versionsnummer of the AHB of the old side
+              example: '2.1'
+            veroeffentlichungsdatum_new:
+              type: string
+              nullable: true
+              description: Publication date (YYYY-MM-DD) of the AHB of the new side
+              example: '2026-11-19'
+            veroeffentlichungsdatum_old:
+              type: string
+              nullable: true
+              description: Publication date (YYYY-MM-DD) of the AHB of the old side
+              example: '2026-06-29'
           required:
             - format_version
             - pruefidentifikator_old
