@@ -263,18 +263,19 @@ describe('AhbTableComponent', () => {
       expect(scrolled).toHaveBeenCalledWith(expect.objectContaining({ element: c1 }));
     });
 
-    it('does not recount the hits when a condition text is expanded', async () => {
+    it('keeps the current hit, without scrolling, when a condition text is expanded', async () => {
       const fixture = await render();
       const table = fixture.point.componentInstance;
       table.nextResult();
-      const recounts = table['rowsRendered']();
+      const scrolled = jest.fn();
+      table.scrollToElement.subscribe(scrolled);
 
       table.toggleExpand(1);
       fixture.detectChanges();
       await fixture.whenStable();
 
-      expect(table['rowsRendered']()).toBe(recounts);
       expect(table.markIndex()).toBe(1);
+      expect(scrolled).not.toHaveBeenCalled();
     });
   });
 
@@ -304,7 +305,7 @@ describe('AhbTableComponent', () => {
     });
     afterEach(() => jest.useRealTimers());
 
-    const render = (linkedLine?: string, highlight = 'treffer') => {
+    const render = (linkedLine?: string, highlight = 'treffer', tableLines = lines) => {
       const scrolled: HTMLElement[] = [];
       const fixture = MockRender(
         `<app-ahb-table
@@ -315,7 +316,7 @@ describe('AhbTableComponent', () => {
           [linkedLine]="linkedLine"
           (scrollToElement)="scroll($event.element)" />`,
         {
-          lines,
+          lines: tableLines,
           highlight,
           linkedLine,
           scroll: (element: HTMLElement) => scrolled.push(element),
@@ -386,6 +387,59 @@ describe('AhbTableComponent', () => {
       expect(element.querySelector('tr[aria-current]')).toBeNull();
       expect(state()).toEqual([0, -1]);
       expect(next()).toEqual([2, 1]); // UNT, the first visible hit after the folded line
+    });
+
+    describe('with a hit in the folded conditions of a row above', () => {
+      // The search opens row 0: hits in the rows 0 (name), 0 (folded text), 2, 4 and 5.
+      const folded = lines.map((l, i) =>
+        i === 0 ? { ...l, conditions: '[1] eins[2] treffer versteckt' } : l
+      );
+      const foldAway = () => {
+        const view = render('SG2>CTA>', 'treffer', folded);
+        const toggle = () =>
+          view.element.querySelector<HTMLButtonElement>('.conditions-column button')!;
+        const fold = () => {
+          expect(toggle().textContent).toContain('weniger anzeigen');
+          toggle().click();
+          view.settle();
+        };
+        return { ...view, toggle, fold };
+      };
+
+      it.each([
+        ['next', 3],
+        ['previous', 2],
+      ] as const)('finds the %s hit from the linked line after "weniger"', (step, counter) => {
+        const view = foldAway();
+        view.fold();
+        // Folded for good: the search does not open the row again.
+        expect(view.toggle().textContent).toContain('mehr anzeigen');
+        expect(view.table.markElements()).toHaveLength(4);
+        expect(view.state()).toEqual([0, -1]);
+        expect(view[step]()).toEqual([counter, counter - 1]);
+      });
+
+      it('leaves a user on a hit further down where he is', () => {
+        const view = foldAway();
+        expect(view.next()).toEqual([4, 3]); // row 4
+        const current = view.table.markElements()[3];
+        view.scrolled.length = 0;
+        view.fold();
+        expect(view.state()).toEqual([3, 2]);
+        expect(view.table.markElements()[2]).toBe(current);
+        expect(view.scrolled).toEqual([]);
+      });
+
+      it('moves on to the next hit if the current one is folded away', () => {
+        const view = foldAway();
+        view.next();
+        view.previous(); // row 2
+        expect(view.previous()).toEqual([2, 1]); // the folded hit
+        view.fold();
+        expect(view.state()).toEqual([2, 1]); // row 2 again, now the second hit
+        expect(view.scrolled.at(-1)).toBe(view.table.markElements()[1]);
+        expect(view.table.markElements()[1].isConnected).toBe(true);
+      });
     });
 
     it('starts a new search term at the first hit, as without a link', () => {

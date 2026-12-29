@@ -519,10 +519,10 @@ export class AhbTableComponent implements OnDestroy {
   }
 
   /**
-   * Folding adds or removes rows and their search hits: once they are rendered, count the hits
-   * again. The current hit stays current (its index may have moved). If it was folded away, the
-   * next hit after it that is still visible becomes current, else the first, and is marked and
-   * scrolled to. Nothing to do without a search.
+   * Folding a group or a condition text adds or removes search hits: once that is rendered,
+   * count the hits again. The current hit stays current (its index may have moved). If it was
+   * folded away, the next hit after it that is still visible becomes current, else the first, and
+   * is marked and scrolled to. Nothing to do without a search.
    */
   private afterRowsChanged(): void {
     if (!this.highlight()) return;
@@ -568,12 +568,7 @@ export class AhbTableComponent implements OnDestroy {
       [index]: !currentState[index],
     };
     this.expandedRows.set(newState);
-
-    // If there's an active search, re-apply highlighting to show/hide matches
-    const highlight = this.highlight();
-    if (highlight) {
-      setTimeout(() => this.applyCurrentMark());
-    }
+    this.afterRowsChanged();
   }
 
   isExpanded(index: number): boolean {
