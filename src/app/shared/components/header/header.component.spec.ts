@@ -135,6 +135,100 @@ describe('HeaderComponent', () => {
     expect(component.isMobileMenuOpen()).toBe(false);
   });
 
+  describe('focus when the panel closes', () => {
+    const burgerOf = (root: HTMLElement) =>
+      root.querySelector('button[aria-controls="mobile-menu"]') as HTMLButtonElement;
+    const panelOf = (root: HTMLElement) => root.querySelector('#mobile-menu') as HTMLElement;
+
+    const open = () => {
+      const fixture = MockRender(HeaderComponent);
+      fixture.componentInstance.toggleMobileMenu();
+      fixture.detectChanges();
+      const root: HTMLElement = fixture.nativeElement;
+      return {
+        fixture,
+        burger: burgerOf(root),
+        panel: panelOf(root),
+        inPanel: panelOf(root).querySelector('.feature-switcher') as HTMLElement,
+      };
+    };
+
+    const navigate = (url: string) => routerEvents.next(new NavigationEnd(1, url, url));
+
+    it('moves from inside the panel to the burger button on a navigation', () => {
+      const { fixture, burger, inPanel } = open();
+      inPanel.focus();
+      const focus = jest.spyOn(burger, 'focus');
+
+      navigate('/ahb/FV2604/55169');
+      fixture.detectChanges();
+
+      expect(document.activeElement).toBe(burger);
+      expect(focus).toHaveBeenCalledWith({ preventScroll: true });
+    });
+
+    it('stays where the user has moved it outside the panel', () => {
+      const { fixture } = open();
+      const outside = document.body.appendChild(document.createElement('button'));
+      outside.focus();
+
+      navigate('/ahb/FV2604/55169');
+      fixture.detectChanges();
+
+      expect(fixture.componentInstance.isMobileMenuOpen()).toBe(false);
+      expect(document.activeElement).toBe(outside);
+      outside.remove();
+    });
+
+    it('keeps the panel open and the focus when only the search term changes', () => {
+      const { fixture, inPanel } = open();
+      navigate('/ahb/FV2604/55168?zeile=SG4');
+      fixture.componentInstance.toggleMobileMenu();
+      inPanel.focus();
+
+      for (const url of ['?query=M&zeile=SG4', '?query=Mu&zeile=SG4', '?zeile=SG4']) {
+        navigate('/ahb/FV2604/55168' + url);
+      }
+      fixture.detectChanges();
+
+      expect(fixture.componentInstance.isMobileMenuOpen()).toBe(true);
+      expect(document.activeElement).toBe(inPanel);
+    });
+
+    it('closes the panel when another query parameter changes', () => {
+      const { fixture } = open();
+      navigate('/compare/55001?fv-old=FV2504');
+      fixture.componentInstance.toggleMobileMenu();
+
+      navigate('/compare/55001?fv-old=FV2510');
+
+      expect(fixture.componentInstance.isMobileMenuOpen()).toBe(false);
+    });
+
+    it('stays in the page on Escape', () => {
+      const { fixture } = open();
+      const outside = document.body.appendChild(document.createElement('button'));
+      outside.focus();
+
+      document.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape' }));
+      fixture.detectChanges();
+
+      expect(fixture.componentInstance.isMobileMenuOpen()).toBe(false);
+      expect(document.activeElement).toBe(outside);
+      outside.remove();
+    });
+
+    it('makes the closed panel inert, so that Tab does not enter it', () => {
+      const { fixture, panel } = open();
+      expect(panel.hasAttribute('inert')).toBe(false);
+
+      fixture.componentInstance.toggleMobileMenu();
+      fixture.detectChanges();
+
+      expect(panel.hasAttribute('inert')).toBe(true);
+    });
+  });
+
   it('should render', () => {
     const fixture = MockRender(HeaderComponent);
     const html = ngMocks.formatHtml(fixture);

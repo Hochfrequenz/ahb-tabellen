@@ -81,10 +81,12 @@
 
   <!-- Mobile Menu - always rendered for smooth animations -->
   <div
+    #mobilePanel
     [@expandCollapse]="isMobileMenuOpen() ? 'open' : 'closed'"
     id="mobile-menu"
     class="lg:hidden bg-hf-grell-rose border-t border-hf-grell-rose shadow-sm"
     [attr.aria-hidden]="!isMobileMenuOpen()"
+    [attr.inert]="isMobileMenuOpen() ? null : ''"
     [style.pointer-events]="isMobileMenuOpen() ? 'auto' : 'none'">
     <div class="px-4 py-3 space-y-3">
       <!-- Mobile Feature Switcher -->
