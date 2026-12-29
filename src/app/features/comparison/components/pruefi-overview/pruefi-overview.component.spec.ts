@@ -575,11 +575,16 @@ describe('PruefiOverviewComponent', () => {
 
     it('says how many Prüfidentifikatoren stay visible because no role can be assigned', fakeAsync(() => {
       load();
-      expect(text()).not.toContain('bleiben sichtbar');
+      expect(text()).not.toContain('sichtbar');
 
       disable('MSB');
 
       expect(text()).toContain('1 Prüfidentifikator ohne Angabe zu diesen Rollen bleibt sichtbar.');
+
+      // the unclassified one is identical: hidden by its status toggle, so not counted
+      component.showIdentical.set(false);
+      fixture.detectChanges();
+      expect(text()).not.toContain('sichtbar');
     }));
 
     it('says so in a format with nothing left to show', fakeAsync(() => {

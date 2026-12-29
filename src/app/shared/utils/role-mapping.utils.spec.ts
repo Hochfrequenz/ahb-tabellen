@@ -36,6 +36,14 @@ describe('role-mapping.utils', () => {
       expect(getBaseRoleKey('MSBA (nur Gas)')).toBe('MSB');
     });
 
+    it('should map the grundzuständige Messstellenbetreiber to MSB', () => {
+      expect(getBaseRoleKey('gMSB')).toBe('MSB');
+    });
+
+    it('should ignore a qualifier only at the end', () => {
+      expect(getBaseRoleKey('NB (Gas)N')).toBeNull();
+    });
+
     it('should map the old and new Netzbetreiber of a switch to NB', () => {
       expect(getBaseRoleKey('NBA')).toBe('NB');
       expect(getBaseRoleKey('NBN')).toBe('NB');
@@ -44,7 +52,6 @@ describe('role-mapping.utils', () => {
     it('should not derive a role from a qualifier or a different abbreviation', () => {
       expect(getBaseRoleKey('BKV (des LF)')).toBeNull();
       expect(getBaseRoleKey('BKV (des anfNB)')).toBeNull();
-      expect(getBaseRoleKey('gMSB')).toBeNull();
       expect(getBaseRoleKey('anfNB')).toBeNull();
     });
 

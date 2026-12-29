@@ -11,7 +11,8 @@ export interface RoleGroup {
 export const ROLE_GROUPS: Record<string, RoleGroup> = {
   LF: { label: 'Lieferant', codes: ['LF', 'LFA', 'LFN'] },
   NB: { label: 'Netzbetreiber', codes: ['NB', 'NBA', 'NBN'] },
-  MSB: { label: 'Messstellenbetreiber', codes: ['MSB', 'MSBA', 'MSBN'] },
+  // gMSB = grundzuständiger MSB, as the AHB names the code (SG10 CAV, DE7111 = ZF0)
+  MSB: { label: 'Messstellenbetreiber', codes: ['MSB', 'MSBA', 'MSBN', 'gMSB'] },
   ESA: { label: 'Energieserviceanbieter', codes: ['ESA'] },
   ÜNB: { label: 'Übertragungsnetzbetreiber', codes: ['ÜNB'] },
 };
