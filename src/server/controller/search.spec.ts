@@ -106,11 +106,12 @@ describe('SearchController', () => {
           return res;
         }),
         send,
+        once: jest.fn(),
       } as unknown as Response;
 
       await searchController.export(mockReq as Request, res, mockNext);
 
-      expect(mockService.exportSearch).toHaveBeenCalledWith(searchBody);
+      expect(mockService.exportSearch).toHaveBeenCalledWith(searchBody, expect.any(AbortSignal));
       expect(headers).toEqual({
         'Content-Type': 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet',
         'Content-Disposition': 'attachment; filename=AHB-Suche.xlsx',
@@ -120,9 +121,30 @@ describe('SearchController', () => {
       expect(send).toHaveBeenCalledWith(content);
     });
 
+    it('tells the service when the client is gone, and answers nothing then', async () => {
+      let close!: () => void;
+      const res = {
+        once: jest.fn((_: string, listener: () => void) => (close = listener)),
+      } as unknown as Response;
+      mockService.exportSearch.mockImplementation(
+        (_, signal) =>
+          new Promise((_resolve, reject) =>
+            signal!.addEventListener('abort', () => reject(new Error('aborted')))
+          )
+      );
+
+      const done = searchController.export(mockReq as Request, res, mockNext);
+      expect(res.once).toHaveBeenCalledWith('close', expect.any(Function));
+      close();
+      await done;
+
+      expect(mockNext).not.toHaveBeenCalled();
+    });
+
     it('forwards service errors to next()', async () => {
       const error = new Error('Database error');
       mockService.exportSearch.mockRejectedValue(error);
+      mockRes.once = jest.fn();
 
       await searchController.export(mockReq as Request, mockRes as Response, mockNext);
 

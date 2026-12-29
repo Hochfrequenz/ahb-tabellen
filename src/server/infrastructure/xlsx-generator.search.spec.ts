@@ -71,6 +71,14 @@ describe('XlsxGeneratorService.generateSearchXlsx', () => {
     expect(rows(book.Sheets['Treffer'])[1][11]).toBe('kaputt');
   });
 
+  it('writes a line break of the database as one Excel knows', () => {
+    const book = read(
+      generator.generateSearchXlsx([{ ...item, line_ahb_status: 'M [268]\r\nS [166]' }], 1)
+    );
+
+    expect(rows(book.Sheets['Treffer'])[1][8]).toBe('M [268]\nS [166]');
+  });
+
   it('says on a first sheet of its own when hits are missing', () => {
     const book = read(generator.generateSearchXlsx([item, item], 57000));
 

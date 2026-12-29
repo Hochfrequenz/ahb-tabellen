@@ -18,8 +18,14 @@ export default class SearchController {
   }
 
   public async export(req: Request, res: Response, next: NextFunction): Promise<void> {
+    // 'close' also follows a sent response, when the abort no longer matters
+    const client = new AbortController();
+    res.once('close', () => client.abort());
     try {
-      const { content, total, exported } = await this.service.exportSearch(req.body || {});
+      const { content, total, exported } = await this.service.exportSearch(
+        req.body || {},
+        client.signal
+      );
       res
         .status(200)
         .setHeader(
@@ -31,7 +37,7 @@ export default class SearchController {
         .setHeader('X-Exported-Count', String(exported))
         .send(content);
     } catch (error) {
-      next(error);
+      if (!client.signal.aborted) next(error);
     }
   }
 }

@@ -7,9 +7,12 @@ import AHBRepository, {
   SearchResult,
 } from '../repository/ahb';
 import { XlsxGeneratorService } from '../infrastructure/xlsx-generator.service';
-import { ValidationError } from '../infrastructure/errors';
+import { BusyError, ValidationError } from '../infrastructure/errors';
 import { assertPruefi, resolveFormatVersion, parseFileType } from './validation';
 import { extractEbdKey } from './ebd';
+
+/** Exports that run or wait; further ones are turned away. */
+export const MAX_PENDING_EXPORTS = 4;
 
 /**
  * Transport-agnostic application logic for AHB retrieval and search.
@@ -25,6 +28,7 @@ export default class AhbService {
    * 100 MB, and the deployed container has 512 MB.
    */
   private static exportQueue: Promise<unknown> = Promise.resolve();
+  private static pendingExports = 0;
 
   private repository: AHBRepository;
 
@@ -73,18 +77,46 @@ export default class AhbService {
   /**
    * All hits of a search as XLSX, regardless of its page, up to {@link MAX_SEARCH_EXPORT_ROWS}.
    * `total` larger than `exported` means that hits are missing in the file.
+   *
+   * @param signal aborted when nobody waits for the file any more: a waiting export then does not
+   *   run and leaves its place, a running one skips the file.
+   * @throws {@link BusyError} with {@link MAX_PENDING_EXPORTS} exports running or waiting.
    */
   public async exportSearch(
-    payload: SearchPayload
+    payload: SearchPayload,
+    signal?: AbortSignal
   ): Promise<{ content: Buffer; total: number; exported: number }> {
     const search = this.validateSearch(payload);
+    const assertWanted = (): void => {
+      if (signal?.aborted) throw new Error('Export aborted');
+    };
+    assertWanted();
+    if (AhbService.pendingExports >= MAX_PENDING_EXPORTS) {
+      throw new BusyError('Too many exports at once, try again in a few seconds', 10);
+    }
+
+    AhbService.pendingExports++;
+    let holdsPlace = true;
+    const leave = (): void => {
+      if (holdsPlace) AhbService.pendingExports--;
+      holdsPlace = false;
+    };
+    let started = false;
+    const leaveIfWaiting = (): void => {
+      if (!started) leave();
+    };
+    signal?.addEventListener('abort', leaveIfWaiting);
+
     const result = AhbService.exportQueue.then(async () => {
+      assertWanted();
+      started = true;
       const { items, total } = await this.repository.searchAhbLines(search, MAX_SEARCH_EXPORT_ROWS);
+      assertWanted();
       const content = new XlsxGeneratorService().generateSearchXlsx(items, total);
       return { content, total, exported: items.length };
     });
     AhbService.exportQueue = result.catch(() => undefined);
-    return result;
+    return result.finally(leave);
   }
 
   private validateSearch(payload: SearchPayload): SearchPayload {

@@ -1,4 +1,5 @@
 import { Component, OnInit, OnDestroy, ChangeDetectionStrategy, inject } from '@angular/core';
+import { HttpErrorResponse } from '@angular/common/http';
 
 import { MatToolbarModule } from '@angular/material/toolbar';
 import { MatIconModule } from '@angular/material/icon';
@@ -152,8 +153,12 @@ export class SearchPageComponent implements OnInit, OnDestroy {
               'Grenzen Sie die Suche ein, um alle zu exportieren.';
           }
         },
-        error: () => {
-          this.exportError = 'Der Export ist fehlgeschlagen. Bitte versuchen Sie es erneut.';
+        error: (error: unknown) => {
+          this.exportError =
+            error instanceof HttpErrorResponse && error.status === 503
+              ? 'Der Server erstellt gerade andere Exporte. Bitte versuchen Sie es in einigen ' +
+                'Sekunden erneut.'
+              : 'Der Export ist fehlgeschlagen. Bitte versuchen Sie es erneut.';
         },
       });
   }

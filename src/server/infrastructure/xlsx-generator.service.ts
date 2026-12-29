@@ -51,7 +51,7 @@ export class XlsxGeneratorService {
   private searchCell(field: keyof SearchResultItem, value: string | null | undefined): string {
     if (!value) return '';
     if (field === 'data_element') return value.replace(/^D_/, '');
-    if (field !== 'direction') return value;
+    if (field !== 'direction') return value.replace(/\r\n/g, '\n'); // else `_x000d_`
     try {
       const directions: { sender: string; empfaenger: string }[] = JSON.parse(value);
       return directions.map(d => `${d.sender} → ${d.empfaenger}`).join('\n');

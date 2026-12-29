@@ -131,4 +131,31 @@ describe('SearchService', () => {
     });
     expect(received).toEqual([{ file, total: 30000, exported: 20000 }]);
   });
+
+  it.each<[string, (service: SearchService) => void, boolean]>([
+    ['the term', service => service.updateQuery('xyz'), true],
+    ['a filter', service => service.updateFilters({ format: { in: ['UTILMD'] } }), true],
+    ['the sorting', service => service.updateSort([]), true],
+    ['only the page', service => service.updatePage(2), false],
+    ['nothing', service => service.retry(), false],
+  ])('cancels a running export when %s changes: %#', (_, change, cancelled) => {
+    const response$ = new Subject<unknown>();
+    TestBed.configureTestingModule({
+      providers: [
+        {
+          provide: ApiSearchService,
+          useValue: { exportSearchAhbLines$Response: () => response$ },
+        },
+      ],
+    });
+    const service = TestBed.inject(SearchService);
+    let completed = false;
+    service.exportResults().subscribe({ complete: () => (completed = true) });
+    expect(response$.observed).toBe(true);
+
+    change(service);
+
+    expect(response$.observed).toBe(!cancelled);
+    expect(completed).toBe(cancelled);
+  });
 });

@@ -1,3 +1,4 @@
+import { HttpErrorResponse } from '@angular/common/http';
 import { BehaviorSubject, Subject } from 'rxjs';
 import { MockBuilder, MockRender, ngMocks } from 'ng-mocks';
 import { SearchPageComponent } from './search-page.component';
@@ -215,6 +216,32 @@ describe('SearchPageComponent', () => {
       response$ = new Subject<SearchExport>();
       button().click();
       fixture.detectChanges();
+      expect(text('error')).toBeUndefined();
+    });
+
+    it('says that the server is busy', () => {
+      const { fixture, button, text } = setup();
+
+      button().click();
+      response$.error(new HttpErrorResponse({ status: 503 }));
+      fixture.detectChanges();
+
+      expect(text('error')).toBe(
+        'Der Server erstellt gerade andere Exporte. Bitte versuchen Sie es in einigen Sekunden erneut.'
+      );
+      expect(inactive(button())).toBe(false);
+    });
+
+    it('works again at once when the export is cancelled, without a message', () => {
+      const { fixture, button, text } = setup();
+
+      button().click();
+      response$.complete();
+      fixture.detectChanges();
+
+      expect(inactive(button())).toBe(false);
+      expect(click).not.toHaveBeenCalled();
+      expect(text('cut')).toBeFalsy();
       expect(text('error')).toBeUndefined();
     });
 

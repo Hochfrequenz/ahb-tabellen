@@ -1,6 +1,7 @@
 import AhbService from './ahb.service';
 import AHBRepository, { FileType, MAX_SEARCH_EXPORT_ROWS } from '../repository/ahb';
-import { ValidationError } from '../infrastructure/errors';
+import { MAX_PENDING_EXPORTS } from './ahb.service';
+import { BusyError, ValidationError } from '../infrastructure/errors';
 
 describe('AhbService', () => {
   let service: AhbService;
@@ -169,6 +170,82 @@ describe('AhbService', () => {
       fail(new Error('broken'));
       await expect(first).rejects.toThrow('broken');
       await expect(second).resolves.toMatchObject({ total: 0 });
+    });
+
+    const empty = { items: [], total: 0, page: 1, pageSize: 25 };
+    /** A repository whose searches end only when the test says so. */
+    const openSearches = () => {
+      const open: ((value: typeof empty) => void)[] = [];
+      mockRepository.searchAhbLines.mockImplementation(
+        () => new Promise(resolve => open.push(resolve))
+      );
+      return open;
+    };
+    const tick = () => new Promise(resolve => setTimeout(resolve));
+    const drain = async (open: ((value: typeof empty) => void)[]) => {
+      await tick();
+      while (open.length) {
+        open.shift()!(empty);
+        await tick();
+      }
+    };
+
+    it('answers that it is busy instead of queueing without end', async () => {
+      const open = openSearches();
+      const accepted = Array.from({ length: MAX_PENDING_EXPORTS }, () =>
+        service.exportSearch(payload)
+      );
+
+      await expect(service.exportSearch(payload)).rejects.toThrow(BusyError);
+
+      await drain(open);
+      await Promise.all(accepted);
+      const again = service.exportSearch(payload);
+      await drain(open);
+      await expect(again).resolves.toMatchObject({ total: 0 });
+    });
+
+    it('does not run a waiting export whose client is gone and frees its place', async () => {
+      const open = openSearches();
+      const first = service.exportSearch(payload);
+      const gone = Array.from({ length: MAX_PENDING_EXPORTS - 1 }, () => new AbortController());
+      const aborted = gone.map(client =>
+        service.exportSearch(payload, client.signal).catch(() => 'aborted')
+      );
+      gone.forEach(client => client.abort());
+
+      const next = Array.from({ length: MAX_PENDING_EXPORTS - 1 }, () =>
+        service.exportSearch(payload)
+      );
+      await drain(open);
+
+      await Promise.all([first, ...next]);
+      expect(await Promise.all(aborted)).toEqual(gone.map(() => 'aborted'));
+      expect(mockRepository.searchAhbLines).toHaveBeenCalledTimes(MAX_PENDING_EXPORTS);
+    });
+
+    it('does not build the file for a client gone during the query', async () => {
+      const open = openSearches();
+      const client = new AbortController();
+      const result = service.exportSearch(payload, client.signal);
+      await tick();
+
+      client.abort();
+      open.shift()!(empty);
+
+      await expect(result).rejects.toThrow('aborted');
+      const next = service.exportSearch(payload);
+      await drain(open);
+      await expect(next).resolves.toMatchObject({ total: 0 });
+    });
+
+    it('does not queue an export whose client is already gone', async () => {
+      const client = new AbortController();
+      client.abort();
+
+      await expect(service.exportSearch(payload, client.signal)).rejects.toThrow('aborted');
+      await tick();
+      expect(mockRepository.searchAhbLines).not.toHaveBeenCalled();
     });
 
     it.each([

@@ -5,11 +5,13 @@ import {
   combineLatest,
   debounceTime,
   distinctUntilChanged,
+  filter,
   map,
   switchMap,
   tap,
   catchError,
   of,
+  takeUntil,
 } from 'rxjs';
 import { SearchService as ApiSearchService } from '../../../core/api/services/search.service';
 import {
@@ -114,10 +116,16 @@ export class SearchService {
     this.updateState({});
   }
 
-  /** All hits of the current search, not only the shown page. */
+  /**
+   * All hits of the current search, not only the shown page. A change of the term, the filters or
+   * the sorting cancels the request, and the result completes without a value.
+   */
   exportResults(): Observable<SearchExport> {
     const body = this.toRequest(this.stateSubject.value);
+    const hits = ({ q, filters, sort }: SearchState) => JSON.stringify([q, filters, sort]);
+    const exported = hits(this.stateSubject.value);
     return this.apiSearchService.exportSearchAhbLines$Response({ body }).pipe(
+      takeUntil(this.state$.pipe(filter(state => hits(state) !== exported))),
       map(response => ({
         file: response.body,
         total: Number(response.headers.get('X-Total-Count')),
