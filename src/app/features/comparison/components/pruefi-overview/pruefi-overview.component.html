@@ -48,20 +48,21 @@
           </button>
         }
       </div>
-      <p role="status" class="text-sm text-hf-weiches-schwarz">
-        @if (unclassifiedCount(); as count) {
-          <span class="block pt-2">
-            {{ count }}
-            {{
-              count === 1
-                ? 'Prüfidentifikator ohne Angabe zu diesen Rollen bleibt'
-                : 'Prüfidentifikatoren ohne Angabe zu diesen Rollen bleiben'
-            }}
-            sichtbar.
-          </span>
-        }
-      </p>
     </div>
+
+    <p role="status" class="text-sm text-hf-weiches-schwarz">
+      @if (unclassifiedCount(); as count) {
+        <span class="block pb-2">
+          {{ count }}
+          {{
+            count === 1
+              ? 'Prüfidentifikator ohne Angabe zu diesen Rollen bleibt'
+              : 'Prüfidentifikatoren ohne Angabe zu diesen Rollen bleiben'
+          }}
+          sichtbar.
+        </span>
+      }
+    </p>
 
     <mat-accordion multi>
       @for (group of formatGroups(); track group.format) {
