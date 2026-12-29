@@ -278,6 +278,152 @@ describe('AhbTableComponent', () => {
     });
   });
 
+  describe('search from a linked line', () => {
+    // Hits for "treffer" in the rows 0, 2, 4 and 5; rows 2 and 3 belong to one group.
+    const rows: [string, string, string][] = [
+      ['UNH>', 'segment', 'treffer'],
+      ['SG2>', 'segment_group', ''],
+      ['SG2>NAD>', 'segment', 'treffer'],
+      ['SG2>CTA>', 'segment', 'einzig'],
+      ['UNT>', 'segment', 'treffer'],
+      ['UNZ>', 'segment', 'treffer'],
+    ];
+    const lines: Ahb['lines'] = rows.map(([id_path, line_type, name], index) => ({
+      ...line,
+      guid: id_path,
+      index,
+      id_path,
+      line_type,
+      name,
+      section_name: '',
+    }));
+
+    beforeEach(async () => {
+      await MockBuilder(AhbTableComponent).keep(HighlightDirective);
+      jest.useFakeTimers();
+    });
+    afterEach(() => jest.useRealTimers());
+
+    const render = (linkedLine?: string, highlight = 'treffer') => {
+      const scrolled: HTMLElement[] = [];
+      const fixture = MockRender(
+        `<app-ahb-table
+          [lines]="lines"
+          formatVersion="FV2610"
+          pruefi="13002"
+          [highlight]="highlight"
+          [linkedLine]="linkedLine"
+          (scrollToElement)="scroll($event.element)" />`,
+        {
+          lines,
+          highlight,
+          linkedLine,
+          scroll: (element: HTMLElement) => scrolled.push(element),
+        }
+      );
+      const settle = () => {
+        fixture.detectChanges();
+        jest.advanceTimersByTime(10);
+        fixture.detectChanges();
+      };
+      settle();
+      const table: AhbTableComponent = ngMocks.find('app-ahb-table').componentInstance;
+      const element: HTMLElement = ngMocks.find('app-ahb-table').nativeElement;
+      // What the counter shows, and the hit marked as the current one (-1: none).
+      const state = () => [
+        table.markIndex() + 1,
+        table.markElements().findIndex(m => m.classList.contains('bg-orange-500')),
+      ];
+      const next = () => (table.nextResult(), settle(), state());
+      const previous = () => (table.previousResult(), settle(), state());
+      const set = (inputs: { linkedLine?: string; highlight?: string }) => {
+        Object.assign(fixture.componentInstance, inputs);
+        settle();
+      };
+      return { table, element, scrolled, settle, state, next, previous, set };
+    };
+
+    // linked line, hit reached by the first "next"
+    it.each([
+      ['on a hit', 'SG2>NAD>', 3],
+      ['between two hits', 'SG2>CTA>', 3],
+      ['before the first hit', 'SG2>', 2],
+      ['on the last hit', 'UNZ>', 1],
+      ['on the first hit', 'UNH>', 2],
+      ['missing in the table', 'NOPE>', 1],
+    ])('starts at a linked line %s', (_, linked, next) => {
+      const first = render(linked);
+      expect(first.state()).toEqual([0, -1]);
+      expect(first.next()).toEqual([next, next - 1]);
+      expect(first.scrolled.at(-1)).toBe(first.table.markElements()[next - 1]);
+      ngMocks.flushTestBed();
+    });
+
+    it.each([
+      ['on a hit', 'SG2>NAD>', 1],
+      ['between two hits', 'SG2>CTA>', 2],
+      ['before the first hit', 'SG2>', 1],
+      ['on the last hit', 'UNZ>', 3],
+      ['on the first hit', 'UNH>', 4],
+      ['missing in the table', 'NOPE>', 4],
+    ])('goes back from a linked line %s', (_, linked, previous) => {
+      const table = render(linked);
+      expect(table.previous()).toEqual([previous, previous - 1]);
+    });
+
+    it('steps and wraps around as usual after the first jump', () => {
+      const { next, previous } = render('SG2>CTA>');
+      expect(next()).toEqual([3, 2]);
+      expect(next()).toEqual([4, 3]);
+      expect(next()).toEqual([1, 0]);
+      expect(previous()).toEqual([4, 3]);
+    });
+
+    it('takes the place of a folded linked line, not of the top', () => {
+      const { element, settle, state, next } = render('SG2>CTA>');
+      element.querySelector<HTMLButtonElement>('button[aria-label^="Einklappen"]')!.click();
+      settle();
+      expect(element.querySelector('tr[aria-current]')).toBeNull();
+      expect(state()).toEqual([0, -1]);
+      expect(next()).toEqual([2, 1]); // UNT, the first visible hit after the folded line
+    });
+
+    it('starts a new search term at the first hit, as without a link', () => {
+      const { set, state } = render('SG2>CTA>');
+      set({ highlight: 'treff' });
+      expect(state()).toEqual([1, 0]);
+    });
+
+    it('starts at the new place when another line is linked', () => {
+      const { set, state, next } = render('SG2>CTA>');
+      next();
+      set({ linkedLine: 'UNT>' });
+      expect(state()).toEqual([0, -1]);
+      expect(next()).toEqual([4, 3]);
+    });
+
+    it.each(['UNH>', 'SG2>CTA>', 'UNZ>'])('reaches the only hit from %s', linked => {
+      const { next, previous } = render(linked, 'einzig');
+      expect(next()).toEqual([1, 0]);
+      expect(next()).toEqual([1, 0]);
+      expect(previous()).toEqual([1, 0]);
+    });
+
+    it('does nothing without a hit', () => {
+      const { next, previous, scrolled } = render('UNT>', 'nirgends');
+      scrolled.length = 0;
+      next();
+      previous();
+      expect(scrolled).toEqual([]);
+    });
+
+    it('starts at the first hit without a linked line', () => {
+      const { state, next } = render();
+      expect(state()).toEqual([1, 0]);
+      expect(next()).toEqual([2, 1]);
+    });
+  });
+
   describe('keys in the conditions column', () => {
     const withConditions = async (conditions: string, pruefi = '55001', highlight?: string) => {
       // Drop the mocks of the outer beforeEach: the real RouterLink and HighlightDirective are the point.
@@ -476,7 +622,8 @@ describe('AhbTableComponent', () => {
       expect(rows()[1].querySelector('mark')).not.toBeNull();
       expect(scrolled.map(s => s.element)).toEqual([rows()[2]]);
       table.nextResult();
-      expect(scrolled[1].element).toBe(rows()[2].querySelector('mark'));
+      // Nothing after the linked line: round to the first hit.
+      expect(scrolled[1].element).toBe(rows()[1].querySelector('mark'));
     });
 
     it('keeps the linked line below the sticky table header', () => {
