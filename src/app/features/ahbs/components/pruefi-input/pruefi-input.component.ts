@@ -47,6 +47,9 @@ const matchesSearchTerm = (value: string, searchTerm: string): boolean => {
   return new RegExp(`^${pattern}`).test(value);
 };
 
+// same naming as #1226, which makes all ids of this field unique
+let nextId = 0;
+
 @Component({
   selector: 'app-pruefi-input',
   standalone: true,
@@ -67,11 +70,11 @@ const matchesSearchTerm = (value: string, searchTerm: string): boolean => {
 export class PruefiInputComponent implements ControlValueAccessor {
   private readonly prufidentifikatorenService = inject(PrufidentifikatorenService);
 
-  private static instances = 0;
   /** A retry counts for every failed field of that Formatversion. */
   private static readonly retries = new Subject<string>();
-  /** Unique, because the header renders the field twice (desktop and phone). */
-  readonly listId = `pruefi-list-${PruefiInputComponent.instances++}`;
+  /** Unique per instance: the header renders its form twice, desktop and mobile. */
+  private readonly instance = nextId++;
+  readonly listId = `pruefi-list-${this.instance}`;
 
   formatVersion = input.required<string | null>();
 
