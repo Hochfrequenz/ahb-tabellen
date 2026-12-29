@@ -173,6 +173,14 @@ body {
     inset 0 -3px 0 #25141d;
 }
 
+/* Forced colours drop box shadows; a border in a system colour keeps the frame. */
+@media (forced-colors: active) {
+  .ahb-linked-row > td {
+    border-top: 5px solid Highlight;
+    border-bottom: 5px solid Highlight;
+  }
+}
+
 .ahb-linked-row .ahb-line-link {
   opacity: 1;
   font-weight: 700;

@@ -2,6 +2,7 @@ import {
   Component,
   ElementRef,
   Injector,
+  NgZone,
   OnDestroy,
   afterNextRender,
   computed,
@@ -141,6 +142,11 @@ export class AhbTableComponent implements OnDestroy {
   private copyTimeout?: ReturnType<typeof setTimeout>;
   /** The search term the linked page was opened with: its hits are marked but not scrolled to. */
   private searchTermAtLink: string | undefined;
+  /** The linked line the table last went to, and whether the user has acted since. */
+  private scrolledTo: string | undefined;
+  private userActed = false;
+  private stopWatchingUser = new AbortController();
+  private readonly zone = inject(NgZone);
 
   // max. string length of 'Bedingung/Hinweis' entries
   readonly COLLAPSE_LENGTH = 80;
@@ -206,17 +212,52 @@ export class AhbTableComponent implements OnDestroy {
       this.hasMig();
       if (!linked) return;
       untracked(() => {
+        // A rerun for the same line (the MIG column arrived) must not take the user back to it.
+        if (linked !== this.scrolledTo) this.watchForUserAction();
+        else if (this.userActed) return;
+        this.scrolledTo = linked;
         this.searchTermAtLink = this.highlight();
         if (row < 0) return;
         this.focusedRow.set(undefined);
         this.collapsedGroups.set(new Set());
-        afterNextRender(() => this.scrollToLinkedLine(), { injector: this.injector });
+        afterNextRender(
+          () => {
+            this.scrollToLinkedLine();
+            // A web font that arrives later changes the row heights.
+            void document.fonts?.ready.then(() => {
+              if (!this.userActed) this.scrollToLinkedLine();
+            });
+          },
+          { injector: this.injector }
+        );
       });
     });
   }
 
   ngOnDestroy(): void {
+    this.userActed = true; // nothing left to scroll
+    this.stopWatchingUser.abort();
     clearTimeout(this.copyTimeout);
+  }
+
+  /** Scrolling, clicking or typing anywhere on the page. `scroll` would include our own. */
+  private watchForUserAction(): void {
+    this.userActed = false;
+    this.stopWatchingUser.abort();
+    const watch = (this.stopWatchingUser = new AbortController());
+    const acted = () => {
+      this.userActed = true;
+      watch.abort();
+    };
+    this.zone.runOutsideAngular(() => {
+      for (const type of ['wheel', 'touchstart', 'pointerdown', 'mousedown', 'keydown']) {
+        document.addEventListener(type, acted, {
+          capture: true,
+          passive: true,
+          signal: watch.signal,
+        });
+      }
+    });
   }
 
   private scrollToLinkedLine(): void {
@@ -254,7 +295,8 @@ export class AhbTableComponent implements OnDestroy {
       Home: 0,
       End: controls.length - 1,
     }[event.key];
-    if (next === undefined) return;
+    const modified = event.altKey || event.ctrlKey || event.metaKey || event.shiftKey;
+    if (next === undefined || modified) return;
     event.preventDefault();
     controls[next]?.focus();
   }

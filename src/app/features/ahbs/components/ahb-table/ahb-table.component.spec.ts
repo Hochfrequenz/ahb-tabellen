@@ -355,7 +355,7 @@ describe('AhbTableComponent', () => {
 
     // Bound in a template, so that nothing emitted during the first rendering is missed.
     const render = (inputs: { linkedLine?: string; highlight?: string } = {}) => {
-      const scrolled: { element: HTMLElement }[] = [];
+      const scrolled: { element: HTMLElement; offsetY: number }[] = [];
       const fixture = MockRender(
         `<app-ahb-table
           [lines]="lines"
@@ -363,12 +363,14 @@ describe('AhbTableComponent', () => {
           pruefi="13002"
           [highlight]="highlight"
           [linkedLine]="linkedLine"
+          [migLinks]="migLinks"
           (scrollToElement)="scroll($event)" />`,
         {
           lines,
           highlight: inputs.highlight,
           linkedLine: inputs.linkedLine,
-          scroll: (event: { element: HTMLElement }) => scrolled.push(event),
+          migLinks: null as AhbMigLinks | null,
+          scroll: (event: { element: HTMLElement; offsetY: number }) => scrolled.push(event),
         }
       );
       const host = ngMocks.find('app-ahb-table');
@@ -475,6 +477,68 @@ describe('AhbTableComponent', () => {
       expect(scrolled.map(s => s.element)).toEqual([rows()[2]]);
       table.nextResult();
       expect(scrolled[1].element).toBe(rows()[2].querySelector('mark'));
+    });
+
+    it('keeps the linked line below the sticky table header', () => {
+      const height = jest
+        .spyOn(HTMLTableSectionElement.prototype, 'getBoundingClientRect')
+        .mockReturnValue({ height: 56 } as DOMRect);
+      const { fixture, scrolled } = render({ linkedLine: 'SG2+MS>' });
+      settle(fixture);
+      expect(scrolled.map(s => s.offsetY)).toEqual([64]);
+      height.mockRestore();
+    });
+
+    // The MIG column arrives after the lines and changes the row heights.
+    const addMigColumn = (fixture: ReturnType<typeof render>['fixture']) => {
+      (fixture.componentInstance as unknown as { migLinks: AhbMigLinks }).migLinks = migLinks;
+      settle(fixture);
+    };
+
+    it('scrolls to the linked line again when the MIG column arrives', () => {
+      const { fixture, scrolled } = render({ linkedLine: 'SG2+MS>' });
+      settle(fixture);
+      addMigColumn(fixture);
+      expect(scrolled).toHaveLength(2);
+    });
+
+    it.each(['wheel', 'touchstart', 'pointerdown', 'mousedown', 'keydown'])(
+      'does not scroll back once the user has acted (%s)',
+      type => {
+        const { fixture, scrolled } = render({ linkedLine: 'SG2+MS>' });
+        settle(fixture);
+        document.body.dispatchEvent(new Event(type, { bubbles: true }));
+        addMigColumn(fixture);
+        expect(scrolled).toHaveLength(1);
+      }
+    );
+
+    it.each([false, true])(
+      'scrolls again when a late web font has arrived, unless the user has acted (%s)',
+      async acted => {
+        let arrive = () => {};
+        const ready = new Promise<void>(resolve => (arrive = resolve));
+        Object.defineProperty(document, 'fonts', { value: { ready }, configurable: true });
+        const { fixture, scrolled } = render({ linkedLine: 'SG2+MS>' });
+        settle(fixture);
+        if (acted) document.body.dispatchEvent(new Event('wheel'));
+        arrive();
+        await ready;
+        expect(scrolled).toHaveLength(acted ? 1 : 2);
+        delete (document as { fonts?: unknown }).fonts;
+      }
+    );
+
+    it('leaves the arrow keys alone while a modifier is held', () => {
+      const { fixture, buttons, element } = render();
+      document.body.append(element);
+      settle(fixture);
+      buttons()[0].focus();
+      buttons()[0].dispatchEvent(
+        new KeyboardEvent('keydown', { key: 'ArrowDown', shiftKey: true, bubbles: true })
+      );
+      expect(document.activeElement).toBe(buttons()[0]);
+      element.remove();
     });
 
     it('leaves the table at the top for a line that does not exist', () => {
