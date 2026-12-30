@@ -52,7 +52,7 @@
     "@mdi/font": "^7.4.47",
     "@modelcontextprotocol/sdk": "^1.32.3",
     "cors": "^2.8.6",
-    "diff": "^9.0.0",
+    "diff": "^10.0.1",
     "dotenv": "^18.0.10",
     "express": "^5.3.0",
     "express-oauth2-jwt-bearer": "^1.11.0",
