@@ -1,4 +1,8 @@
-import { resolveAuthIsDevelopment, resolveEntraIsConfigured } from './msal.tokens';
+import {
+  computeAuthIsDevelopment,
+  resolveAuthIsDevelopment,
+  resolveEntraIsConfigured,
+} from './msal.tokens';
 
 describe('resolveAuthIsDevelopment', () => {
   it('is false in production (real providers)', () => {
@@ -77,5 +81,23 @@ describe('resolveEntraIsConfigured', () => {
 
   it('treats whitespace as empty rather than as a value', () => {
     expect(resolveEntraIsConfigured({ ...REAL, entraClientId: '   ' })).toBe(false);
+  });
+});
+
+describe('computeAuthIsDevelopment', () => {
+  it('does not throw when the browser blocks localStorage (page must still render)', () => {
+    const original = Object.getOwnPropertyDescriptor(window, 'localStorage');
+    Object.defineProperty(window, 'localStorage', {
+      configurable: true,
+      get() {
+        throw new DOMException('denied', 'SecurityError');
+      },
+    });
+    try {
+      expect(() => computeAuthIsDevelopment()).not.toThrow();
+    } finally {
+      if (original) Object.defineProperty(window, 'localStorage', original);
+      else delete (window as unknown as Record<string, unknown>)['localStorage'];
+    }
   });
 });

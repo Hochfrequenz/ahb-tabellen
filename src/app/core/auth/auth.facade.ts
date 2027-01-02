@@ -164,9 +164,9 @@ export class AuthFacade {
     if (this.isDevelopment) {
       return;
     }
-    safeStorageSet(localStorage, ACTIVE_PROVIDER_KEY, provider);
+    safeStorageSet('local', ACTIVE_PROVIDER_KEY, provider);
     // An explicit sign-in is a fresh start: allow 401-triggered re-authentication again.
-    safeStorageRemove(sessionStorage, UNAUTHORIZED_REAUTH_GAVE_UP_KEY);
+    safeStorageRemove('session', UNAUTHORIZED_REAUTH_GAVE_UP_KEY);
 
     // safeInternalTarget collapses anything unsafe (and anything absent) to '/', which is also
     // the app root — i.e. "no particular destination", so there is nothing worth carrying.
@@ -176,15 +176,15 @@ export class AuthFacade {
     if (provider === 'auth0') {
       // Auth0 restores its own target from appState. Clear the Microsoft key so a target stashed
       // by an abandoned Microsoft attempt can't leak into this session's callback.
-      safeStorageRemove(sessionStorage, POST_LOGIN_TARGET_KEY);
+      safeStorageRemove('session', POST_LOGIN_TARGET_KEY);
       this.auth0.loginWithRedirect(resolved ? { appState: { target: resolved } } : undefined);
     } else {
       // MSAL's redirect response carries no app-level state, so the target rides in sessionStorage
       // and is re-validated by the callback route before it navigates.
       if (resolved) {
-        safeStorageSet(sessionStorage, POST_LOGIN_TARGET_KEY, resolved);
+        safeStorageSet('session', POST_LOGIN_TARGET_KEY, resolved);
       } else {
-        safeStorageRemove(sessionStorage, POST_LOGIN_TARGET_KEY);
+        safeStorageRemove('session', POST_LOGIN_TARGET_KEY);
       }
       void this.msal.loginRedirect({ scopes: environment.entraScopes });
     }
@@ -194,7 +194,7 @@ export class AuthFacade {
     if (this.isDevelopment) {
       return;
     }
-    safeStorageRemove(localStorage, ACTIVE_PROVIDER_KEY);
+    safeStorageRemove('local', ACTIVE_PROVIDER_KEY);
     // Derive the effective provider from the live MSAL session rather than the persisted hint:
     // a cached Microsoft account keeps `isAuthenticated$` true, so it must drive logout even when
     // the key is missing or stale (otherwise the user gets stuck in a "can't log out" loop).
@@ -243,7 +243,7 @@ export class AuthFacade {
           return audience
             ? this.auth0.getAccessTokenSilently({ authorizationParams: { audience } }).pipe(
                 map(token => {
-                  safeStorageRemove(sessionStorage, REAUTH_AT_KEY);
+                  safeStorageRemove('session', REAUTH_AT_KEY);
                   return token ?? null;
                 }),
                 catchError((error: unknown) =>
@@ -288,7 +288,7 @@ export class AuthFacade {
   private async acquireMsalToken(account: AccountInfo, scope: string): Promise<string> {
     try {
       const result = await this.msal.acquireTokenSilent({ scopes: [scope], account });
-      safeStorageRemove(sessionStorage, REAUTH_AT_KEY);
+      safeStorageRemove('session', REAUTH_AT_KEY);
       return result.accessToken;
     } catch (error) {
       if (!(error instanceof InteractionRequiredAuthError)) {
@@ -342,17 +342,17 @@ export class AuthFacade {
     const refuse = (): Promise<never> => Promise.reject(REAUTH_REFUSED);
 
     const loopKey = reason === 'token' ? REAUTH_AT_KEY : UNAUTHORIZED_REAUTH_AT_KEY;
-    const lastAt = Number(safeStorageGet(sessionStorage, loopKey));
+    const lastAt = Number(safeStorageGet('session', loopKey));
     const sinceLast = Number.isFinite(lastAt) && lastAt > 0 ? Date.now() - lastAt : Infinity;
     if (reason === 'token' && sinceLast < REAUTH_LOOP_WINDOW_MS) {
       return refuse();
     }
     if (reason === 'unauthorized') {
-      if (safeStorageGet(sessionStorage, UNAUTHORIZED_REAUTH_GAVE_UP_KEY)) {
+      if (safeStorageGet('session', UNAUTHORIZED_REAUTH_GAVE_UP_KEY)) {
         return refuse();
       }
       if (sinceLast < UNAUTHORIZED_INEFFECTIVE_WINDOW_MS) {
-        safeStorageSet(sessionStorage, UNAUTHORIZED_REAUTH_GAVE_UP_KEY, String(Date.now()));
+        safeStorageSet('session', UNAUTHORIZED_REAUTH_GAVE_UP_KEY, String(Date.now()));
         console.error(
           '[auth] The API rejected the token again right after signing in again. Not redirecting ' +
             'again in this tab session; check that APP_AUTH0_AUDIENCE / APP_ENTRA_API_SCOPE match ' +
@@ -373,9 +373,9 @@ export class AuthFacade {
       // MSAL carries no app state across the redirect; the callback route restores the target.
       // Mirror login(): never leave a stale target behind when there is nothing to carry.
       if (target !== '/') {
-        safeStorageSet(sessionStorage, POST_LOGIN_TARGET_KEY, target);
+        safeStorageSet('session', POST_LOGIN_TARGET_KEY, target);
       } else {
-        safeStorageRemove(sessionStorage, POST_LOGIN_TARGET_KEY);
+        safeStorageRemove('session', POST_LOGIN_TARGET_KEY);
       }
       redirect = () => this.msal.acquireTokenRedirect({ scopes: [scope], account });
     } else if (user.provider === 'auth0') {
@@ -395,12 +395,12 @@ export class AuthFacade {
       return refuse();
     }
 
-    safeStorageSet(sessionStorage, loopKey, String(Date.now()));
+    safeStorageSet('session', loopKey, String(Date.now()));
     return redirect().then(
       () => new Promise<never>(() => undefined),
       (error: unknown) => {
         // No redirect happened, so it must not count against the loop guard.
-        safeStorageRemove(sessionStorage, loopKey);
+        safeStorageRemove('session', loopKey);
         console.error('[auth] Redirect to sign in again failed:', error);
         throw error;
       }
@@ -473,7 +473,7 @@ export class AuthFacade {
 
     if (microsoftUser && auth0Resolved) {
       // Both signed in (unusual): let the persisted hint break the tie, defaulting to Microsoft.
-      return safeStorageGet(localStorage, ACTIVE_PROVIDER_KEY) === 'auth0'
+      return safeStorageGet('local', ACTIVE_PROVIDER_KEY) === 'auth0'
         ? auth0Resolved
         : microsoftUser;
     }

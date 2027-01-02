@@ -26,8 +26,8 @@ export class MsalCallbackComponent implements OnInit {
     await this.facade.initializeMsal();
     // sessionStorage is mutable, so re-validate the target here (not only where it was stored)
     // before navigating, to avoid an open-redirect/invalid-route navigation.
-    const target = safeInternalTarget(safeStorageGet(sessionStorage, POST_LOGIN_TARGET_KEY));
-    safeStorageRemove(sessionStorage, POST_LOGIN_TARGET_KEY);
+    const target = safeInternalTarget(safeStorageGet('session', POST_LOGIN_TARGET_KEY));
+    safeStorageRemove('session', POST_LOGIN_TARGET_KEY);
     await this.router.navigateByUrl(target);
   }
 }
