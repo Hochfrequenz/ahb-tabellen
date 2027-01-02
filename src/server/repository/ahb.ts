@@ -5,7 +5,6 @@ import { AhbLine, Anwendungshandbuch, Kommunikationsrichtung } from '../entities
 import { XlsxGeneratorService } from '../infrastructure/xlsx-generator.service';
 import { SelectQueryBuilder } from 'typeorm';
 import RichtungRepository from './richtung';
-import { isMigViewEnabled } from '../infrastructure/app-config';
 
 export enum FileType {
   CSV = 'csv',
@@ -79,11 +78,7 @@ export default class AHBRepository {
   private xlsxGenerator: XlsxGeneratorService;
   private richtungRepository: RichtungRepository;
 
-  /**
-   * @param includeIdPaths Whether AHB lines carry their `id_path`. Only the MIG view uses it
-   *   (segment group brackets), and it is large for big AHBs, so it is sent only with that on.
-   */
-  constructor(private readonly includeIdPaths: boolean = isMigViewEnabled()) {
+  constructor() {
     this.xlsxGenerator = new XlsxGeneratorService();
     this.richtungRepository = new RichtungRepository();
   }
@@ -404,13 +399,16 @@ export default class AHBRepository {
 
     return { items, total, page, pageSize };
   }
-  // Retrieve a single AHB from either database (JSON) or generate XLSX on the fly
+  // Retrieve a single AHB from either database (JSON) or generate XLSX / CSV on the fly
   public async get(pruefi: string, formatVersion: string, type: FileType): Promise<Ahb | Buffer> {
     if (type === FileType.JSON) {
       return this.getCompleteAhbFromDatabase(pruefi, formatVersion);
     } else if (type === FileType.XLSX) {
       const ahb = await this.getCompleteAhbFromDatabase(pruefi, formatVersion);
       return this.xlsxGenerator.generateXlsx(ahb);
+    } else if (type === FileType.CSV) {
+      const ahb = await this.getCompleteAhbFromDatabase(pruefi, formatVersion);
+      return this.xlsxGenerator.generateCsv(ahb);
     } else {
       throw new Error('Unsupported file type');
     }
@@ -440,7 +438,7 @@ export default class AHBRepository {
         ? line.data_element.substring(2)
         : line.data_element || '',
       guid: line.id,
-      ...(this.includeIdPaths ? { id_path: line.id_path ?? null } : {}),
+      id_path: line.id_path ?? null,
       index: 0, // This will need to be calculated based on sort_path if needed
       name: isSectionLine ? '' : line.line_name || '',
       section_name: isSectionLine ? line.line_name || '' : '',

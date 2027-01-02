@@ -73,6 +73,43 @@ describe('ComparisonTableComponent', () => {
     });
   });
 
+  describe('AHB version and publication date', () => {
+    const headers = (meta: object): string[] => {
+      fixture.componentRef.setInput('formatVersionOld', 'FV2604');
+      fixture.componentRef.setInput('formatVersionNew', 'FV2610');
+      fixture.componentRef.setInput('meta', meta);
+      fixture.detectChanges();
+      const cells: HTMLElement[] = Array.from(
+        fixture.nativeElement.querySelectorAll('thead tr:first-child th')
+      );
+      return [cells[0], cells[2]].map(c => c.textContent!.replace(/\s+/g, ' ').trim());
+    };
+
+    it('shows them next to the format version, like the AHB page does', () => {
+      expect(
+        headers({
+          versionsnummer_old: '2.1',
+          veroeffentlichungsdatum_old: '2026-06-29',
+          versionsnummer_new: '1.1a und 1.0f',
+          veroeffentlichungsdatum_new: '2026-11-19',
+        })
+      ).toEqual([
+        'Alte Version (FV2604) Version: 2.1 · Publikationsdatum: 29.06.2026',
+        'Neue Version (FV2610) Version: 1.1a und 1.0f · Publikationsdatum: 19.11.2026',
+      ]);
+    });
+
+    it('leaves out what is missing', () => {
+      expect(
+        headers({ versionsnummer_old: '2.1', veroeffentlichungsdatum_new: '2026-11-19' })
+      ).toEqual([
+        'Alte Version (FV2604) Version: 2.1',
+        'Neue Version (FV2610) Publikationsdatum: 19.11.2026',
+      ]);
+      expect(headers({})).toEqual(['Alte Version (FV2604)', 'Neue Version (FV2610)']);
+    });
+  });
+
   describe('layout', () => {
     it('gives the table a minimum width below lg so it scrolls instead of squeezing', () => {
       fixture.componentRef.setInput('lines', [makeLine()]);

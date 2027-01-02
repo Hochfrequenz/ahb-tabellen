@@ -10,19 +10,23 @@ export interface RoleGroup {
  */
 export const ROLE_GROUPS: Record<string, RoleGroup> = {
   LF: { label: 'Lieferant', codes: ['LF', 'LFA', 'LFN'] },
-  NB: { label: 'Netzbetreiber', codes: ['NB'] },
-  MSB: { label: 'Messstellenbetreiber', codes: ['MSB', 'MSBA', 'MSBN'] },
+  NB: { label: 'Netzbetreiber', codes: ['NB', 'NBA', 'NBN'] },
+  // gMSB = grundzuständiger MSB, as the AHB names the code (SG10 CAV, DE7111 = ZF0)
+  MSB: { label: 'Messstellenbetreiber', codes: ['MSB', 'MSBA', 'MSBN', 'gMSB'] },
   ESA: { label: 'Energieserviceanbieter', codes: ['ESA'] },
-  ÜNB: { label: 'Übertragungsnetzbetreiber', codes: ['ÜNB', 'ÜNB (Strom)'] },
+  ÜNB: { label: 'Übertragungsnetzbetreiber', codes: ['ÜNB'] },
 };
 
 /**
  * Get the base role key (e.g. 'LF') for a raw role code (e.g. 'LFA').
+ * The source often qualifies a role ("NB (Strom)", "NB [Verteiler]", "NB Gas"): the qualifier
+ * does not change the role, so it is ignored.
  * Returns null for codes that don't belong to any known role group.
  */
 export function getBaseRoleKey(code: string): string | null {
+  const role = code.replace(/\s*(\([^()]*\)|\[[^\]]*\]| Gas| Strom)$/, '');
   for (const [key, group] of Object.entries(ROLE_GROUPS)) {
-    if (group.codes.includes(code)) {
+    if (group.codes.includes(role)) {
       return key;
     }
   }

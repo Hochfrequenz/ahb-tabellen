@@ -96,6 +96,15 @@ export class XlsxGeneratorService {
     return XLSX.write(workbook, { type: 'buffer', bookType: 'xlsx' });
   }
 
+  /**
+   * Same rows as the XLSX. Semicolon separated UTF-8 with BOM, so that a German Excel opens it
+   * with columns and umlauts intact.
+   */
+  public generateCsv(ahb: Ahb): Buffer {
+    const sheet = XLSX.utils.aoa_to_sheet(this.prepareMainSheetData(ahb));
+    return Buffer.from('\uFEFF' + XLSX.utils.sheet_to_csv(sheet, { FS: ';' }), 'utf8');
+  }
+
   private prepareMainSheetData(ahb: Ahb): string[][] {
     // Header row
     const headers = [

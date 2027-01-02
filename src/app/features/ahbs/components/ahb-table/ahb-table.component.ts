@@ -2,21 +2,26 @@ import {
   Component,
   ElementRef,
   Injector,
+  NgZone,
+  OnDestroy,
   afterNextRender,
   computed,
   effect,
   input,
   output,
   signal,
+  untracked,
   viewChild,
   inject,
   ChangeDetectionStrategy,
 } from '@angular/core';
 import { Ahb, AhbMigLink, AhbMigLinks } from '../../../../core/api';
-import { HighlightPipe, HighlightResult } from '../../../../shared/pipes/highlight.pipe';
+import {
+  HighlightDirective,
+  highlightPattern,
+} from '../../../../shared/directives/highlight.directive';
 import { environment } from '../../../../environments/environment';
 import { IconLinkComponent } from '../../../../shared/components/icon-link/icon-link.component';
-import { DomSanitizer } from '@angular/platform-browser';
 import { RouterLink } from '@angular/router';
 import { getFormatFromPruefi } from '../../../../shared/utils/pruefi-format.utils';
 import { ConditionTextPart, splitConditionKeys } from '../../../../shared/utils/condition-keys';
@@ -31,11 +36,11 @@ interface ExpandedState {
 @Component({
   selector: 'app-ahb-table',
   standalone: true,
-  imports: [HighlightPipe, IconLinkComponent, MigElementDetailsComponent, RouterLink],
+  imports: [HighlightDirective, IconLinkComponent, MigElementDetailsComponent, RouterLink],
   changeDetection: ChangeDetectionStrategy.Eager,
   templateUrl: './ahb-table.component.html',
 })
-export class AhbTableComponent {
+export class AhbTableComponent implements OnDestroy {
   private readonly elementRef = inject(ElementRef);
 
   header = viewChild<ElementRef>('header');
@@ -46,8 +51,10 @@ export class AhbTableComponent {
   pruefi = input.required<string>();
   /** MIG element of each line; null hides the MIG column (feature off or no MIG data). */
   migLinks = input<AhbMigLinks | null>(null);
+  /** `id_path` of the line the page was linked to (`?zeile=`). */
+  linkedLine = input<string | undefined>();
 
-  scrollToElement = output<{ element: HTMLElement; offsetY: number }>();
+  scrollToElement = output<{ element: HTMLElement; offsetY: number; behavior?: ScrollBehavior }>();
 
   private highlightSignal = computed(() => this.highlight());
   markIndex = signal(0);
@@ -99,6 +106,48 @@ export class AhbTableComponent {
   /** Lines whose MIG details are open, by guid. */
   readonly openMig = signal<ReadonlySet<string>>(new Set());
 
+  /** Row of the linked line; -1 without one. */
+  readonly linkedRow = computed(() => {
+    const linked = this.linkedLine();
+    return linked ? this.lines().findIndex(l => l.id_path === linked) : -1;
+  });
+  /** Accessible names of the link controls, by row; computed once, not per change detection. */
+  readonly lineLinkLabels = computed(() =>
+    this.lines().map((line, row) => {
+      const what = [
+        line.segment_group_key,
+        line.segment_code,
+        line.data_element,
+        line.value_pool_entry,
+      ]
+        .filter(Boolean)
+        .join(' ');
+      const label = `Link zu Zeile ${row + 1} kopieren${what ? `: ${what}` : ''}`;
+      return row === this.linkedRow() ? `Verlinkte Zeile. ${label}` : label;
+    })
+  );
+  /** Row whose link control last had the focus. */
+  readonly focusedRow = signal<number | undefined>(undefined);
+  /**
+   * The only row whose link control is in the tab order, so that the table adds one Tab stop and
+   * not one per line. Folded away, it moves up to the nearest visible row.
+   */
+  readonly tabRow = computed(() => {
+    let row = this.focusedRow() ?? Math.max(this.linkedRow(), 0);
+    while (row > 0 && this.hiddenRows().has(row)) row--;
+    return row;
+  });
+  /** Outcome of the last "copy link", shown for a moment. */
+  readonly copyState = signal<{ row: number; copied: boolean } | null>(null);
+  private copyTimeout?: ReturnType<typeof setTimeout>;
+  /** The search term the linked page was opened with: its hits are marked but not scrolled to. */
+  private searchTermAtLink: string | undefined;
+  /** The linked line the table last went to, and whether the user has acted since. */
+  private scrolledTo: string | undefined;
+  private userActed = false;
+  private stopWatchingUser = new AbortController();
+  private readonly zone = inject(NgZone);
+
   // max. string length of 'Bedingung/Hinweis' entries
   readonly COLLAPSE_LENGTH = 80;
 
@@ -131,31 +180,136 @@ export class AhbTableComponent {
     return Array.from(nativeElement.querySelectorAll('mark'));
   });
 
-  private readonly domSanitizer = inject(DomSanitizer);
-
   constructor() {
     // Watch for highlight changes to reset the index and auto-expand rows
     effect(() => {
       const highlight = this.highlight();
       const lastHighlight = this.lastHighlightText();
 
+      if (highlight !== this.searchTermAtLink) {
+        this.searchTermAtLink = undefined;
+      }
+
       // Only run auto-expansion when the highlight text actually changes
       if (highlight && highlight !== lastHighlight) {
         this.lastHighlightText.set(highlight);
         // A new search must find its matches in collapsed groups too.
         this.collapsedGroups.set(new Set());
-        this.markIndex.set(0);
+        this.markIndex.set(this.startIndex());
         this.autoExpandRowsWithMatches(highlight);
         setTimeout(() => this.applyCurrentMark());
       } else if (highlight && highlight === lastHighlight) {
         // If highlight text is the same, just reset index and apply current mark
-        this.markIndex.set(0);
+        this.markIndex.set(this.startIndex());
         setTimeout(() => this.applyCurrentMark());
+      }
+    });
+
+    // Bring the linked line into view, once it and the columns that change its height are there.
+    effect(() => {
+      const linked = this.linkedLine();
+      const row = this.linkedRow();
+      this.hasMig();
+      if (!linked) return;
+      untracked(() => {
+        // A rerun for the same line (the MIG column arrived) must not take the user back to it.
+        const newLink = linked !== this.scrolledTo;
+        if (newLink) this.watchForUserAction();
+        else if (this.userActed) return;
+        this.scrolledTo = linked;
+        this.searchTermAtLink = this.highlight();
+        if (newLink) {
+          this.markIndex.set(this.startIndex());
+          this.elementRef.nativeElement
+            .querySelector('mark.bg-orange-500')
+            ?.classList.remove('bg-orange-500');
+        }
+        if (row < 0) return;
+        this.focusedRow.set(undefined);
+        this.collapsedGroups.set(new Set());
+        afterNextRender(
+          () => {
+            this.scrollToLinkedLine();
+            // A web font that arrives later changes the row heights.
+            void document.fonts?.ready.then(() => {
+              if (!this.userActed) this.scrollToLinkedLine();
+            });
+          },
+          { injector: this.injector }
+        );
+      });
+    });
+  }
+
+  ngOnDestroy(): void {
+    this.userActed = true; // nothing left to scroll
+    this.stopWatchingUser.abort();
+    clearTimeout(this.copyTimeout);
+  }
+
+  /** Scrolling, clicking or typing anywhere on the page. `scroll` would include our own. */
+  private watchForUserAction(): void {
+    this.userActed = false;
+    this.stopWatchingUser.abort();
+    const watch = (this.stopWatchingUser = new AbortController());
+    const acted = () => {
+      this.userActed = true;
+      watch.abort();
+    };
+    this.zone.runOutsideAngular(() => {
+      for (const type of ['wheel', 'touchstart', 'pointerdown', 'mousedown', 'keydown']) {
+        document.addEventListener(type, acted, {
+          capture: true,
+          passive: true,
+          signal: watch.signal,
+        });
       }
     });
   }
 
+  private scrollToLinkedLine(): void {
+    const element = this.elementRef.nativeElement.querySelector('tr[aria-current]');
+    if (!element) return;
+    const headerHeight = this.header()?.nativeElement.getBoundingClientRect().height ?? 0;
+    this.scrollToElement.emit({ element, offsetY: headerHeight + 8, behavior: 'auto' });
+  }
+
+  copyLineLink(row: number, idPath: string): void {
+    const url = new URL(window.location.href);
+    url.searchParams.set('zeile', idPath);
+    const show = (copied: boolean) => {
+      clearTimeout(this.copyTimeout);
+      this.copyState.set({ row, copied });
+      this.copyTimeout = setTimeout(() => this.copyState.set(null), 3000);
+    };
+    // No clipboard API outside a secure context.
+    const written = navigator.clipboard?.writeText(url.href) ?? Promise.reject();
+    written.then(
+      () => show(true),
+      () => show(false)
+    );
+  }
+
+  /** Arrow keys, Home and End move between the link controls of the visible lines. */
+  onLineLinkKeydown(event: KeyboardEvent): void {
+    const controls: HTMLElement[] = Array.from(
+      this.elementRef.nativeElement.querySelectorAll('[data-line-link]')
+    );
+    const current = controls.indexOf(event.target as HTMLElement);
+    const next = {
+      ArrowUp: current - 1,
+      ArrowDown: current + 1,
+      Home: 0,
+      End: controls.length - 1,
+    }[event.key];
+    const modified = event.altKey || event.ctrlKey || event.metaKey || event.shiftKey;
+    if (next === undefined || modified) return;
+    event.preventDefault();
+    controls[next]?.focus();
+  }
+
   resetMarkIndex() {
+    this.searchTermAtLink = undefined;
     this.markIndex.set(0);
     this.applyCurrentMark();
   }
@@ -165,28 +319,45 @@ export class AhbTableComponent {
   }
 
   nextResult() {
-    const markElements = this.markElements();
-    if (markElements.length === 0) return;
+    this.searchTermAtLink = undefined;
+    const marks = this.markElements();
+    if (marks.length === 0) return;
 
-    const nextIndex = (this.markIndex() + 1) % markElements.length;
-    this.markIndex.set(nextIndex);
+    const index = this.markIndex();
+    const nextIndex =
+      index < 0 ? marks.filter(mark => this.rowOf(mark) <= this.linkedRow()).length : index + 1;
+    this.markIndex.set(nextIndex % marks.length);
     this.applyCurrentMark();
   }
 
   previousResult() {
-    const markElements = this.markElements();
-    if (markElements.length === 0) return;
+    this.searchTermAtLink = undefined;
+    const marks = this.markElements();
+    if (marks.length === 0) return;
 
-    const previousIndex = (this.markIndex() - 1 + markElements.length) % markElements.length;
-    this.markIndex.set(previousIndex);
+    const index = this.markIndex();
+    const after = index < 0 ? marks.filter(m => this.rowOf(m) < this.linkedRow()).length : index;
+    this.markIndex.set((after - 1 + marks.length) % marks.length);
     this.applyCurrentMark();
+  }
+
+  /**
+   * -1, on no hit, for the search term of a linked page: the user stands on the linked line, and
+   * the first step goes to the hit after or before it (without that line: the first or last).
+   */
+  private startIndex(): number {
+    return this.searchTermAtLink ? -1 : 0;
+  }
+
+  private rowOf(mark: HTMLElement): number {
+    return Number(mark.closest('tr[data-row]')?.getAttribute('data-row'));
   }
 
   private applyCurrentMark() {
     const markElements = this.markElements();
     const currentIndex = this.markIndex();
 
-    if (markElements.length === 0 || currentIndex >= markElements.length) {
+    if (currentIndex < 0 || currentIndex >= markElements.length) {
       return;
     }
 
@@ -196,7 +367,7 @@ export class AhbTableComponent {
     currentElement.classList.add('bg-orange-500');
 
     // Notify parent component to scroll to this element
-    if (currentElement) {
+    if (currentElement && this.highlight() !== this.searchTermAtLink) {
       const headerHeight = this.header()?.nativeElement.getBoundingClientRect().height ?? 0;
       this.scrollToElement.emit({
         element: currentElement,
@@ -338,6 +509,7 @@ export class AhbTableComponent {
   }
 
   toggleGroup(idPath: string): void {
+    this.searchTermAtLink = undefined;
     const collapsed = new Set(this.collapsedGroups());
     if (!collapsed.delete(idPath)) {
       collapsed.add(idPath);
@@ -347,10 +519,10 @@ export class AhbTableComponent {
   }
 
   /**
-   * Folding adds or removes rows and their search hits: once they are rendered, count the hits
-   * again. The current hit stays current (its index may have moved). If it was folded away, the
-   * next hit after it that is still visible becomes current, else the first, and is marked and
-   * scrolled to. Nothing to do without a search.
+   * Folding a group or a condition text adds or removes search hits: once that is rendered,
+   * count the hits again. The current hit stays current (its index may have moved). If it was
+   * folded away, the next hit after it that is still visible becomes current, else the first, and
+   * is marked and scrolled to. Nothing to do without a search.
    */
   private afterRowsChanged(): void {
     if (!this.highlight()) return;
@@ -389,18 +561,14 @@ export class AhbTableComponent {
   }
 
   toggleExpand(index: number) {
+    this.searchTermAtLink = undefined;
     const currentState = this.expandedRows();
     const newState = {
       ...currentState,
       [index]: !currentState[index],
     };
     this.expandedRows.set(newState);
-
-    // If there's an active search, re-apply highlighting to show/hide matches
-    const highlight = this.highlight();
-    if (highlight) {
-      setTimeout(() => this.applyCurrentMark());
-    }
+    this.afterRowsChanged();
   }
 
   isExpanded(index: number): boolean {
@@ -429,28 +597,18 @@ export class AhbTableComponent {
    * Auto-expands rows that have search matches in their collapsed content
    */
   private autoExpandRowsWithMatches(highlightText: string): void {
-    const lines = this.lines();
+    const pattern = highlightPattern(highlightText);
     const currentExpandedState = this.expandedRows();
     const newExpandedState = { ...currentExpandedState };
 
-    lines.forEach((line, index) => {
-      if (line.conditions && this.shouldShowToggle(line.conditions)) {
-        const displayedText = this.getDisplayText(line.conditions, index);
-        const isCurrentlyExpanded = this.isExpanded(index);
-
-        // Check if there's a match in the full text but not in the displayed text
-        const highlightResult = this.getEnhancedHighlightResult(
-          displayedText,
-          highlightText,
-          line.conditions,
-          isCurrentlyExpanded
-        );
-
-        // Only auto-expand if there's a match in the collapsed content
-        // and the row is not already expanded
-        if (highlightResult.needsExpansion && !isCurrentlyExpanded) {
-          newExpandedState[index] = true;
-        }
+    this.lines().forEach((line, index) => {
+      if (!line.conditions || this.isExpanded(index) || !this.shouldShowToggle(line.conditions)) {
+        return;
+      }
+      // Only a match in the collapsed content, none in the displayed text, expands the row.
+      const displayedText = this.getDisplayText(line.conditions, index);
+      if (displayedText.search(pattern) === -1 && line.conditions.search(pattern) !== -1) {
+        newExpandedState[index] = true;
       }
     });
 
@@ -458,23 +616,5 @@ export class AhbTableComponent {
     if (JSON.stringify(currentExpandedState) !== JSON.stringify(newExpandedState)) {
       this.expandedRows.set(newExpandedState);
     }
-  }
-
-  /**
-   * Gets enhanced highlight result for conditions column
-   */
-  getEnhancedHighlightResult(
-    displayedText: string,
-    highlightText: string,
-    fullText: string,
-    isExpanded: boolean
-  ): HighlightResult {
-    const highlightPipe = new HighlightPipe(this.domSanitizer);
-    return highlightPipe.transform(
-      displayedText,
-      highlightText,
-      fullText,
-      isExpanded
-    ) as HighlightResult;
   }
 }
