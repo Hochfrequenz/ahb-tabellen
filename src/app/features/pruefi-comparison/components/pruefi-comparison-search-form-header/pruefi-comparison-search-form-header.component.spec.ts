@@ -13,7 +13,7 @@ describe('PruefiComparisonSearchFormHeaderComponent: late responses (issue #1165
   const navigate = jest.fn();
 
   const typePruefi = (index: 0 | 1, value: string) => {
-    const input = fixture.nativeElement.querySelectorAll('#pruefi-input')[index];
+    const input = fixture.nativeElement.querySelectorAll('app-pruefi-input input')[index];
     input.value = value;
     input.dispatchEvent(new Event('input'));
     fixture.detectChanges();
@@ -118,5 +118,20 @@ describe('PruefiComparisonSearchFormHeaderComponent: layout (issue #1206)', () =
     expect(separator.textContent?.trim()).toBe('↔');
     expect(separator.className).toMatch(/\bhidden\b/);
     expect(separator.className).toMatch(/\blg:inline\b/);
+  });
+
+  it('gives the selects of two instances different ids, each with its label (issue #1212)', () => {
+    const other = TestBed.createComponent(PruefiComparisonSearchFormHeaderComponent);
+    other.detectChanges();
+
+    const ids = [fixture, other].map(instance => {
+      const element: HTMLElement = instance.nativeElement;
+      const select = element.querySelector('select') as HTMLSelectElement;
+      expect(select.parentElement?.querySelector('label')?.htmlFor).toBe(select.id);
+      return select.id;
+    });
+
+    expect(ids).not.toContain('');
+    expect(ids[0]).not.toBe(ids[1]);
   });
 });

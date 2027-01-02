@@ -35,6 +35,8 @@ const matchesSearchTerm = (value: string, searchTerm: string): boolean => {
   return new RegExp(`^${pattern}`).test(value);
 };
 
+let nextId = 0;
+
 @Component({
   selector: 'app-pruefi-input',
   standalone: true,
@@ -53,6 +55,11 @@ export class PruefiInputComponent implements ControlValueAccessor {
   private readonly prufidentifikatorenService = inject(PrufidentifikatorenService);
 
   formatVersion = input.required<string | null>();
+
+  /** Unique per instance: the header renders its form twice, desktop and mobile. */
+  private readonly instance = nextId++;
+  readonly inputId = `pruefi-input-${this.instance}`;
+  readonly listId = `pruefi-list-${this.instance}`;
 
   control = new FormControl<string>('');
   private searchTerm$ = new BehaviorSubject<string>('');

@@ -27,6 +27,7 @@ import {
   conditionKeyKind,
   splitConditionKeys,
 } from '../../../../shared/utils/condition-keys';
+import { RetryFocusTargetDirective } from '../../../../shared/directives/retry-focus-target.directive';
 
 /** Prüfidentifikatoren per page; the API allows up to 100. */
 export const PAGE_SIZE = 20;
@@ -43,6 +44,8 @@ interface Request {
   page: number;
   /** A page change of the result shown: that stays in place while the next page loads. */
   paging: boolean;
+  /** Where the focus waits for the answer, if "Erneut versuchen" asked. */
+  retryTarget?: HTMLElement;
 }
 
 type State =
@@ -53,7 +56,14 @@ type State =
 @Component({
   selector: 'app-bedingung-page',
   standalone: true,
-  imports: [FormsModule, NgTemplateOutlet, MatPaginatorModule, RouterLink, HeaderComponent],
+  imports: [
+    RetryFocusTargetDirective,
+    FormsModule,
+    NgTemplateOutlet,
+    MatPaginatorModule,
+    RouterLink,
+    HeaderComponent,
+  ],
   templateUrl: './bedingung-page.component.html',
   changeDetection: ChangeDetectionStrategy.OnPush,
 })
@@ -98,6 +108,7 @@ export class BedingungPageComponent {
   private readonly requests = new Subject<Request>();
   /** Whether the request whose answer is handled now was a page change. */
   private requestWasPaging = false;
+  private retryTarget?: HTMLElement;
   private scope = '';
 
   constructor() {
@@ -107,6 +118,7 @@ export class BedingungPageComponent {
           this.pageError.set(null);
           this.filterError.set(null);
           this.requestWasPaging = req.paging;
+          this.retryTarget = req.retryTarget;
           if (req.paging) this.pageLoading.set(true);
           else this.state.set({ kind: 'loading' });
           return this.service
@@ -166,11 +178,14 @@ export class BedingungPageComponent {
           // The paginator moved itself on the click; the binding alone sees no change.
           const paginator = this.paginator();
           if (paginator) paginator.pageIndex = shown.page - 1;
-          setTimeout(() =>
+          const retryTarget = this.retryTarget;
+          setTimeout(() => {
+            // After a retry the focus waits on its target; anywhere else, the reader has moved on.
+            if (retryTarget && document.activeElement !== retryTarget) return;
             (
               document.querySelector('[data-testid=page-error] button') as HTMLElement | null
-            )?.focus()
-          );
+            )?.focus();
+          });
           return;
         }
         this.toggled.set(new Set());
@@ -210,7 +225,7 @@ export class BedingungPageComponent {
       });
   }
 
-  private load(paging = false): void {
+  private load(paging = false, retryTarget?: HTMLElement): void {
     this.requests.next({
       formatVersion: this.formatVersionParam(),
       format: this.formatParam(),
@@ -218,6 +233,7 @@ export class BedingungPageComponent {
       pruefi: this.pruefiFilter(),
       page: this.page(),
       paging,
+      retryTarget,
     });
   }
 
@@ -238,14 +254,16 @@ export class BedingungPageComponent {
     return { message: 'Die Verwendung der Bedingung konnte nicht geladen werden.', value: '' };
   }
 
-  retry(): void {
+  /** The button disappears: `focusTarget` stays and keeps the keyboard user's place. */
+  retry(focusTarget: HTMLElement): void {
+    focusTarget.focus({ preventScroll: true });
     const failed = this.pageError();
     if (failed) {
       this.page.set(failed.page);
-      this.load(true);
+      this.load(true, focusTarget);
       return;
     }
-    this.load();
+    this.load(false, focusTarget);
   }
 
   applyFilter(): void {

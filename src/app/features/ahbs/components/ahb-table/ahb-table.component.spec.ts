@@ -2,7 +2,7 @@ import { AhbTableComponent } from './ahb-table.component';
 import { MockBuilder, MockRender, ngMocks } from 'ng-mocks';
 import { TestBed } from '@angular/core/testing';
 import { provideRouter } from '@angular/router';
-import { HighlightPipe } from '../../../../shared/pipes/highlight.pipe';
+import { HighlightDirective } from '../../../../shared/directives/highlight.directive';
 import { environment } from '../../../../environments/environment';
 import { Ahb, AhbMigLinks } from '../../../../core/api';
 import { MigElementDetailsComponent } from '../../../mig/components/mig-element-details/mig-element-details.component';
@@ -60,7 +60,7 @@ describe('AhbTableComponent', () => {
   ])(
     'links the EBD only if the EBD app has the format version (%s)',
     async (formatVersion, href) => {
-      await MockBuilder(AhbTableComponent).keep(HighlightPipe);
+      await MockBuilder(AhbTableComponent).keep(HighlightDirective);
       MockRender(AhbTableComponent, {
         lines: [{ ...line, value_pool_entry: 'E_0401', ebd_key: 'E_0401' }],
         formatVersion,
@@ -182,7 +182,7 @@ describe('AhbTableComponent', () => {
   });
 
   describe('search hits and folding', () => {
-    beforeEach(() => MockBuilder(AhbTableComponent).keep(HighlightPipe));
+    beforeEach(() => MockBuilder(AhbTableComponent).keep(HighlightDirective));
 
     // guid, line type, id_path, text
     const rows: [string, string, string, string][] = [
@@ -280,7 +280,7 @@ describe('AhbTableComponent', () => {
 
   describe('keys in the conditions column', () => {
     const withConditions = async (conditions: string, pruefi = '55001', highlight?: string) => {
-      // Drop the mocks of the outer beforeEach: the real RouterLink and HighlightPipe are the point.
+      // Drop the mocks of the outer beforeEach: the real RouterLink and HighlightDirective are the point.
       TestBed.resetTestingModule();
       TestBed.configureTestingModule({ providers: [provideRouter([])] });
       const fixture = TestBed.createComponent(AhbTableComponent);
@@ -328,6 +328,16 @@ describe('AhbTableComponent', () => {
       expect(cell.querySelectorAll('a')).toHaveLength(0);
       expect(cell.textContent).toContain('[931] Text');
     });
+
+    it.each([undefined, 'img'])(
+      'shows markup in a text as text, never as elements (search: %s)',
+      async term => {
+        const text = 'Text <img src=x onerror=alert(1)> <b>fett</b> &lt;';
+        const cell = await withConditions(`[931] ${text}`, '55001', term);
+        expect(cell.querySelector('img, b')).toBeNull();
+        expect(cell.textContent).toContain(text);
+      }
+    );
 
     it('highlights inside the link and in the plain parts', async () => {
       const cell = await withConditions('[931] Format [932]', '55001', '931|Format');
