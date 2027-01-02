@@ -74,6 +74,7 @@ export class PruefiInputComponent implements ControlValueAccessor {
   private static readonly retries = new Subject<string>();
   /** Unique per instance: the header renders its form twice, desktop and mobile. */
   private readonly instance = nextId++;
+  readonly inputId = `pruefi-input-${this.instance}`;
   readonly listId = `pruefi-list-${this.instance}`;
 
   formatVersion = input.required<string | null>();

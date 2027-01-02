@@ -2,7 +2,7 @@
   <div class="flex flex-col items-start mt-2 w-full">
     <input
       #pruefiInput
-      id="pruefi-input"
+      [id]="inputId"
       class="rounded-lg border-2 border-white bg-hf-pastell-rose py-[10.5px] px-2 focus:outline-0 w-full"
       type="text"
       [attr.list]="listId"
@@ -11,7 +11,7 @@
       placeholder="z.B. 11001 oder Änderung*TR"
       maxlength="50" />
     <label
-      for="pruefi-input"
+      [for]="inputId"
       class="ml-3 -mt-14 text-xs inline-block max-w-[calc(100%-0.75rem)] truncate text-slate-500 text-[12px] bg-white px-1">
       Prüfidentifikator / Beschreibung
     </label>

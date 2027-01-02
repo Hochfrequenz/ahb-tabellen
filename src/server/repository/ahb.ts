@@ -5,7 +5,6 @@ import { AhbLine, Anwendungshandbuch, Kommunikationsrichtung } from '../entities
 import { XlsxGeneratorService } from '../infrastructure/xlsx-generator.service';
 import { SelectQueryBuilder } from 'typeorm';
 import RichtungRepository from './richtung';
-import { isMigViewEnabled } from '../infrastructure/app-config';
 
 export enum FileType {
   CSV = 'csv',
@@ -42,6 +41,9 @@ export interface SearchFilterCondition {
 /** Largest page the search returns; a larger `pageSize` is capped to it by the repository. */
 export const MAX_SEARCH_PAGE_SIZE = 200;
 
+/** Most hits an export of the search writes; see {@link AHBRepository.searchAhbLines}. */
+export const MAX_SEARCH_EXPORT_ROWS = 20000;
+
 export interface SearchPayload {
   page: number;
   pageSize: number;
@@ -76,16 +78,15 @@ export default class AHBRepository {
   private xlsxGenerator: XlsxGeneratorService;
   private richtungRepository: RichtungRepository;
 
-  /**
-   * @param includeIdPaths Whether AHB lines carry their `id_path`. Only the MIG view uses it
-   *   (segment group brackets), and it is large for big AHBs, so it is sent only with that on.
-   */
-  constructor(private readonly includeIdPaths: boolean = isMigViewEnabled()) {
+  constructor() {
     this.xlsxGenerator = new XlsxGeneratorService();
     this.richtungRepository = new RichtungRepository();
   }
 
-  public async searchAhbLines(payload: SearchPayload): Promise<SearchResult> {
+  /**
+   * @param exportLimit Return the first `exportLimit` hits instead of the page of the payload.
+   */
+  public async searchAhbLines(payload: SearchPayload, exportLimit?: number): Promise<SearchResult> {
     if (!AppDataSource.isInitialized) {
       await AppDataSource.initialize();
     }
@@ -353,7 +354,8 @@ export default class AHBRepository {
     // Pagination
     const pageSize = Math.min(Math.max(payload.pageSize || 25, 1), MAX_SEARCH_PAGE_SIZE);
     const page = Math.max(payload.page || 1, 1);
-    qb.skip((page - 1) * pageSize).take(pageSize);
+    if (exportLimit) qb.limit(exportLimit);
+    else qb.skip((page - 1) * pageSize).take(pageSize);
 
     interface AhbRawRow {
       format_version: string;
@@ -397,13 +399,16 @@ export default class AHBRepository {
 
     return { items, total, page, pageSize };
   }
-  // Retrieve a single AHB from either database (JSON) or generate XLSX on the fly
+  // Retrieve a single AHB from either database (JSON) or generate XLSX / CSV on the fly
   public async get(pruefi: string, formatVersion: string, type: FileType): Promise<Ahb | Buffer> {
     if (type === FileType.JSON) {
       return this.getCompleteAhbFromDatabase(pruefi, formatVersion);
     } else if (type === FileType.XLSX) {
       const ahb = await this.getCompleteAhbFromDatabase(pruefi, formatVersion);
       return this.xlsxGenerator.generateXlsx(ahb);
+    } else if (type === FileType.CSV) {
+      const ahb = await this.getCompleteAhbFromDatabase(pruefi, formatVersion);
+      return this.xlsxGenerator.generateCsv(ahb);
     } else {
       throw new Error('Unsupported file type');
     }
@@ -433,7 +438,7 @@ export default class AHBRepository {
         ? line.data_element.substring(2)
         : line.data_element || '',
       guid: line.id,
-      ...(this.includeIdPaths ? { id_path: line.id_path ?? null } : {}),
+      id_path: line.id_path ?? null,
       index: 0, // This will need to be calculated based on sort_path if needed
       name: isSectionLine ? '' : line.line_name || '',
       section_name: isSectionLine ? line.line_name || '' : '',

@@ -466,7 +466,9 @@ describe('ComparisonSearchFormHeaderComponent', () => {
 
   describe('late responses (issue #1165)', () => {
     const typePruefi = (value: string) => {
-      const input = fixture.nativeElement.querySelector('#pruefi-input') as HTMLInputElement;
+      const input = fixture.nativeElement.querySelector(
+        'app-pruefi-input input'
+      ) as HTMLInputElement;
       input.value = value;
       input.dispatchEvent(new Event('input'));
       fixture.detectChanges();
@@ -570,6 +572,26 @@ describe('ComparisonSearchFormHeaderComponent', () => {
       response$.complete();
 
       expect(mockRouter.navigate).not.toHaveBeenCalled();
+    });
+  });
+
+  describe('ids (issue #1212)', () => {
+    it('gives the selects of two instances different ids, each with its label', () => {
+      const other = TestBed.createComponent(ComparisonSearchFormHeaderComponent);
+      fixture.detectChanges();
+      other.detectChanges();
+
+      const ids = [fixture, other].flatMap(instance => {
+        const element: HTMLElement = instance.nativeElement;
+        return Array.from(element.querySelectorAll('select')).map(select => {
+          expect(select.parentElement?.querySelector('label')?.htmlFor).toBe(select.id);
+          return select.id;
+        });
+      });
+
+      expect(ids).toHaveLength(4);
+      expect(new Set(ids).size).toBe(4);
+      expect(ids).not.toContain('');
     });
   });
 });

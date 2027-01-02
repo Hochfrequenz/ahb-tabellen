@@ -1,9 +1,18 @@
 import { EdifactFormatVersion } from '@hochfrequenz/efoli';
 import { Ahb } from '../../app/core/api/models';
-import AHBRepository, { FileType, SearchPayload, SearchResult } from '../repository/ahb';
-import { ValidationError } from '../infrastructure/errors';
+import AHBRepository, {
+  FileType,
+  MAX_SEARCH_EXPORT_ROWS,
+  SearchPayload,
+  SearchResult,
+} from '../repository/ahb';
+import { XlsxGeneratorService } from '../infrastructure/xlsx-generator.service';
+import { BusyError, ValidationError } from '../infrastructure/errors';
 import { assertPruefi, resolveFormatVersion, parseFileType } from './validation';
 import { extractEbdKey } from './ebd';
+
+/** Exports that run or wait; further ones are turned away. */
+export const MAX_PENDING_EXPORTS = 4;
 
 /**
  * Transport-agnostic application logic for AHB retrieval and search.
@@ -14,6 +23,13 @@ import { extractEbdKey } from './ebd';
  * serialization and protocol-specific concerns (headers, content types, ...).
  */
 export default class AhbService {
+  /**
+   * Exports run one at a time, across all instances: the rows and the workbook of one take about
+   * 100 MB, and the deployed container has 512 MB.
+   */
+  private static exportQueue: Promise<unknown> = Promise.resolve();
+  private static pendingExports = 0;
+
   private repository: AHBRepository;
 
   constructor(repository?: AHBRepository) {
@@ -55,6 +71,55 @@ export default class AhbService {
    * delegating to the repository.
    */
   public async searchAhbLines(payload: SearchPayload): Promise<SearchResult> {
+    return this.repository.searchAhbLines(this.validateSearch(payload));
+  }
+
+  /**
+   * All hits of a search as XLSX, regardless of its page, up to {@link MAX_SEARCH_EXPORT_ROWS}.
+   * `total` larger than `exported` means that hits are missing in the file.
+   *
+   * @param signal aborted when nobody waits for the file any more: a waiting export then does not
+   *   run and leaves its place, a running one skips the file.
+   * @throws {@link BusyError} with {@link MAX_PENDING_EXPORTS} exports running or waiting.
+   */
+  public async exportSearch(
+    payload: SearchPayload,
+    signal?: AbortSignal
+  ): Promise<{ content: Buffer; total: number; exported: number }> {
+    const search = this.validateSearch(payload);
+    const assertWanted = (): void => {
+      if (signal?.aborted) throw new Error('Export aborted');
+    };
+    assertWanted();
+    if (AhbService.pendingExports >= MAX_PENDING_EXPORTS) {
+      throw new BusyError('Too many exports at once, try again in a few seconds', 10);
+    }
+
+    AhbService.pendingExports++;
+    let holdsPlace = true;
+    const leave = (): void => {
+      if (holdsPlace) AhbService.pendingExports--;
+      holdsPlace = false;
+    };
+    let started = false;
+    const leaveIfWaiting = (): void => {
+      if (!started) leave();
+    };
+    signal?.addEventListener('abort', leaveIfWaiting);
+
+    const result = AhbService.exportQueue.then(async () => {
+      assertWanted();
+      started = true;
+      const { items, total } = await this.repository.searchAhbLines(search, MAX_SEARCH_EXPORT_ROWS);
+      assertWanted();
+      const content = new XlsxGeneratorService().generateSearchXlsx(items, total);
+      return { content, total, exported: items.length };
+    });
+    AhbService.exportQueue = result.catch(() => undefined);
+    return result.finally(leave);
+  }
+
+  private validateSearch(payload: SearchPayload): SearchPayload {
     if (typeof payload?.page !== 'number' || payload.page < 1) {
       throw new ValidationError('page must be a positive integer');
     }
@@ -71,6 +136,6 @@ export default class AhbService {
     // Whitelist the known fields (as the controller did before) so stray body
     // keys never reach the repository.
     const { page, pageSize, sort, q, filters } = payload;
-    return this.repository.searchAhbLines({ page, pageSize, sort, q, filters });
+    return { page, pageSize, sort, q, filters };
   }
 }
