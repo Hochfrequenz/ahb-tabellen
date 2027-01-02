@@ -4,7 +4,7 @@ import AhbService from '../service/ahb.service';
 
 const CONTENT_TYPE: Record<FileType, string> = {
   [FileType.XLSX]: 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet',
-  [FileType.CSV]: 'text/csv',
+  [FileType.CSV]: 'text/csv; charset=utf-8',
   [FileType.JSON]: 'application/json',
 };
 

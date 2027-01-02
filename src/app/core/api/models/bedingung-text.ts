@@ -4,9 +4,9 @@
 
 export interface BedingungText {
 
-/**
- * All Prüfidentifikatoren of the result (not only the page) whose lines carry this text
- */
+  /**
+   * All Prüfidentifikatoren of the result (not only the page) whose lines carry this text
+   */
   pruefidentifikatoren: Array<string>;
   text: string;
 }

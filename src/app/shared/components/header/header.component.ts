@@ -47,9 +47,14 @@ export class HeaderComponent {
   private readonly router = inject(Router);
   private readonly burgerButton = viewChild<ElementRef<HTMLButtonElement>>('burgerButton');
 
+  private readonly header = inject<ElementRef<HTMLElement>>(ElementRef);
+  private readonly mobilePanel = viewChild<ElementRef<HTMLElement>>('mobilePanel');
+
   private readonly mcpMenu = viewChild(McpMenuComponent);
 
   isMobileMenuOpen = signal(false);
+
+  private page = withoutSearchTerm(this.router.url);
 
   constructor() {
     this.router.events
@@ -57,7 +62,7 @@ export class HeaderComponent {
         filter(event => event instanceof NavigationEnd),
         takeUntilDestroyed()
       )
-      .subscribe(() => this.isMobileMenuOpen.set(false));
+      .subscribe(event => this.closeMobileMenuOnNavigation(event.urlAfterRedirects));
   }
 
   toggleMobileMenu(): void {
@@ -75,6 +80,35 @@ export class HeaderComponent {
     }
     event.preventDefault();
     this.isMobileMenuOpen.set(false);
-    this.burgerButton()?.nativeElement.focus();
+    const active = document.activeElement;
+    if (active === document.body || this.header.nativeElement.contains(active)) {
+      this.focusBurgerButton();
+    }
   }
+
+  /**
+   * The search field writes its term into the URL while the user types, so a change of `query` alone
+   * leaves the menu open. Closing makes the panel inert, so the focus has to leave it first.
+   */
+  private closeMobileMenuOnNavigation(url: string): void {
+    const previousPage = this.page;
+    this.page = withoutSearchTerm(url);
+    if (!this.isMobileMenuOpen() || this.page === previousPage) {
+      return;
+    }
+    if (this.mobilePanel()?.nativeElement.contains(document.activeElement)) {
+      this.focusBurgerButton();
+    }
+    this.isMobileMenuOpen.set(false);
+  }
+
+  private focusBurgerButton(): void {
+    this.burgerButton()?.nativeElement.focus({ preventScroll: true });
+  }
+}
+
+function withoutSearchTerm(url: string): string {
+  const parsed = new URL(url, 'http://localhost');
+  parsed.searchParams.delete('query');
+  return `${parsed.pathname}${parsed.search}${parsed.hash}`;
 }

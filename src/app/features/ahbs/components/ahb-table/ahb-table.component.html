@@ -2,6 +2,9 @@
   <table class="table-auto w-full min-w-[1000px] text-sm text-hf-text-color">
     <thead #header class="sticky top-0 z-10">
       <tr>
+        <th scope="col" class="bg-hf-weiss-rose w-8 p-0">
+          <span class="sr-only">Zeilenlink</span>
+        </th>
         @if (hasGuides()) {
           <th
             scope="col"
@@ -63,7 +66,26 @@
     <tbody>
       @for (line of lines(); track line.index; let i = $index) {
         @if (!hiddenRows().has(i)) {
-          <tr [class]="getRowClass(i)">
+          <tr
+            [class]="getRowClass(i)"
+            [class.ahb-linked-row]="i === linkedRow()"
+            [attr.aria-current]="i === linkedRow() ? 'location' : null">
+            <td class="w-8 p-0 text-center select-none">
+              <!-- The glyph is CSS content, so selecting and copying the table leaves it out. -->
+              @if (line.id_path; as idPath) {
+                <button
+                  type="button"
+                  data-line-link
+                  class="ahb-line-link scroll-mt-24"
+                  [class.ahb-line-link--copied]="copyState()?.row === i && copyState()?.copied"
+                  [attr.tabindex]="i === tabRow() ? 0 : -1"
+                  [attr.aria-label]="lineLinkLabels()[i]"
+                  title="Link zu dieser Zeile kopieren (mit den Pfeiltasten die Zeile wechseln)"
+                  (focus)="focusedRow.set(i)"
+                  (keydown)="onLineLinkKeydown($event)"
+                  (click)="copyLineLink(i, idPath)"></button>
+              }
+            </td>
             @if (hasGuides()) {
               <td
                 class="relative p-0"
@@ -126,30 +148,36 @@
             <td
               class="px-6 py-4"
               [class.font-bold]="isSegmentGroup(i)"
-              [innerHTML]="line.segment_group_key | highlight: highlight()"></td>
+              [appHighlight]="line.segment_group_key"
+              [highlightTerm]="highlight()"></td>
             <td
               class="px-6 py-4"
               [class.font-bold]="isSegmentGroup(i)"
-              [innerHTML]="line.section_name | highlight: highlight()"></td>
+              [appHighlight]="line.section_name"
+              [highlightTerm]="highlight()"></td>
             <td
               class="px-6 py-4"
               [class.font-bold]="isSegmentGroup(i)"
-              [innerHTML]="line.segment_code | highlight: highlight()"></td>
-            <td class="px-6 py-4" [innerHTML]="line.data_element | highlight: highlight()"></td>
+              [appHighlight]="line.segment_code"
+              [highlightTerm]="highlight()"></td>
+            <td
+              class="px-6 py-4"
+              [appHighlight]="line.data_element"
+              [highlightTerm]="highlight()"></td>
             <td class="px-6 py-4">
               @if (generateEbdDeepLink(line.ebd_key); as ebdLink) {
                 <a
                   [href]="ebdLink"
                   target="_blank"
                   class="hover:underline font-bold text-hf-dunkel-blau flex flex-row gap-1 items-center">
-                  <span [innerHTML]="line.value_pool_entry | highlight: highlight()"></span>
+                  <span [appHighlight]="line.value_pool_entry" [highlightTerm]="highlight()"></span>
                   <app-icon-link />
                 </a>
               } @else {
-                <span [innerHTML]="line.value_pool_entry | highlight: highlight()"></span>
+                <span [appHighlight]="line.value_pool_entry" [highlightTerm]="highlight()"></span>
               }
             </td>
-            <td class="px-6 py-4" [innerHTML]="line.name | highlight: highlight()"></td>
+            <td class="px-6 py-4" [appHighlight]="line.name" [highlightTerm]="highlight()"></td>
             <td class="px-6 py-4">
               @if (line.ahb_expression.includes('[')) {
                 <a
@@ -178,10 +206,10 @@
                           rel="noopener"
                           [title]="'Verwendung von [' + part.key + '] anzeigen'"
                           class="font-bold text-hf-dunkel-blau hover:underline"
-                          ><span [innerHTML]="part.text | highlight: highlight()"></span
+                          ><span [appHighlight]="part.text" [highlightTerm]="highlight()"></span
                         ></a>
                       } @else {
-                        <span [innerHTML]="part.text | highlight: highlight()"></span>
+                        <span [appHighlight]="part.text" [highlightTerm]="highlight()"></span>
                       }
                     }
                   </div>
@@ -213,6 +241,7 @@
           @if (hasMig() && migLinks(); as mig) {
             @if (openMig().has(line.guid) && migByGuid().get(line.guid); as link) {
               <tr>
+                <td aria-hidden="true"></td>
                 @if (hasGuides()) {
                   <td class="relative p-0" aria-hidden="true" data-guide>
                     @if (guides()[i]; as g) {
@@ -239,4 +268,12 @@
       }
     </tbody>
   </table>
+  <div role="status">
+    @if (copyState(); as state) {
+      <p
+        class="fixed bottom-20 left-1/2 z-20 w-max max-w-[90vw] -translate-x-1/2 rounded-full bg-hf-weiches-schwarz px-5 py-2 text-sm text-white">
+        {{ state.copied ? 'Link kopiert.' : 'Der Link konnte nicht kopiert werden.' }}
+      </p>
+    }
+  </div>
 </div>

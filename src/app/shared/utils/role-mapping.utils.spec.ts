@@ -23,6 +23,38 @@ describe('role-mapping.utils', () => {
       expect(getBaseRoleKey('ÜNB (Strom)')).toBe('ÜNB');
     });
 
+    it('should map qualified spellings of the source to their role', () => {
+      for (const code of ['LF (Gas)', 'LF (Strom)', 'LF [Berechtigt]']) {
+        expect(getBaseRoleKey(code)).toBe('LF');
+      }
+      for (const code of ['NB (ANB)', 'NB (nur Gas)', 'NB [Verteiler]', 'NB Gas']) {
+        expect(getBaseRoleKey(code)).toBe('NB');
+      }
+      for (const code of ['MSB (Strom bzw. Gas)', 'MSB [Berechtigt]', 'MSB Strom']) {
+        expect(getBaseRoleKey(code)).toBe('MSB');
+      }
+      expect(getBaseRoleKey('MSBA (nur Gas)')).toBe('MSB');
+    });
+
+    it('should map the grundzuständige Messstellenbetreiber to MSB', () => {
+      expect(getBaseRoleKey('gMSB')).toBe('MSB');
+    });
+
+    it('should ignore a qualifier only at the end', () => {
+      expect(getBaseRoleKey('NB (Gas)N')).toBeNull();
+    });
+
+    it('should map the old and new Netzbetreiber of a switch to NB', () => {
+      expect(getBaseRoleKey('NBA')).toBe('NB');
+      expect(getBaseRoleKey('NBN')).toBe('NB');
+    });
+
+    it('should not derive a role from a qualifier or a different abbreviation', () => {
+      expect(getBaseRoleKey('BKV (des LF)')).toBeNull();
+      expect(getBaseRoleKey('BKV (des anfNB)')).toBeNull();
+      expect(getBaseRoleKey('anfNB')).toBeNull();
+    });
+
     it('should return null for unknown codes', () => {
       expect(getBaseRoleKey('UNKNOWN')).toBeNull();
       expect(getBaseRoleKey('')).toBeNull();

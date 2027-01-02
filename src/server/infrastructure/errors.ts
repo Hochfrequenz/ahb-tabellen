@@ -43,8 +43,19 @@ export class ExternalServiceError extends AppError {
   }
 }
 
+// 503 Service Unavailable: too much to do at the moment, worth another try
+export class BusyError extends AppError {
+  constructor(
+    message: string,
+    public readonly retryAfterSeconds: number
+  ) {
+    super(message, 503, 'BUSY');
+  }
+}
+
 export const httpErrorHandler: ErrorRequestHandler = (err, _, res, next) => {
   try {
+    if (err instanceof BusyError) res.setHeader('Retry-After', String(err.retryAfterSeconds));
     if (err instanceof AppError) {
       return res.status(err.statusCode).json({
         error: err.errorCode,
