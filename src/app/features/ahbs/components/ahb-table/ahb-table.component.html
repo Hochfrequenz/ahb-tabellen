@@ -67,6 +67,7 @@
       @for (line of lines(); track line.index; let i = $index) {
         @if (!hiddenRows().has(i)) {
           <tr
+            [attr.data-row]="i"
             [class]="getRowClass(i)"
             [class.ahb-linked-row]="i === linkedRow()"
             [attr.aria-current]="i === linkedRow() ? 'location' : null">

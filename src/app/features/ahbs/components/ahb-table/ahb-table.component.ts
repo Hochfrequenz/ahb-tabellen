@@ -195,12 +195,12 @@ export class AhbTableComponent implements OnDestroy {
         this.lastHighlightText.set(highlight);
         // A new search must find its matches in collapsed groups too.
         this.collapsedGroups.set(new Set());
-        this.markIndex.set(0);
+        this.markIndex.set(this.startIndex());
         this.autoExpandRowsWithMatches(highlight);
         setTimeout(() => this.applyCurrentMark());
       } else if (highlight && highlight === lastHighlight) {
         // If highlight text is the same, just reset index and apply current mark
-        this.markIndex.set(0);
+        this.markIndex.set(this.startIndex());
         setTimeout(() => this.applyCurrentMark());
       }
     });
@@ -213,10 +213,17 @@ export class AhbTableComponent implements OnDestroy {
       if (!linked) return;
       untracked(() => {
         // A rerun for the same line (the MIG column arrived) must not take the user back to it.
-        if (linked !== this.scrolledTo) this.watchForUserAction();
+        const newLink = linked !== this.scrolledTo;
+        if (newLink) this.watchForUserAction();
         else if (this.userActed) return;
         this.scrolledTo = linked;
         this.searchTermAtLink = this.highlight();
+        if (newLink) {
+          this.markIndex.set(this.startIndex());
+          this.elementRef.nativeElement
+            .querySelector('mark.bg-orange-500')
+            ?.classList.remove('bg-orange-500');
+        }
         if (row < 0) return;
         this.focusedRow.set(undefined);
         this.collapsedGroups.set(new Set());
@@ -313,29 +320,44 @@ export class AhbTableComponent implements OnDestroy {
 
   nextResult() {
     this.searchTermAtLink = undefined;
-    const markElements = this.markElements();
-    if (markElements.length === 0) return;
+    const marks = this.markElements();
+    if (marks.length === 0) return;
 
-    const nextIndex = (this.markIndex() + 1) % markElements.length;
-    this.markIndex.set(nextIndex);
+    const index = this.markIndex();
+    const nextIndex =
+      index < 0 ? marks.filter(mark => this.rowOf(mark) <= this.linkedRow()).length : index + 1;
+    this.markIndex.set(nextIndex % marks.length);
     this.applyCurrentMark();
   }
 
   previousResult() {
     this.searchTermAtLink = undefined;
-    const markElements = this.markElements();
-    if (markElements.length === 0) return;
+    const marks = this.markElements();
+    if (marks.length === 0) return;
 
-    const previousIndex = (this.markIndex() - 1 + markElements.length) % markElements.length;
-    this.markIndex.set(previousIndex);
+    const index = this.markIndex();
+    const after = index < 0 ? marks.filter(m => this.rowOf(m) < this.linkedRow()).length : index;
+    this.markIndex.set((after - 1 + marks.length) % marks.length);
     this.applyCurrentMark();
+  }
+
+  /**
+   * -1, on no hit, for the search term of a linked page: the user stands on the linked line, and
+   * the first step goes to the hit after or before it (without that line: the first or last).
+   */
+  private startIndex(): number {
+    return this.searchTermAtLink ? -1 : 0;
+  }
+
+  private rowOf(mark: HTMLElement): number {
+    return Number(mark.closest('tr[data-row]')?.getAttribute('data-row'));
   }
 
   private applyCurrentMark() {
     const markElements = this.markElements();
     const currentIndex = this.markIndex();
 
-    if (markElements.length === 0 || currentIndex >= markElements.length) {
+    if (currentIndex < 0 || currentIndex >= markElements.length) {
       return;
     }
 
@@ -497,10 +519,10 @@ export class AhbTableComponent implements OnDestroy {
   }
 
   /**
-   * Folding adds or removes rows and their search hits: once they are rendered, count the hits
-   * again. The current hit stays current (its index may have moved). If it was folded away, the
-   * next hit after it that is still visible becomes current, else the first, and is marked and
-   * scrolled to. Nothing to do without a search.
+   * Folding a group or a condition text adds or removes search hits: once that is rendered,
+   * count the hits again. The current hit stays current (its index may have moved). If it was
+   * folded away, the next hit after it that is still visible becomes current, else the first, and
+   * is marked and scrolled to. Nothing to do without a search.
    */
   private afterRowsChanged(): void {
     if (!this.highlight()) return;
@@ -546,12 +568,7 @@ export class AhbTableComponent implements OnDestroy {
       [index]: !currentState[index],
     };
     this.expandedRows.set(newState);
-
-    // If there's an active search, re-apply highlighting to show/hide matches
-    const highlight = this.highlight();
-    if (highlight) {
-      setTimeout(() => this.applyCurrentMark());
-    }
+    this.afterRowsChanged();
   }
 
   isExpanded(index: number): boolean {
