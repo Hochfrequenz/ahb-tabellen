@@ -108,7 +108,9 @@ export class SearchPageComponent implements OnInit, OnDestroy {
     this.searchService.updateFilters(filters);
   }
 
-  onRetry(): void {
+  /** The button disappears: `focusTarget` stays and keeps the keyboard user's place. */
+  onRetry(focusTarget: HTMLElement): void {
+    focusTarget.focus({ preventScroll: true });
     this.searchService.retry();
   }
 

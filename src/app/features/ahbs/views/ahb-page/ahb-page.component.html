@@ -42,6 +42,18 @@
 
   @let result = ahbResult$ | async;
   <!-- Scrollable Content -->
+  <!-- Takes the focus on a retry, see onRetry. Its own empty-height box, not a wrapper: a focusable
+       element around the table would take the focus on a click in it and stop keyboard scrolling. -->
+  <div class="relative z-20">
+    <p
+      #retryFocus
+      tabindex="-1"
+      data-testid="retry-focus"
+      class="pointer-events-none absolute top-2 left-4 rounded bg-white px-3 py-1 text-sm font-bold text-hf-weiches-schwarz opacity-0 focus-visible:opacity-100">
+      AHB-Tabelle
+    </p>
+  </div>
+
   @if (isDvgwPruefi()) {
     <div class="flex-1 flex items-center justify-center">
       <app-dvgw-fallback-page class="w-11/12 max-w-4xl" [pruefi]="pruefi()" />
@@ -63,7 +75,7 @@
         <button
           type="button"
           class="rounded-full bg-hf-weiches-schwarz px-5 py-3 font-bold text-white"
-          (click)="retryLoad()">
+          (click)="retryLoad(retryFocus)">
           Erneut versuchen
         </button>
       </section>
