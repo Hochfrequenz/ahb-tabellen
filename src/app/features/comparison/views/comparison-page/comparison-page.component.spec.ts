@@ -1,11 +1,12 @@
 import { ActivatedRoute, Router } from '@angular/router';
 import { BreakpointObserver } from '@angular/cdk/layout';
-import { MockBuilder, MockRender } from 'ng-mocks';
+import { MockBuilder, MockRender, ngMocks } from 'ng-mocks';
 import { BehaviorSubject, NEVER, of, Subject, throwError } from 'rxjs';
 import { environment } from '../../../../environments/environment';
 import { AhbService, PrufidentifikatorenService } from '../../../../core/api';
 import { FormatVersionCacheService } from '../../../search/services/format-version-cache.service';
 import { ComparisonTableComponent } from '../../components/comparison-table/comparison-table.component';
+import { StickyFilterBarDirective } from '../../../../shared/directives/sticky-filter-bar.directive';
 import { ComparisonPageComponent } from './comparison-page.component';
 
 describe('ComparisonPageComponent', () => {
@@ -116,5 +117,14 @@ describe('ComparisonPageComponent', () => {
     fixture.detectChanges();
 
     expect(prozesseLinks(fixture.nativeElement).length).toBe(1);
+  });
+
+  it('lets the table header follow the height of the filter bar', async () => {
+    getAhbDiff.mockImplementation(() => of({ lines: [], meta: {} }) as never);
+    const fixture = await render({ 'fv-old': 'FV2410', 'fv-new': 'FV2504' });
+    fixture.detectChanges();
+
+    const bar = ngMocks.find(StickyFilterBarDirective).nativeElement as HTMLElement;
+    expect(bar.querySelector('button[aria-pressed]')).toBeTruthy();
   });
 });

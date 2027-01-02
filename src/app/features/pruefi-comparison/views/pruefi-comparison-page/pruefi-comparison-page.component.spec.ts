@@ -1,9 +1,10 @@
 import { ActivatedRoute, Router } from '@angular/router';
 import { BreakpointObserver } from '@angular/cdk/layout';
-import { MockBuilder, MockRender } from 'ng-mocks';
+import { MockBuilder, MockRender, ngMocks } from 'ng-mocks';
 import { BehaviorSubject, NEVER, of, Subject } from 'rxjs';
 import { AhbService, PrufidentifikatorenService } from '../../../../core/api';
 import { ComparisonTableComponent } from '../../../comparison/components/comparison-table/comparison-table.component';
+import { StickyFilterBarDirective } from '../../../../shared/directives/sticky-filter-bar.directive';
 import { PruefiComparisonPageComponent } from './pruefi-comparison-page.component';
 
 describe('PruefiComparisonPageComponent', () => {
@@ -67,5 +68,14 @@ describe('PruefiComparisonPageComponent', () => {
 
     expect(navigate).not.toHaveBeenCalled();
     expect(getPruefiDiff).toHaveBeenCalledTimes(1);
+  });
+
+  it('lets the table header follow the height of the filter bar', async () => {
+    getPruefiDiff.mockImplementation(() => of({ lines: [], meta: {} }) as never);
+    const fixture = await render({ 'format-version': 'FV2504' });
+    fixture.detectChanges();
+
+    const bar = ngMocks.find(StickyFilterBarDirective).nativeElement as HTMLElement;
+    expect(bar.querySelector('button[aria-pressed]')).toBeTruthy();
   });
 });
