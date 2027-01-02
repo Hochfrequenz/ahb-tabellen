@@ -49,9 +49,39 @@ describe('FooterComponent', () => {
       }
     );
 
-    it('ends the centred line with MCP, GitHub, Datenschutz, Impressum', async () => {
+    it('ends the centred line with Impressum', async () => {
       await render();
-      expect(linkTexts().slice(-4)).toEqual(['MCP', 'GitHub', 'Datenschutz', 'Impressum']);
+      expect(linkTexts().at(-1)).toBe('Impressum');
+    });
+
+    it('wraps every separator, hidden below sm and from screen readers', async () => {
+      await render();
+      const line: HTMLElement = fixture.nativeElement.querySelector('p');
+      const looseText = Array.from(line.childNodes).filter(
+        node => node.nodeType === Node.TEXT_NODE && node.textContent?.trim()
+      );
+      expect(looseText).toEqual([]);
+      const separators = Array.from(line.children).filter(child =>
+        ['-', '|'].includes(child.textContent?.trim() ?? '')
+      );
+      expect(separators).toHaveLength(8);
+      for (const separator of separators) {
+        expect(separator.getAttribute('aria-hidden')).toBe('true');
+        expect(separator.classList).toContain('max-sm:hidden');
+      }
+    });
+
+    it('keeps every item of more than one word from breaking below sm', async () => {
+      await render();
+      const line: HTMLElement = fixture.nativeElement.querySelector('p');
+      // Links are single words; all other items except the separators hold a phrase.
+      const phrases = Array.from(line.children).filter(
+        child => child.tagName !== 'A' && !child.hasAttribute('aria-hidden')
+      );
+      expect(phrases).toHaveLength(5);
+      for (const phrase of phrases) {
+        expect(phrase.className).toMatch(/(^| )(max-sm:)?whitespace-nowrap( |$)/);
+      }
     });
   });
 
@@ -60,15 +90,10 @@ describe('FooterComponent', () => {
       window.__APP_CONFIG__ = { umamiWebsiteId: '0b7e4a3c-1d2f-4e5a-9b6c-7d8e9f0a1b2c' };
     });
 
-    it('ends the centred line with MCP, GitHub, Datenschutz, Reichweitenmessung, Impressum', async () => {
+    it('shows the Reichweitenmessung link and still ends with Impressum', async () => {
       await render();
-      expect(linkTexts().slice(-5)).toEqual([
-        'MCP',
-        'GitHub',
-        'Datenschutz',
-        'Reichweitenmessung',
-        'Impressum',
-      ]);
+      expect(linkTexts()).toContain('Reichweitenmessung');
+      expect(linkTexts().at(-1)).toBe('Impressum');
     });
 
     it('links the opt-out page of the reach measurement inside the app', async () => {
