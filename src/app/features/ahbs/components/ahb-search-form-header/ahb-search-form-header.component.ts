@@ -1,4 +1,12 @@
-import { Component, input, output, effect, ChangeDetectionStrategy } from '@angular/core';
+import {
+  Component,
+  input,
+  output,
+  effect,
+  computed,
+  viewChild,
+  ChangeDetectionStrategy,
+} from '@angular/core';
 import {
   FormControl,
   FormGroup,
@@ -26,6 +34,20 @@ export class AhbSearchFormHeaderComponent {
   pruefiChange = output<string>();
   /** The user changed the input to something that is not a complete Prüfi. */
   pruefiIncomplete = output<void>();
+
+  private readonly pruefiInput = viewChild(PruefiInputComponent);
+  /**
+   * The Prüfidentifikatoren before and after the shown one, in the order of the list of the
+   * Formatversion (sorted by number). No wrap-around: undefined at either end of the list.
+   */
+  neighbours = computed(() => {
+    const current = this.pruefi();
+    const list = (current && this.pruefiInput()?.pruefidentifikatoren()) || [];
+    return {
+      previous: [...list].reverse().find(other => other < current),
+      next: list.find(other => other > current),
+    };
+  });
 
   headerSearchForm = new FormGroup({
     formatVersion: new FormControl('', Validators.required),
@@ -66,5 +88,11 @@ export class AhbSearchFormHeaderComponent {
         this.pruefiIncomplete.emit();
       }
     });
+  }
+
+  goTo(pruefi: string | undefined): void {
+    if (pruefi) {
+      this.headerSearchForm.controls.pruefi.setValue(pruefi);
+    }
   }
 }

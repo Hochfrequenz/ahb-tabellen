@@ -6,6 +6,7 @@ import {
   ChangeDetectionStrategy,
   inject,
 } from '@angular/core';
+import { toSignal } from '@angular/core/rxjs-interop';
 import {
   ControlValueAccessor,
   FormControl,
@@ -76,6 +77,12 @@ export class PruefiInputComponent implements ControlValueAccessor {
         )
         .map(p => `${p.pruefidentifikator} - ${p.name}`);
     })
+  );
+
+  /** The Prüfidentifikatoren of the Formatversion, in the order of the suggestions. */
+  readonly pruefidentifikatoren = toSignal(
+    this.allPruefis$.pipe(map(pruefis => pruefis.map(p => p.pruefidentifikator))),
+    { requireSync: true }
   );
 
   public onChange?: (pruefi: string | null) => void;
