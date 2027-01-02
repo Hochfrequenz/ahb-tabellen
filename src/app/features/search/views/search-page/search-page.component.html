@@ -30,7 +30,17 @@
         </mat-card>
 
         <!-- Search Results Header (scrolls away) -->
-        <div class="results-header">
+        <div class="results-header relative">
+          <!-- Takes the focus on a retry, see onRetry. Not a wrapper: a focusable element around the
+               table would take the focus on a click in it and stop keyboard scrolling. It sits in the
+               gap above the heading, so that it covers nothing while shown. -->
+          <p
+            #retryFocus
+            appRetryFocusTarget
+            data-testid="retry-focus"
+            class="pointer-events-none absolute right-0 bottom-full rounded bg-white px-3 text-xs leading-4 font-bold text-hf-weiches-schwarz opacity-0 focus-visible:opacity-100 focus-visible:outline-1 focus-visible:outline-solid focus-visible:-outline-offset-1">
+            Suchergebnisse
+          </p>
           <h2 class="text-xl font-medium text-hf-text-color">
             Ergebnisse
             @if (searchResults && !loading && !error) {
@@ -41,18 +51,6 @@
       </div>
 
       <!-- Search Results Table (header sticks to top) -->
-
-      <!-- Takes the focus on a retry, see onRetry. Its own empty-height box, not a wrapper: a focusable
-       element around the table would take the focus on a click in it and stop keyboard scrolling. -->
-      <div class="relative z-20">
-        <p
-          #retryFocus
-          tabindex="-1"
-          data-testid="retry-focus"
-          class="pointer-events-none absolute right-4 bottom-1 rounded bg-white px-3 py-1 text-sm font-bold text-hf-weiches-schwarz opacity-0 focus-visible:opacity-100">
-          Suchergebnisse
-        </p>
-      </div>
 
       @if (loading) {
         <div class="loading-container">

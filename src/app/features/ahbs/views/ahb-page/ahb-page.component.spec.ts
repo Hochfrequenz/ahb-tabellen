@@ -7,6 +7,7 @@ import { HttpErrorResponse } from '@angular/common/http';
 import { AhbTableComponent } from '../../components/ahb-table/ahb-table.component';
 import { signal, computed } from '@angular/core';
 import { environment } from '../../../../environments/environment';
+import { RetryFocusTargetDirective } from '../../../../shared/directives/retry-focus-target.directive';
 
 describe('AhbPageComponent', () => {
   let mockRouter: { navigate: jest.Mock };
@@ -42,6 +43,7 @@ describe('AhbPageComponent', () => {
 
     return MockBuilder(AhbPageComponent)
       .keep(AhbTableComponent)
+      .keep(RetryFocusTargetDirective)
       .provide({
         provide: AhbTableComponent,
         useValue: {
@@ -77,6 +79,7 @@ describe('AhbPageComponent', () => {
   const buildWithPruefi = (pruefi: string, formatVersion = 'FV2504') =>
     MockBuilder(AhbPageComponent)
       .keep(AhbTableComponent)
+      .keep(RetryFocusTargetDirective)
       .provide({
         provide: AhbTableComponent,
         useValue: {
@@ -365,6 +368,23 @@ describe('AhbPageComponent', () => {
 
     expect(document.activeElement?.getAttribute('data-testid')).toBe('retry-focus');
   });
+
+  it.each([404, 500])(
+    'lets screen readers find the retry label only while it has the focus (status %i)',
+    status => {
+      mockAhbService.getAhb$Json.mockReturnValue(
+        throwError(() => new HttpErrorResponse({ status }))
+      );
+      const fixture = MockRender(AhbPageComponent);
+      const target = fixture.nativeElement.querySelector('[data-testid="retry-focus"]');
+
+      expect(target.getAttribute('aria-hidden')).toBe('true');
+      target.focus();
+      expect(target.hasAttribute('aria-hidden')).toBe(false);
+      target.blur();
+      expect(target.getAttribute('aria-hidden')).toBe('true');
+    }
+  );
 
   // jsdom cannot scroll. A focusable element around the table would take the focus on a click in
   // it, and the arrow keys and Page Down would no longer scroll the table.

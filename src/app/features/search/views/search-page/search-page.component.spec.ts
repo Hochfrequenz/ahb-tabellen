@@ -3,6 +3,7 @@ import { MockBuilder, MockRender, ngMocks } from 'ng-mocks';
 import { SearchPageComponent } from './search-page.component';
 import { SearchResults, SearchService } from '../../services/search.service';
 import { SearchTableComponent } from '../../components/search-table/search-table.component';
+import { RetryFocusTargetDirective } from '../../../../shared/directives/retry-focus-target.directive';
 
 describe('SearchPageComponent', () => {
   let searchResults$: BehaviorSubject<SearchResults>;
@@ -21,13 +22,15 @@ describe('SearchPageComponent', () => {
     loading$ = new BehaviorSubject(false);
     error$ = new BehaviorSubject<string | null>(null);
     retry.mockClear();
-    await MockBuilder(SearchPageComponent).mock(SearchService, {
-      searchResults$,
-      loading$,
-      error$,
-      updateQuery: jest.fn(),
-      retry,
-    } as unknown as SearchService);
+    await MockBuilder(SearchPageComponent)
+      .keep(RetryFocusTargetDirective)
+      .mock(SearchService, {
+        searchResults$,
+        loading$,
+        error$,
+        updateQuery: jest.fn(),
+        retry,
+      } as unknown as SearchService);
   });
 
   it('passes the term of the shown results to the search table', () => {
@@ -103,6 +106,17 @@ describe('SearchPageComponent', () => {
 
   // jsdom cannot scroll. A focusable element around the table would take the focus on a click in
   // it, and the arrow keys and Page Down would no longer reach a scroll container inside.
+  it('lets screen readers find the retry label only while it has the focus', () => {
+    const fixture = MockRender(SearchPageComponent);
+    const target = fixture.nativeElement.querySelector('[data-testid="retry-focus"]');
+
+    expect(target.getAttribute('aria-hidden')).toBe('true');
+    target.focus();
+    expect(target.hasAttribute('aria-hidden')).toBe(false);
+    target.blur();
+    expect(target.getAttribute('aria-hidden')).toBe('true');
+  });
+
   it('has nothing focusable around the results table', () => {
     const fixture = MockRender(SearchPageComponent);
     const table = fixture.nativeElement.querySelector('app-search-table') as HTMLElement;
