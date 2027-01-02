@@ -85,6 +85,11 @@
       <!-- Metadata Section -->
       @if (result?.kind === 'loaded') {
         @let ahb = result.ahb;
+        <div role="status">
+          @if (isLineMissing(ahb.lines)) {
+            <p class="mx-5 pt-5 font-bold">Die verlinkte Zeile gibt es in dieser Tabelle nicht.</p>
+          }
+        </div>
         <div class="flex flex-col md:flex-row mb-10">
           <section class="pt-10 mx-5">
             <h2 class="border-b-2 inline-block border-hf-grell-rose pb-[12px] mb-[20px] uppercase">
@@ -150,7 +155,8 @@
           [formatVersion]="formatVersion()"
           [pruefi]="pruefi()"
           [migLinks]="migLinks()"
-          (scrollToElement)="scrollToElement($event.element, $event.offsetY)" />
+          [linkedLine]="linkedLine()"
+          (scrollToElement)="scrollToElement($event.element, $event.offsetY, $event.behavior)" />
       } @else {
         <div class="h-full flex flex-col items-center justify-center">
           <mat-spinner diameter="40"></mat-spinner>

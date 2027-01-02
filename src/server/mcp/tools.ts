@@ -349,8 +349,8 @@ export function registerAhbTools(server: McpServer, services: McpServices): void
 }
 
 /**
- * The AHB lines' `id_path` serves the web UI (segment group brackets); MCP clients get the AHB
- * as before, without spending tokens on it.
+ * The AHB lines' `id_path` serves the web UI (segment group brackets, links to single lines);
+ * MCP clients get the AHB without it and spend no tokens on it.
  */
 function withoutIdPaths(ahb: Ahb): Ahb {
   if (!Array.isArray(ahb?.lines)) return ahb;

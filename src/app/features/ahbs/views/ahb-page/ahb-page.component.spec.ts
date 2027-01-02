@@ -160,7 +160,8 @@ describe('AhbPageComponent', () => {
     component.onFormatVersionChange('FV2410');
 
     expect(navigateSpy).toHaveBeenCalledWith(['/ahb', 'FV2410', '123'], {
-      queryParamsHandling: 'preserve',
+      queryParams: { zeile: null },
+      queryParamsHandling: 'merge',
     });
   });
 

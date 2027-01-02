@@ -1,5 +1,5 @@
 <div class="w-full">
-  <footer class="flex items-center bg-hf-dunkel-rose px-3 py-3">
+  <footer class="flex items-center bg-hf-dunkel-rose px-3 py-3 max-sm:py-0.5">
     <div class="flex-none">
       <a href="https://www.hochfrequenz.de/" target="_blank" rel="noopener noreferrer">
         <img
@@ -11,52 +11,78 @@
 
     <div class="flex-1 flex justify-center">
       <div class="flex items-center text-sm text-hf-text-color space-x-1 text-center">
-        <p class="flex items-center flex-wrap justify-center">
-          © {{ currentYear }} - <app-version-display></app-version-display> -
-          <app-datenstand-display></app-datenstand-display> - made with
-          <i class="mdi mdi-heart-outline text-lg mx-1"></i> by
+        <!--
+          Below sm every item is a unit that does not break, and the separators are hidden.
+          From sm up the wrappers are display:contents, so their content flows as one line of text.
+        -->
+        <!-- Below sm the last row is at the edge of the page: 2px of padding hold the focus ring at offset 0. -->
+        <p
+          class="flex items-center flex-wrap justify-center max-sm:gap-x-3 max-sm:gap-y-1 max-sm:[&_a:focus-visible]:outline-offset-0">
+          <span class="max-sm:whitespace-nowrap sm:contents">© {{ currentYear }}</span>
+          &ngsp;
+          <!-- A part that shows nothing takes its separator with it. -->
+          @if (versionDisplay.version) {
+            <span aria-hidden="true" class="max-sm:hidden sm:contents">-</span>
+          }
+          <app-version-display
+            #versionDisplay
+            class="max-sm:whitespace-nowrap max-sm:empty:hidden" />
+          @if (datenstandDisplay.datenstand) {
+            <span aria-hidden="true" class="max-sm:hidden sm:contents">-</span>
+          }
+          <app-datenstand-display
+            #datenstandDisplay
+            class="max-sm:whitespace-nowrap max-sm:empty:hidden" />
+          <span aria-hidden="true" class="max-sm:hidden sm:contents">-</span>
+          <span class="flex items-center whitespace-nowrap sm:contents">
+            made with
+            <i class="mdi mdi-heart-outline text-lg max-sm:leading-5 mx-1"></i> by
+            <a
+              class="ml-1 sm:mr-2 hover:underline font-bold"
+              target="_blank"
+              rel="noopener noreferrer"
+              href="https://www.hochfrequenz.de/"
+              >Hochfrequenz</a
+            >
+          </span>
+          <span aria-hidden="true" class="max-sm:hidden sm:contents">|</span>
+          <span class="flex items-center whitespace-nowrap sm:contents">
+            powered by
+            <a
+              class="ml-1 sm:mr-2 hover:underline font-mono"
+              target="_blank"
+              rel="noopener noreferrer"
+              href="https://github.com/Hochfrequenz/xml-fundamend-python"
+              >fundamend</a
+            >
+          </span>
+          <span aria-hidden="true" class="max-sm:hidden sm:contents">|</span>
+          <a class="sm:ml-1 sm:mr-2 hover:underline" routerLink="/mcp-info">MCP</a>
+          <span aria-hidden="true" class="max-sm:hidden sm:contents">|</span>
           <a
-            class="ml-1 mr-2 hover:underline font-bold"
-            target="_blank"
-            rel="noopener noreferrer"
-            href="https://www.hochfrequenz.de/"
-            >Hochfrequenz</a
-          >
-          | powered by
-          <a
-            class="ml-1 mr-2 hover:underline font-mono"
-            target="_blank"
-            rel="noopener noreferrer"
-            href="https://github.com/Hochfrequenz/xml-fundamend-python"
-            >fundamend</a
-          >
-          |
-          <a class="ml-1 mr-2 hover:underline" routerLink="/mcp-info">MCP</a>
-          |
-          <a
-            class="ml-1 mr-2 hover:underline"
+            class="sm:ml-1 sm:mr-2 hover:underline"
             target="_blank"
             rel="noopener noreferrer"
             href="https://github.com/Hochfrequenz/ahb-tabellen"
             >GitHub</a
           >
-          |
+          <span aria-hidden="true" class="max-sm:hidden sm:contents">|</span>
           <a
-            class="ml-1 mr-2 hover:underline"
+            class="sm:ml-1 sm:mr-2 hover:underline"
             target="_blank"
             rel="noopener noreferrer"
             href="https://www.hochfrequenz.de/datenschutz/"
             >Datenschutz</a
           >
           @if (reachMeasurementConfigured) {
-            |
-            <a class="ml-1 mr-2 hover:underline" routerLink="/reichweitenmessung"
+            <span aria-hidden="true" class="max-sm:hidden sm:contents">|</span>
+            <a class="sm:ml-1 sm:mr-2 hover:underline" routerLink="/reichweitenmessung"
               >Reichweitenmessung</a
             >
           }
-          |
+          <span aria-hidden="true" class="max-sm:hidden sm:contents">|</span>
           <a
-            class="ml-1 mr-2 hover:underline"
+            class="sm:ml-1 sm:mr-2 hover:underline"
             target="_blank"
             rel="noopener noreferrer"
             href="https://www.hochfrequenz.de/impressum/"

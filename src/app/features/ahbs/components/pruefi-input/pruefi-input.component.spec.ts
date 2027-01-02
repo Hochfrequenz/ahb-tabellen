@@ -1,17 +1,32 @@
 import { PruefiInputComponent } from './pruefi-input.component';
-import { MockBuilder, MockRender, ngMocks } from 'ng-mocks';
+import { MockBuilder, MockRender } from 'ng-mocks';
 import { Subject } from 'rxjs';
 import { PrufidentifikatorenService } from '../../../../core/api';
 
 describe('PruefiInputComponent', () => {
   beforeEach(() => MockBuilder(PruefiInputComponent));
 
-  it('should render', () => {
-    const fixture = MockRender(PruefiInputComponent, {
-      formatVersion: null,
-    });
-    const html = ngMocks.formatHtml(fixture);
-    expect(html).toContain('id="pruefi-list"');
+  it('gives every instance its own ids and ties label and list to its own input', () => {
+    const render = () => {
+      const fixture = MockRender(PruefiInputComponent, { formatVersion: null });
+      const element: HTMLElement = fixture.nativeElement;
+      return {
+        input: element.querySelector('input') as HTMLInputElement,
+        label: element.querySelector('label') as HTMLLabelElement,
+        list: element.querySelector('datalist') as HTMLDataListElement,
+      };
+    };
+    const first = render();
+    const second = render();
+
+    for (const { input, label, list } of [first, second]) {
+      expect(input.id).toBeTruthy();
+      expect(label.htmlFor).toBe(input.id);
+      expect(list.id).toBeTruthy();
+      expect(input.getAttribute('list')).toBe(list.id);
+    }
+    expect(first.input.id).not.toBe(second.input.id);
+    expect(first.list.id).not.toBe(second.list.id);
   });
 
   it('keeps the label on one line at every width (truncate without an lg: prefix)', () => {

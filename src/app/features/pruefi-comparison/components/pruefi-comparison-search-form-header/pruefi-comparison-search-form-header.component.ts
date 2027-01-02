@@ -24,6 +24,8 @@ import { MatProgressSpinnerModule } from '@angular/material/progress-spinner';
 import { PrufidentifikatorenService } from '../../../../core/api';
 import { Subscription, map } from 'rxjs';
 
+let nextId = 0;
+
 @Component({
   selector: 'app-pruefi-comparison-search-form-header',
   standalone: true,
@@ -40,6 +42,9 @@ import { Subscription, map } from 'rxjs';
   host: { class: 'lg:min-w-0' },
 })
 export class PruefiComparisonSearchFormHeaderComponent {
+  /** Unique per instance: the header renders its form twice, desktop and mobile. */
+  readonly formatVersionId = `header-format-version-${nextId++}`;
+
   private readonly router = inject(Router);
   private readonly formatVersionCacheService = inject(FormatVersionCacheService);
   private readonly prufidentifikatorenService = inject(PrufidentifikatorenService);
