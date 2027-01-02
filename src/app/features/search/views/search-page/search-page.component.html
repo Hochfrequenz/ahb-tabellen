@@ -30,13 +30,42 @@
         </mat-card>
 
         <!-- Search Results Header (scrolls away) -->
-        <div class="results-header">
+        <div class="results-header relative flex flex-wrap items-center justify-between gap-2">
+          <!-- Takes the focus on a retry, see onRetry. Not a wrapper: a focusable element around the
+               table would take the focus on a click in it and stop keyboard scrolling. It sits in the
+               gap above the heading, so that it covers nothing while shown. -->
+          <p
+            #retryFocus
+            appRetryFocusTarget
+            data-testid="retry-focus"
+            class="pointer-events-none absolute right-0 bottom-full rounded bg-white px-3 text-xs leading-4 font-bold text-hf-weiches-schwarz opacity-0 focus-visible:opacity-100 focus-visible:outline-1 focus-visible:outline-solid focus-visible:-outline-offset-1">
+            Suchergebnisse
+          </p>
           <h2 class="text-xl font-medium text-hf-text-color">
             Ergebnisse
             @if (searchResults && !loading && !error) {
               <span class="result-count"> ({{ searchResults.total }} items) </span>
             }
           </h2>
+          <!-- aria-disabled instead of disabled, so that the button keeps the focus while it
+               exports -->
+          <button
+            type="button"
+            data-testid="export-search"
+            class="min-h-[40px] rounded-full bg-hf-grell-rose px-5 py-2 text-[16px] font-bold text-hf-weiches-schwarz aria-disabled:cursor-default aria-disabled:opacity-50"
+            [attr.aria-disabled]="canExport ? null : 'true'"
+            (click)="onExport()">
+            {{ exporting ? 'Export läuft…' : 'Treffer als XLSX exportieren' }}
+          </button>
+          <!-- always there, so that screen readers notice the text appearing in it -->
+          <p role="status" data-testid="export-cut" class="m-0 w-full text-sm empty:hidden">
+            {{ exportCut }}
+          </p>
+          @if (exportError) {
+            <p role="alert" data-testid="export-error" class="m-0 w-full text-sm">
+              {{ exportError }}
+            </p>
+          }
         </div>
       </div>
 
@@ -53,7 +82,7 @@
         <div class="error-container" role="alert">
           <mat-icon color="warn" fontSet="mdi" fontIcon="mdi-alert"></mat-icon>
           <p>{{ error }}</p>
-          <button mat-stroked-button type="button" class="mt-4" (click)="onRetry()">
+          <button mat-stroked-button type="button" class="mt-4" (click)="onRetry(retryFocus)">
             Erneut versuchen
           </button>
         </div>

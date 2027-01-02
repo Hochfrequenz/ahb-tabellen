@@ -132,6 +132,49 @@ paths:
                 $ref: '#/components/schemas/SearchQueryResponse'
         '400':
           description: invalid request
+  /api/search/export:
+    post:
+      tags:
+        - search
+      summary: Export all hits of a search as XLSX
+      description: >-
+        All hits of the search, in its order, whatever `page` and `pageSize` say (both are still
+        required and validated). The file holds at most 20000 hits; if `X-Exported-Count` is smaller
+        than `X-Total-Count`, hits are missing, and the file says so on its first sheet.
+      operationId: exportSearchAhbLines
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/SearchQueryRequest'
+      responses:
+        '200':
+          description: successful operation
+          headers:
+            X-Total-Count:
+              description: Number of all hits of the search
+              schema:
+                type: integer
+            X-Exported-Count:
+              description: Number of hits in the file
+              schema:
+                type: integer
+          content:
+            application/vnd.openxmlformats-officedocument.spreadsheetml.sheet:
+              schema:
+                type: string
+                format: binary
+        '400':
+          description: invalid request
+        '503':
+          description: >-
+            busy: too many exports are running or waiting (`error: BUSY`), try again later
+          headers:
+            Retry-After:
+              description: Seconds to wait before the next try
+              schema:
+                type: integer
   /api/format-versions:
     get:
       tags:

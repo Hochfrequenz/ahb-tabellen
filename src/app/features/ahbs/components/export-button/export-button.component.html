@@ -1,5 +1,32 @@
-<button
-  class="rounded-full bg-hf-grell-rose text-[16px] font-bold py-3 px-5 text-white"
-  (click)="onClickExport()">
-  Export XLSX
-</button>
+<div class="inline-flex text-[16px] font-bold text-white">
+  <button
+    type="button"
+    class="rounded-l-full bg-hf-grell-rose py-3 pl-5 pr-3"
+    (click)="export('xlsx')">
+    Export XLSX
+  </button>
+  <button
+    type="button"
+    class="flex w-11 items-center justify-center rounded-r-full border-l border-white bg-hf-grell-rose"
+    aria-label="Exportformat wählen"
+    title="Exportformat wählen"
+    [cdkMenuTriggerFor]="menu">
+    <span class="mdi mdi-menu-down text-2xl" aria-hidden="true"></span>
+  </button>
+</div>
+
+<ng-template #menu>
+  <div
+    cdkMenu
+    class="my-1 flex flex-col rounded-lg bg-white py-1 text-hf-weiches-schwarz shadow-lg">
+    @for (format of formats; track format) {
+      <button
+        type="button"
+        cdkMenuItem
+        class="min-h-11 px-5 text-left text-[16px] hover:bg-hf-pastell-rot focus-visible:bg-hf-pastell-rot"
+        (cdkMenuItemTriggered)="export(format)">
+        Als {{ format.toUpperCase() }} exportieren
+      </button>
+    }
+  </div>
+</ng-template>

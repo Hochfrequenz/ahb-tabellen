@@ -6,6 +6,7 @@ import {
   ChangeDetectionStrategy,
   inject,
 } from '@angular/core';
+import { toSignal } from '@angular/core/rxjs-interop';
 import {
   ControlValueAccessor,
   FormControl,
@@ -34,6 +35,8 @@ const matchesSearchTerm = (value: string, searchTerm: string): boolean => {
   return new RegExp(`^${pattern}`).test(value);
 };
 
+let nextId = 0;
+
 @Component({
   selector: 'app-pruefi-input',
   standalone: true,
@@ -53,6 +56,11 @@ export class PruefiInputComponent implements ControlValueAccessor {
 
   formatVersion = input.required<string | null>();
 
+  /** Unique per instance: the header renders its form twice, desktop and mobile. */
+  private readonly instance = nextId++;
+  readonly inputId = `pruefi-input-${this.instance}`;
+  readonly listId = `pruefi-list-${this.instance}`;
+
   control = new FormControl<string>('');
   private searchTerm$ = new BehaviorSubject<string>('');
   private allPruefis$ = new BehaviorSubject<PruefiOption[]>([]);
@@ -69,6 +77,12 @@ export class PruefiInputComponent implements ControlValueAccessor {
         )
         .map(p => `${p.pruefidentifikator} - ${p.name}`);
     })
+  );
+
+  /** The Prüfidentifikatoren of the Formatversion, in the order of the suggestions. */
+  readonly pruefidentifikatoren = toSignal(
+    this.allPruefis$.pipe(map(pruefis => pruefis.map(p => p.pruefidentifikator))),
+    { requireSync: true }
   );
 
   public onChange?: (pruefi: string | null) => void;

@@ -17,6 +17,18 @@
         Zeile selbst.
       </p>
 
+      <!-- Takes the focus on a retry of the first load, see retry. An empty-height box in the margin
+           above the content: nothing focusable around the results, nothing covered. -->
+      <div class="relative">
+        <p
+          #retryFocus
+          appRetryFocusTarget
+          data-testid="retry-focus"
+          class="pointer-events-none absolute top-1 left-0 rounded bg-white px-3 text-xs leading-4 font-bold text-hf-weiches-schwarz opacity-0 focus-visible:opacity-100 focus-visible:outline-1 focus-visible:outline-solid focus-visible:-outline-offset-1">
+          Verwendung
+        </p>
+      </div>
+
       @switch (state().kind) {
         @case ('error') {
           @if ($any(state()).filter) {
@@ -28,7 +40,7 @@
               class="mt-6 p-4 rounded-xl bg-hf-negative-light text-hf-negative-dark">
               {{ $any(state()).message }}
               @if ($any(state()).retryable) {
-                <button type="button" class="ml-2 underline" (click)="retry()">
+                <button type="button" class="ml-2 underline" (click)="retry(retryFocus)">
                   Erneut versuchen
                 </button>
               }
@@ -122,6 +134,16 @@
 
           <!-- One block per Prüfidentifikator -->
           <p class="sr-only" role="status">{{ pageStatus() }}</p>
+          <!-- The same for a retry of a page change: the list follows it. -->
+          <div class="relative">
+            <p
+              #pageRetryFocus
+              appRetryFocusTarget
+              data-testid="page-retry-focus"
+              class="pointer-events-none absolute top-0 left-0 rounded bg-white px-3 text-xs leading-4 font-bold text-hf-weiches-schwarz opacity-0 focus-visible:opacity-100 focus-visible:outline-1 focus-visible:outline-solid focus-visible:-outline-offset-1">
+              Prüfidentifikatoren
+            </p>
+          </div>
           @if (pageError(); as err) {
             <div
               role="alert"
@@ -129,7 +151,7 @@
               class="mt-4 break-words rounded-xl bg-hf-negative-light p-4 text-hf-negative-dark">
               {{ err.message }}
               @if (err.retryable) {
-                <button type="button" class="ml-2 underline" (click)="retry()">
+                <button type="button" class="ml-2 underline" (click)="retry(pageRetryFocus)">
                   Erneut versuchen
                 </button>
               }

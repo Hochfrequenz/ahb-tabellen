@@ -42,6 +42,18 @@
 
   @let result = ahbResult$ | async;
   <!-- Scrollable Content -->
+  <!-- Takes the focus on a retry, see onRetry. Its own empty-height box, not a wrapper: a focusable
+       element around the table would take the focus on a click in it and stop keyboard scrolling. -->
+  <div class="relative z-20">
+    <p
+      #retryFocus
+      appRetryFocusTarget
+      data-testid="retry-focus"
+      class="pointer-events-none absolute top-2 left-4 rounded bg-white px-3 py-1 text-sm font-bold text-hf-weiches-schwarz opacity-0 focus-visible:opacity-100">
+      AHB-Tabelle
+    </p>
+  </div>
+
   @if (isDvgwPruefi()) {
     <div class="flex-1 flex items-center justify-center">
       <app-dvgw-fallback-page class="w-11/12 max-w-4xl" [pruefi]="pruefi()" />
@@ -63,7 +75,7 @@
         <button
           type="button"
           class="rounded-full bg-hf-weiches-schwarz px-5 py-3 font-bold text-white"
-          (click)="retryLoad()">
+          (click)="retryLoad(retryFocus)">
           Erneut versuchen
         </button>
       </section>
@@ -73,6 +85,11 @@
       <!-- Metadata Section -->
       @if (result?.kind === 'loaded') {
         @let ahb = result.ahb;
+        <div role="status">
+          @if (isLineMissing(ahb.lines)) {
+            <p class="mx-5 pt-5 font-bold">Die verlinkte Zeile gibt es in dieser Tabelle nicht.</p>
+          }
+        </div>
         <div class="flex flex-col md:flex-row mb-10">
           <section class="pt-10 mx-5">
             <h2 class="border-b-2 inline-block border-hf-grell-rose pb-[12px] mb-[20px] uppercase">
@@ -138,7 +155,8 @@
           [formatVersion]="formatVersion()"
           [pruefi]="pruefi()"
           [migLinks]="migLinks()"
-          (scrollToElement)="scrollToElement($event.element, $event.offsetY)" />
+          [linkedLine]="linkedLine()"
+          (scrollToElement)="scrollToElement($event.element, $event.offsetY, $event.behavior)" />
       } @else {
         <div class="h-full flex flex-col items-center justify-center">
           <mat-spinner diameter="40"></mat-spinner>
