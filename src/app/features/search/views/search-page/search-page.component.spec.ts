@@ -1,7 +1,8 @@
-import { BehaviorSubject } from 'rxjs';
+import { HttpErrorResponse } from '@angular/common/http';
+import { BehaviorSubject, Subject } from 'rxjs';
 import { MockBuilder, MockRender, ngMocks } from 'ng-mocks';
 import { SearchPageComponent } from './search-page.component';
-import { SearchResults, SearchService } from '../../services/search.service';
+import { SearchExport, SearchResults, SearchService } from '../../services/search.service';
 import { SearchTableComponent } from '../../components/search-table/search-table.component';
 import { RetryFocusTargetDirective } from '../../../../shared/directives/retry-focus-target.directive';
 
@@ -10,6 +11,7 @@ describe('SearchPageComponent', () => {
   let loading$: BehaviorSubject<boolean>;
   let error$: BehaviorSubject<string | null>;
   const retry = jest.fn();
+  const exportResults = jest.fn();
 
   beforeEach(async () => {
     searchResults$ = new BehaviorSubject<SearchResults>({
@@ -30,6 +32,7 @@ describe('SearchPageComponent', () => {
         error$,
         updateQuery: jest.fn(),
         retry,
+        exportResults,
       } as unknown as SearchService);
   });
 
@@ -122,5 +125,138 @@ describe('SearchPageComponent', () => {
     const table = fixture.nativeElement.querySelector('app-search-table') as HTMLElement;
 
     expect(table.closest('[tabindex]')).toBeNull();
+  });
+
+  describe('export', () => {
+    const found = { items: [], total: 30000, page: 1, pageSize: 25, q: 'abc' };
+    let response$: Subject<SearchExport>;
+    let click: jest.SpyInstance;
+
+    beforeEach(() => {
+      searchResults$.next(found);
+      response$ = new Subject<SearchExport>();
+      exportResults.mockReset().mockImplementation(() => response$);
+      window.URL.createObjectURL = jest.fn(() => 'blob:export');
+      window.URL.revokeObjectURL = jest.fn();
+      click = jest.spyOn(HTMLAnchorElement.prototype, 'click').mockImplementation(() => undefined);
+    });
+
+    afterEach(() => click.mockRestore());
+
+    const setup = () => {
+      const fixture = MockRender(SearchPageComponent);
+      const page = fixture.nativeElement as HTMLElement;
+      const button = () => page.querySelector('[data-testid="export-search"]') as HTMLButtonElement;
+      const text = (role: string) =>
+        page.querySelector(`[data-testid="export-${role}"]`)?.textContent?.trim();
+      return { fixture, button, text };
+    };
+    const inactive = (button: HTMLElement) => button.getAttribute('aria-disabled') === 'true';
+
+    it('downloads the file and says nothing when it holds all hits', () => {
+      const { fixture, button, text } = setup();
+      expect(button().textContent?.trim()).toBe('Treffer als XLSX exportieren');
+      expect(inactive(button())).toBe(false);
+
+      button().click();
+      response$.next({ file: new Blob(), total: 12, exported: 12 });
+      response$.complete();
+      fixture.detectChanges();
+
+      expect(click).toHaveBeenCalledTimes(1);
+      expect((click.mock.contexts[0] as HTMLAnchorElement).download).toBe('AHB-Suche.xlsx');
+      expect(window.URL.revokeObjectURL).toHaveBeenCalledWith('blob:export');
+      expect(text('cut')).toBeFalsy();
+      expect(text('error')).toBeUndefined();
+      expect(inactive(button())).toBe(false);
+    });
+
+    it('says how many hits are in the file when it is cut', () => {
+      const { fixture, button, text } = setup();
+
+      button().click();
+      response$.next({ file: new Blob(), total: 30000, exported: 20000 });
+      fixture.detectChanges();
+
+      expect(text('cut')).toBe(
+        'Die Datei enthält nur die ersten 20000 von 30000 Treffern. ' +
+          'Grenzen Sie die Suche ein, um alle zu exportieren.'
+      );
+
+      searchResults$.next({ ...found, q: 'xyz' });
+      fixture.detectChanges();
+      expect(text('cut')).toBeFalsy();
+    });
+
+    it('takes no second click while exporting and keeps the focus', () => {
+      const { fixture, button } = setup();
+      button().focus();
+
+      button().click();
+      fixture.detectChanges();
+      button().click();
+
+      expect(exportResults).toHaveBeenCalledTimes(1);
+      expect(inactive(button())).toBe(true);
+      expect(button().textContent?.trim()).toBe('Export läuft…');
+      expect(document.activeElement).toBe(button());
+    });
+
+    it('reports a failed export and can try again', () => {
+      const { fixture, button, text } = setup();
+
+      button().click();
+      response$.error(new Error('500'));
+      fixture.detectChanges();
+
+      expect(text('error')).toBe('Der Export ist fehlgeschlagen. Bitte versuchen Sie es erneut.');
+      expect(click).not.toHaveBeenCalled();
+      expect(inactive(button())).toBe(false);
+
+      response$ = new Subject<SearchExport>();
+      button().click();
+      fixture.detectChanges();
+      expect(text('error')).toBeUndefined();
+    });
+
+    it('says that the server is busy', () => {
+      const { fixture, button, text } = setup();
+
+      button().click();
+      response$.error(new HttpErrorResponse({ status: 503 }));
+      fixture.detectChanges();
+
+      expect(text('error')).toBe(
+        'Der Server erstellt gerade andere Exporte. Bitte versuchen Sie es in einigen Sekunden erneut.'
+      );
+      expect(inactive(button())).toBe(false);
+    });
+
+    it('works again at once when the export is cancelled, without a message', () => {
+      const { fixture, button, text } = setup();
+
+      button().click();
+      response$.complete();
+      fixture.detectChanges();
+
+      expect(inactive(button())).toBe(false);
+      expect(click).not.toHaveBeenCalled();
+      expect(text('cut')).toBeFalsy();
+      expect(text('error')).toBeUndefined();
+    });
+
+    it.each([
+      ['there are no hits', () => searchResults$.next({ ...found, total: 0 })],
+      ['a search is running', () => loading$.next(true)],
+      ['the search failed', () => error$.next('Die Suche ist fehlgeschlagen.')],
+    ])('is inactive while %s', (_, arrange) => {
+      const { fixture, button } = setup();
+      arrange();
+      fixture.detectChanges();
+
+      expect(inactive(button())).toBe(true);
+      button().click();
+      expect(exportResults).not.toHaveBeenCalled();
+    });
   });
 });

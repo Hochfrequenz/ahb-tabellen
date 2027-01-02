@@ -41,6 +41,9 @@ export interface SearchFilterCondition {
 /** Largest page the search returns; a larger `pageSize` is capped to it by the repository. */
 export const MAX_SEARCH_PAGE_SIZE = 200;
 
+/** Most hits an export of the search writes; see {@link AHBRepository.searchAhbLines}. */
+export const MAX_SEARCH_EXPORT_ROWS = 20000;
+
 export interface SearchPayload {
   page: number;
   pageSize: number;
@@ -80,7 +83,10 @@ export default class AHBRepository {
     this.richtungRepository = new RichtungRepository();
   }
 
-  public async searchAhbLines(payload: SearchPayload): Promise<SearchResult> {
+  /**
+   * @param exportLimit Return the first `exportLimit` hits instead of the page of the payload.
+   */
+  public async searchAhbLines(payload: SearchPayload, exportLimit?: number): Promise<SearchResult> {
     if (!AppDataSource.isInitialized) {
       await AppDataSource.initialize();
     }
@@ -348,7 +354,8 @@ export default class AHBRepository {
     // Pagination
     const pageSize = Math.min(Math.max(payload.pageSize || 25, 1), MAX_SEARCH_PAGE_SIZE);
     const page = Math.max(payload.page || 1, 1);
-    qb.skip((page - 1) * pageSize).take(pageSize);
+    if (exportLimit) qb.limit(exportLimit);
+    else qb.skip((page - 1) * pageSize).take(pageSize);
 
     interface AhbRawRow {
       format_version: string;

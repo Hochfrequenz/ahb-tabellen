@@ -60,6 +60,20 @@ jest.mock('../controller/bedingungUsage', () => ({
   },
 }));
 
+jest.mock('../controller/search', () => ({
+  __esModule: true,
+  default: class {
+    query(_req: ExpressRequest, res: ExpressResponse): Promise<void> {
+      res.json({ route: 'query' });
+      return Promise.resolve();
+    }
+    export(_req: ExpressRequest, res: ExpressResponse): Promise<void> {
+      res.json({ route: 'export' });
+      return Promise.resolve();
+    }
+  },
+}));
+
 const SECRET = 'test-shared-secret';
 const ISSUER = 'https://issuer-a.example.com/';
 const AUDIENCE = 'https://host/mcp';
@@ -149,6 +163,20 @@ describe('createApp wiring', () => {
     }
   );
 
+  it.each([
+    ['/api/search/query', 'query'],
+    ['/api/search/export', 'export'],
+  ])('requires a token for %s and routes it with a valid one', async (path, route) => {
+    expect((await fetch(`${baseUrl}${path}`, { method: 'POST' })).status).toBe(401);
+
+    const res = await fetch(`${baseUrl}${path}`, {
+      method: 'POST',
+      headers: { authorization: `Bearer ${validToken()}` },
+    });
+    expect(res.status).toBe(200);
+    expect(await res.json()).toEqual({ route });
+  });
+
   it('requires a token for HEAD /api/formate', async () => {
     expect((await fetch(`${baseUrl}/api/formate`, { method: 'HEAD' })).status).toBe(401);
   });
@@ -183,6 +211,8 @@ describe('createApp wiring', () => {
   it('still requires a token for the actual cross-origin request', async () => {
     const res = await fetch(`${baseUrl}/api/formate`, { headers: { origin: ORIGIN } });
     expect(res.status).toBe(401);
+    // the SPA of another origin needs the two counts of the search export
+    expect(res.headers.get('access-control-expose-headers')).toBe('X-Total-Count,X-Exported-Count');
   });
 });
 

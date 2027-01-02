@@ -598,6 +598,26 @@ describe('AHBRepository - Sender and Empfaenger Filters', () => {
       expect(new AHBRepository()['mapLine'](line).id_path).toBe('SG4>SG8+Z79>');
     });
   });
+
+  describe('searchAhbLines for an export', () => {
+    const payload = { page: 3, pageSize: 25, sort: [], q: '' };
+
+    it('reads all hits up to the limit, not the page', async () => {
+      await repository.searchAhbLines(payload, 20000);
+
+      expect(mockQueryBuilder.limit).toHaveBeenCalledWith(20000);
+      expect(mockQueryBuilder.skip).not.toHaveBeenCalled();
+      expect(mockQueryBuilder.take).not.toHaveBeenCalled();
+    });
+
+    it('still pages the search itself', async () => {
+      await repository.searchAhbLines(payload);
+
+      expect(mockQueryBuilder.skip).toHaveBeenCalledWith(50);
+      expect(mockQueryBuilder.take).toHaveBeenCalledWith(25);
+      expect(mockQueryBuilder.limit).not.toHaveBeenCalled();
+    });
+  });
 });
 
 describe('AHBRepository - get as CSV', () => {

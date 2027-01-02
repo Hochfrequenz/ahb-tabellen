@@ -1,8 +1,9 @@
+import { HttpHeaders } from '@angular/common/http';
 import { TestBed } from '@angular/core/testing';
 import { Observable, Subject, of, throwError } from 'rxjs';
 import { SearchQueryRequest, SearchQueryResponse } from '../../../core/api/models';
 import { SearchService as ApiSearchService } from '../../../core/api/services/search.service';
-import { SearchResults, SearchService } from './search.service';
+import { SearchExport, SearchResults, SearchService } from './search.service';
 
 describe('SearchService', () => {
   beforeEach(() => jest.useFakeTimers());
@@ -98,5 +99,63 @@ describe('SearchService', () => {
     const [[first], [second]] = searchAhbLines.mock.calls;
     expect(first.body).toMatchObject({ q: 'abc', page: 3 });
     expect(second).toEqual(first);
+  });
+
+  it('exports the current term, filters and sorting and reads both hit counts', () => {
+    const file = new Blob(['xlsx']);
+    const exportSearchAhbLines$Response = jest.fn(() =>
+      of({
+        body: file,
+        headers: new HttpHeaders({ 'X-Total-Count': '30000', 'X-Exported-Count': '20000' }),
+      })
+    );
+    TestBed.configureTestingModule({
+      providers: [{ provide: ApiSearchService, useValue: { exportSearchAhbLines$Response } }],
+    });
+    const service = TestBed.inject(SearchService);
+    service.updateQuery('abc');
+    service.updateFilters({ format: { in: ['UTILMD'] } });
+    service.updatePage(3);
+    const received: SearchExport[] = [];
+
+    service.exportResults().subscribe(result => received.push(result));
+
+    expect(exportSearchAhbLines$Response).toHaveBeenCalledWith({
+      body: {
+        page: 3,
+        pageSize: 25,
+        sort: [{ field: 'format_version', direction: 'asc' }],
+        q: 'abc',
+        filters: { format: { in: ['UTILMD'] } },
+      },
+    });
+    expect(received).toEqual([{ file, total: 30000, exported: 20000 }]);
+  });
+
+  it.each<[string, (service: SearchService) => void, boolean]>([
+    ['the term', service => service.updateQuery('xyz'), true],
+    ['a filter', service => service.updateFilters({ format: { in: ['UTILMD'] } }), true],
+    ['the sorting', service => service.updateSort([]), true],
+    ['only the page', service => service.updatePage(2), false],
+    ['nothing', service => service.retry(), false],
+  ])('cancels a running export when %s changes: %#', (_, change, cancelled) => {
+    const response$ = new Subject<unknown>();
+    TestBed.configureTestingModule({
+      providers: [
+        {
+          provide: ApiSearchService,
+          useValue: { exportSearchAhbLines$Response: () => response$ },
+        },
+      ],
+    });
+    const service = TestBed.inject(SearchService);
+    let completed = false;
+    service.exportResults().subscribe({ complete: () => (completed = true) });
+    expect(response$.observed).toBe(true);
+
+    change(service);
+
+    expect(response$.observed).toBe(!cancelled);
+    expect(completed).toBe(cancelled);
   });
 });

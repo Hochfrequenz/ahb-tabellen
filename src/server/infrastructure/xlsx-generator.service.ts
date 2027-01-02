@@ -1,7 +1,65 @@
 import * as XLSX from 'xlsx';
 import { Ahb } from '../../app/core/api/models';
+import type { SearchResultItem } from '../repository/ahb';
+
+/** Columns of the search export: those of the result list, in its order and with its names. */
+const SEARCH_COLUMNS: [keyof SearchResultItem, string, number][] = [
+  ['format_version', 'Formatversion', 14],
+  ['format', 'Format', 10],
+  ['pruefidentifikator', 'Prüfidentifikator', 18],
+  ['description', 'Beschreibung', 50],
+  ['segmentgroup_key', 'Segmentgruppe', 15],
+  ['segment_code', 'Segmentcode', 13],
+  ['data_element', 'Datenelement', 13],
+  ['qualifier', 'Qualifier', 12],
+  ['line_ahb_status', 'AHB-Status', 25],
+  ['line_name', 'Zeilenname', 50],
+  ['bedingung', 'Bedingung', 118],
+  ['direction', 'Richtung', 25],
+];
 
 export class XlsxGeneratorService {
+  /**
+   * The hits of a search. `total` is the number of all hits; if `items` are fewer, a first sheet
+   * says so. All values are written as text, so leading zeros stay and nothing becomes a formula.
+   */
+  public generateSearchXlsx(items: SearchResultItem[], total: number): Buffer {
+    const workbook = XLSX.utils.book_new();
+
+    if (items.length < total) {
+      const note = XLSX.utils.aoa_to_sheet([
+        [
+          `Unvollständig: Diese Datei enthält nur die ersten ${items.length} von ${total} ` +
+            'Treffern. Grenzen Sie die Suche ein, um alle zu exportieren.',
+        ],
+      ]);
+      note['!cols'] = [{ wch: 120 }];
+      XLSX.utils.book_append_sheet(workbook, note, 'Hinweis');
+    }
+
+    const sheet = XLSX.utils.aoa_to_sheet([
+      SEARCH_COLUMNS.map(([, title]) => title),
+      ...items.map(item => SEARCH_COLUMNS.map(([field]) => this.searchCell(field, item[field]))),
+    ]);
+    sheet['!cols'] = SEARCH_COLUMNS.map(([, , width]) => ({ wch: width }));
+    XLSX.utils.book_append_sheet(workbook, sheet, 'Treffer');
+
+    return XLSX.write(workbook, { type: 'buffer', bookType: 'xlsx', compression: true });
+  }
+
+  /** A value as the result list shows it, with an empty cell for a missing one. */
+  private searchCell(field: keyof SearchResultItem, value: string | null | undefined): string {
+    if (!value) return '';
+    if (field === 'data_element') return value.replace(/^D_/, '');
+    if (field !== 'direction') return value.replace(/\r\n/g, '\n'); // else `_x000d_`
+    try {
+      const directions: { sender: string; empfaenger: string }[] = JSON.parse(value);
+      return directions.map(d => `${d.sender} → ${d.empfaenger}`).join('\n');
+    } catch {
+      return value;
+    }
+  }
+
   public generateXlsx(ahb: Ahb): Buffer {
     // Create a new workbook
     const workbook = XLSX.utils.book_new();
