@@ -15,12 +15,14 @@ import { SearchFiltersComponent } from '../../components/search-filters/search-f
 import { HeaderComponent } from '../../../../shared/components/header/header.component';
 import { FooterComponent } from '../../../../shared/components/footer/footer.component';
 import { SolutionsFooterComponent } from '../../../../shared/components/solutions-footer/solutions-footer.component';
+import { RetryFocusTargetDirective } from '../../../../shared/directives/retry-focus-target.directive';
 
 @Component({
   selector: 'app-search-page',
   templateUrl: './search-page.component.html',
   styleUrls: ['./search-page.component.scss'],
   imports: [
+    RetryFocusTargetDirective,
     MatToolbarModule,
     MatIconModule,
     MatButtonModule,
@@ -108,7 +110,9 @@ export class SearchPageComponent implements OnInit, OnDestroy {
     this.searchService.updateFilters(filters);
   }
 
-  onRetry(): void {
+  /** The button disappears: `focusTarget` stays and keeps the keyboard user's place. */
+  onRetry(focusTarget: HTMLElement): void {
+    focusTarget.focus({ preventScroll: true });
     this.searchService.retry();
   }
 
