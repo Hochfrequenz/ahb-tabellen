@@ -1,17 +1,32 @@
 import { PruefiInputComponent } from './pruefi-input.component';
-import { MockBuilder, MockRender, ngMocks } from 'ng-mocks';
+import { MockBuilder, MockRender } from 'ng-mocks';
 import { Subject } from 'rxjs';
 import { PrufidentifikatorenService } from '../../../../core/api';
 
 describe('PruefiInputComponent', () => {
   beforeEach(() => MockBuilder(PruefiInputComponent));
 
-  it('should render', () => {
-    const fixture = MockRender(PruefiInputComponent, {
-      formatVersion: null,
-    });
-    const html = ngMocks.formatHtml(fixture);
-    expect(html).toContain('id="pruefi-list"');
+  it('gives every instance its own ids and ties label and list to its own input', () => {
+    const render = () => {
+      const fixture = MockRender(PruefiInputComponent, { formatVersion: null });
+      const element: HTMLElement = fixture.nativeElement;
+      return {
+        input: element.querySelector('input') as HTMLInputElement,
+        label: element.querySelector('label') as HTMLLabelElement,
+        list: element.querySelector('datalist') as HTMLDataListElement,
+      };
+    };
+    const first = render();
+    const second = render();
+
+    for (const { input, label, list } of [first, second]) {
+      expect(input.id).toBeTruthy();
+      expect(label.htmlFor).toBe(input.id);
+      expect(list.id).toBeTruthy();
+      expect(input.getAttribute('list')).toBe(list.id);
+    }
+    expect(first.input.id).not.toBe(second.input.id);
+    expect(first.list.id).not.toBe(second.list.id);
   });
 
   it('keeps the label on one line at every width (truncate without an lg: prefix)', () => {
@@ -242,6 +257,162 @@ describe('PruefiInputComponent', () => {
 
       expect(suggestions.at(-1)).toEqual(['11002 - New']);
       subscription.unsubscribe();
+    });
+  });
+
+  describe('when the Prüfi list cannot be loaded (issue #1236)', () => {
+    type List = { pruefidentifikator: string; name: string }[];
+    let responses: Subject<List>[];
+    let versions: string[];
+    beforeEach(() => {
+      responses = [];
+      versions = [];
+      return MockBuilder(PruefiInputComponent).mock(PrufidentifikatorenService, {
+        getPruefis: jest.fn((params: { 'format-version': string }) => {
+          versions.push(params['format-version']);
+          responses.push(new Subject<List>());
+          return responses.at(-1);
+        }),
+      } as unknown as PrufidentifikatorenService);
+    });
+
+    const render = () => {
+      const fixture = MockRender(PruefiInputComponent, { formatVersion: 'FV2504' });
+      const element = fixture.nativeElement as HTMLElement;
+      return {
+        fixture,
+        component: fixture.point.componentInstance,
+        input: element.querySelector('input') as HTMLInputElement,
+        status: () => element.querySelector('[role="status"]')?.textContent?.trim(),
+        button: () => element.querySelector('button'),
+        options: () => Array.from(element.querySelectorAll('option')).map(o => o.value),
+      };
+    };
+    const fail = (fixture: { detectChanges(): void }, index: number) => {
+      responses[index].error(new Error('500'));
+      fixture.detectChanges();
+    };
+
+    it('says so, in a live region that is there before the failure', () => {
+      const { fixture, status, button } = render();
+      expect(status()).toBe('');
+      expect(button()).toBeNull();
+
+      fail(fixture, 0);
+
+      expect(status()).toBe('Liste der Prüfidentifikatoren nicht geladen.');
+      expect(button()?.textContent?.trim()).toBe('Erneut versuchen');
+    });
+
+    it('loads the list again on retry, then removes the message and focuses the input', () => {
+      const { fixture, component, input, status, button, options } = render();
+      document.body.appendChild(fixture.nativeElement);
+      fail(fixture, 0);
+      button()!.focus();
+      button()!.click();
+      fixture.detectChanges();
+
+      expect(versions).toEqual(['FV2504', 'FV2504']);
+      expect(status()).toBe('Liste der Prüfidentifikatoren wird geladen …');
+      // stays focusable while loading, and a second click starts nothing
+      expect(document.activeElement).toBe(button());
+      button()!.click();
+      expect(responses).toHaveLength(2);
+
+      responses[1].next([{ pruefidentifikator: '11001', name: 'Alpha' }]);
+      fixture.detectChanges();
+
+      expect(status()).toBe('');
+      expect(button()).toBeNull();
+      expect(options()).toEqual(['11001 - Alpha']);
+      expect(component.pruefidentifikatoren()).toEqual(['11001']);
+      expect(document.activeElement).toBe(input);
+      fixture.nativeElement.remove();
+    });
+
+    it('leaves the focus where the user moved it during the retry', () => {
+      const { fixture, input, button } = render();
+      fail(fixture, 0);
+      button()!.click();
+      responses[1].next([]);
+      fixture.detectChanges();
+      expect(document.activeElement).not.toBe(input);
+    });
+
+    it('says it again when the retry fails too', () => {
+      const { fixture, status, button } = render();
+      fail(fixture, 0);
+      button()!.click();
+      fail(fixture, 1);
+
+      expect(status()).toBe('Liste der Prüfidentifikatoren nicht geladen.');
+      button()!.click();
+      expect(responses).toHaveLength(3);
+    });
+
+    it('takes an empty list for an answer, not for a failure', () => {
+      const { fixture, status, button } = render();
+      responses[0].next([]);
+      fixture.detectChanges();
+      expect(status()).toBe('');
+      expect(button()).toBeNull();
+    });
+
+    it('drops the message and ignores the old retry when the Formatversion changes', () => {
+      const { fixture, status, button, options } = render();
+      fail(fixture, 0);
+      button()!.click();
+
+      fixture.componentInstance.formatVersion = 'FV2510';
+      fixture.detectChanges();
+      expect(status()).toBe('');
+      expect(button()).toBeNull();
+
+      responses[2].next([{ pruefidentifikator: '11002', name: 'New' }]);
+      responses[1].next([{ pruefidentifikator: '11001', name: 'Old' }]);
+      responses[1].error(new Error('late'));
+      fixture.detectChanges();
+
+      expect(options()).toEqual(['11002 - New']);
+      expect(status()).toBe('');
+    });
+
+    it('still takes a Prüfidentifikator typed by hand', () => {
+      const { fixture, component, input } = render();
+      const onChange = jest.fn();
+      component.registerOnChange(onChange);
+      fail(fixture, 0);
+
+      input.value = '55001';
+      input.dispatchEvent(new Event('input'));
+
+      expect(onChange).toHaveBeenCalledWith('55001');
+    });
+
+    it('loads again in every failed field of the Formatversion after one retry', () => {
+      // the Prüfi comparison has two fields, the header a second one for phones
+      const first = render();
+      const second = MockRender(PruefiInputComponent, { formatVersion: 'FV2504' });
+      fail(first.fixture, 0);
+      fail(second, 1);
+
+      first.button()!.click();
+      expect(responses).toHaveLength(4);
+      responses[2].next([]);
+      responses[3].next([]);
+      second.detectChanges();
+
+      expect((second.nativeElement as HTMLElement).querySelector('button')).toBeNull();
+    });
+
+    it('gives each instance its own suggestion list', () => {
+      // the header renders the field twice (desktop and phone): a shared id would make the
+      // second input show the suggestions of the first, also after its own retry
+      const first = render();
+      const second = MockRender(PruefiInputComponent, { formatVersion: 'FV2504' });
+      const id = (second.nativeElement as HTMLElement).querySelector('input')!.getAttribute('list');
+      expect((second.nativeElement as HTMLElement).querySelector('datalist')!.id).toBe(id);
+      expect(id).not.toBe(first.input.getAttribute('list'));
     });
   });
 });

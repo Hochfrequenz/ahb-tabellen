@@ -12,6 +12,8 @@ import { ApiConfiguration } from '../api-configuration';
 import { StrictHttpResponse } from '../strict-http-response';
 
 import { DirectionValues } from '../models/direction-values';
+import { exportSearchAhbLines } from '../fn/search/export-search-ahb-lines';
+import { ExportSearchAhbLines$Params } from '../fn/search/export-search-ahb-lines';
 import { getDirectionValues } from '../fn/search/get-direction-values';
 import { GetDirectionValues$Params } from '../fn/search/get-direction-values';
 import { searchAhbLines } from '../fn/search/search-ahb-lines';
@@ -58,6 +60,39 @@ export class SearchService extends BaseService {
   searchAhbLines(params: SearchAhbLines$Params, context?: HttpContext): Observable<SearchQueryResponse> {
     return this.searchAhbLines$Response(params, context).pipe(
       map((r: StrictHttpResponse<SearchQueryResponse>): SearchQueryResponse => r.body)
+    );
+  }
+
+  /** Path part for operation `exportSearchAhbLines()` */
+  static readonly ExportSearchAhbLinesPath = '/api/search/export';
+
+  /**
+   * Export all hits of a search as XLSX.
+   *
+   * All hits of the search, in its order, whatever `page` and `pageSize` say (both are still required and validated). The file holds at most 20000 hits; if `X-Exported-Count` is smaller than `X-Total-Count`, hits are missing, and the file says so on its first sheet.
+   *
+   * This method provides access to the full `HttpResponse`, allowing access to response headers.
+   * To access only the response body, use `exportSearchAhbLines()` instead.
+   *
+   * This method sends `application/json` and handles request body of type `application/json`.
+   */
+  exportSearchAhbLines$Response(params: ExportSearchAhbLines$Params, context?: HttpContext): Observable<StrictHttpResponse<Blob>> {
+    return exportSearchAhbLines(this.http, this.rootUrl, params, context);
+  }
+
+  /**
+   * Export all hits of a search as XLSX.
+   *
+   * All hits of the search, in its order, whatever `page` and `pageSize` say (both are still required and validated). The file holds at most 20000 hits; if `X-Exported-Count` is smaller than `X-Total-Count`, hits are missing, and the file says so on its first sheet.
+   *
+   * This method provides access only to the response body.
+   * To access the full response (for headers, for example), `exportSearchAhbLines$Response()` instead.
+   *
+   * This method sends `application/json` and handles request body of type `application/json`.
+   */
+  exportSearchAhbLines(params: ExportSearchAhbLines$Params, context?: HttpContext): Observable<Blob> {
+    return this.exportSearchAhbLines$Response(params, context).pipe(
+      map((r: StrictHttpResponse<Blob>): Blob => r.body)
     );
   }
 

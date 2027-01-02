@@ -5,11 +5,13 @@ import {
   combineLatest,
   debounceTime,
   distinctUntilChanged,
+  filter,
   map,
   switchMap,
   tap,
   catchError,
   of,
+  takeUntil,
 } from 'rxjs';
 import { SearchService as ApiSearchService } from '../../../core/api/services/search.service';
 import {
@@ -29,6 +31,13 @@ export interface SearchState {
 
 /** A response together with the term it was requested for. */
 export type SearchResults = SearchQueryResponse & { q: string };
+
+/** The XLSX of a search; `exported` is smaller than `total` when hits are missing in it. */
+export interface SearchExport {
+  file: Blob;
+  total: number;
+  exported: number;
+}
 
 @Injectable({
   providedIn: 'root',
@@ -107,6 +116,24 @@ export class SearchService {
     this.updateState({});
   }
 
+  /**
+   * All hits of the current search, not only the shown page. A change of the term, the filters or
+   * the sorting cancels the request, and the result completes without a value.
+   */
+  exportResults(): Observable<SearchExport> {
+    const body = this.toRequest(this.stateSubject.value);
+    const hits = ({ q, filters, sort }: SearchState) => JSON.stringify([q, filters, sort]);
+    const exported = hits(this.stateSubject.value);
+    return this.apiSearchService.exportSearchAhbLines$Response({ body }).pipe(
+      takeUntil(this.state$.pipe(filter(state => hits(state) !== exported))),
+      map(response => ({
+        file: response.body,
+        total: Number(response.headers.get('X-Total-Count')),
+        exported: Number(response.headers.get('X-Exported-Count')),
+      }))
+    );
+  }
+
   clearError(): void {
     this.errorSubject.next(null);
   }
@@ -118,14 +145,16 @@ export class SearchService {
   }
 
   private performSearch(state: SearchState): Observable<SearchQueryResponse> {
-    const request: SearchQueryRequest = {
+    return this.apiSearchService.searchAhbLines({ body: this.toRequest(state) });
+  }
+
+  private toRequest(state: SearchState): SearchQueryRequest {
+    return {
       page: state.page,
       pageSize: state.pageSize,
       sort: state.sort,
       q: state.q,
       filters: state.filters,
     };
-
-    return this.apiSearchService.searchAhbLines({ body: request });
   }
 }

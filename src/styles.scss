@@ -105,7 +105,7 @@ body {
   font-family: 'Roboto', sans-serif;
 }
 
-#solutions a {
+.solutions a {
   color: white;
   text-decoration: none;
   margin: 0.5rem;
@@ -118,24 +118,73 @@ body {
   white-space: nowrap;
 }
 
-#solutions a.ahbesser {
+.solutions a.ahbesser {
   background-color: var(--grell-rose);
 }
 
-#solutions a.fristenkalender {
+.solutions a.fristenkalender {
   background-color: var(--grell-tuerkis);
 }
 
-#solutions a.ahahnb {
+.solutions a.ahahnb {
   background-color: var(--grell-gelb);
 }
 
-#solutions a.entscheidungsbaum {
+.solutions a.entscheidungsbaum {
   background-color: var(--grell-blau);
 }
 
-#solutions a.mako {
+.solutions a.mako {
   background-color: var(--grell-lila);
+}
+
+/* AHB table: the control that copies a link to a line, and the line a link leads to. */
+.ahb-line-link {
+  width: 2rem;
+  height: 2rem;
+  color: var(--weiches-schwarz, #25141d);
+  opacity: 0.55;
+}
+
+.ahb-line-link::before {
+  content: '#';
+}
+
+.ahb-line-link:hover,
+.ahb-line-link:focus-visible {
+  opacity: 1;
+}
+
+.ahb-line-link--copied::before {
+  content: '✓';
+}
+
+/* A frame and a pointer, not a colour alone; a search hit is a filled word. */
+.ahb-linked-row > td {
+  box-shadow:
+    inset 0 3px 0 #25141d,
+    inset 0 -3px 0 #25141d;
+}
+
+/* Forced colours drop box shadows; a border in a system colour keeps the frame. */
+@media (forced-colors: active) {
+  .ahb-linked-row > td {
+    border-top: 5px solid Highlight;
+    border-bottom: 5px solid Highlight;
+  }
+}
+
+.ahb-linked-row .ahb-line-link {
+  opacity: 1;
+  font-weight: 700;
+}
+
+.ahb-linked-row .ahb-line-link::before {
+  content: '▶';
+}
+
+.ahb-linked-row .ahb-line-link--copied::before {
+  content: '✓';
 }
 
 /* Essential responsive improvements - minimal changes */

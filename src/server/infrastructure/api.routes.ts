@@ -75,6 +75,10 @@ export function createApiRouter(
     searchController.query(req, res, next);
   });
 
+  router.post('/search/export', (req, res, next) => {
+    void searchController.export(req, res, next);
+  });
+
   router.get('/format-versions', async (req, res, next) => {
     await formatVersionController.list(req, res).catch((err: Error) => next(err));
   });
