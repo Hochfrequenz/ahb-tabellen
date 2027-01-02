@@ -1,4 +1,5 @@
-import AHBRepository from './ahb';
+import AHBRepository, { FileType } from './ahb';
+import { XlsxGeneratorService } from '../infrastructure/xlsx-generator.service';
 import { AppDataSource } from '../infrastructure/database';
 import { AhbLine } from '../entities/ahb-line.entity';
 import { SelectQueryBuilder } from 'typeorm';
@@ -596,5 +597,39 @@ describe('AHBRepository - Sender and Empfaenger Filters', () => {
     it('is sent, links to single lines are built on it', () => {
       expect(new AHBRepository()['mapLine'](line).id_path).toBe('SG4>SG8+Z79>');
     });
+  });
+
+  describe('searchAhbLines for an export', () => {
+    const payload = { page: 3, pageSize: 25, sort: [], q: '' };
+
+    it('reads all hits up to the limit, not the page', async () => {
+      await repository.searchAhbLines(payload, 20000);
+
+      expect(mockQueryBuilder.limit).toHaveBeenCalledWith(20000);
+      expect(mockQueryBuilder.skip).not.toHaveBeenCalled();
+      expect(mockQueryBuilder.take).not.toHaveBeenCalled();
+    });
+
+    it('still pages the search itself', async () => {
+      await repository.searchAhbLines(payload);
+
+      expect(mockQueryBuilder.skip).toHaveBeenCalledWith(50);
+      expect(mockQueryBuilder.take).toHaveBeenCalledWith(25);
+      expect(mockQueryBuilder.limit).not.toHaveBeenCalled();
+    });
+  });
+});
+
+describe('AHBRepository - get as CSV', () => {
+  it('generates the CSV from the complete AHB', async () => {
+    const repository = new AHBRepository();
+    const ahb = { meta: {}, lines: [] };
+    const buffer = Buffer.from('csv');
+    jest.spyOn(repository as never, 'getCompleteAhbFromDatabase').mockResolvedValue(ahb as never);
+    const generator = jest.mocked(XlsxGeneratorService).mock.instances.at(-1)!;
+    jest.mocked(generator.generateCsv).mockReturnValue(buffer);
+
+    await expect(repository.get('11001', 'FV2410', FileType.CSV)).resolves.toBe(buffer);
+    expect(generator.generateCsv).toHaveBeenCalledWith(ahb);
   });
 });

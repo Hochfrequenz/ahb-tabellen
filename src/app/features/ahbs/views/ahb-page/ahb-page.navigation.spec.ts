@@ -31,7 +31,10 @@ describe('AHB page navigation', () => {
           },
         },
         { provide: FormatVersionsService, useValue: { getFormatVersions: () => versions } },
-        { provide: PrufidentifikatorenService, useValue: { getPruefis: () => of([]) } },
+        {
+          provide: PrufidentifikatorenService,
+          useValue: { getPruefis: () => of([{ pruefidentifikator: '55003', name: 'x' }]) },
+        },
         { provide: MigService, useValue: { getAhbMigLinks: () => of(null) } },
       ],
     });
@@ -73,6 +76,14 @@ describe('AHB page navigation', () => {
       '/ahb/FV2404/55001?query=foo',
       '/ahb/FV2404/55002?query=foo',
     ]);
+
+    // The arrows next to the input keep Formatversion and query as well (#130).
+    harness.detectChanges();
+    harness.routeNativeElement
+      ?.querySelector<HTMLButtonElement>('button[aria-label="Nächster Prüfidentifikator"]')
+      ?.click();
+    await harness.fixture.whenStable();
+    expect(router.url).toBe('/ahb/FV2404/55003?query=foo');
   });
 
   it.each([

@@ -498,4 +498,129 @@ describe('BedingungPageComponent', () => {
       expect(el.querySelector('mat-paginator')).toBeNull();
     });
   });
+
+  describe('the focus after "Erneut versuchen"', () => {
+    const failure = () => throwError(() => ({ status: 500, error: {} }));
+    const page1 = usage({ totalPruefis: 45, pruefis: [pruefi('55001')] });
+    const page2 = usage({ totalPruefis: 45, page: 2, pruefis: [pruefi('55021')] });
+    const find = (el: HTMLElement, selector: string) => el.querySelector(selector) as HTMLElement;
+    const settle = async () => {
+      harness.detectChanges();
+      await new Promise(r => setTimeout(r)); // the focus of a failed page change follows in a timeout
+      harness.detectChanges();
+    };
+
+    /** Page 1 shown, the change to page 2 failed; `retry` is the answer to the next request. */
+    const failedPageChange = async (retry: Subject<BedingungUsage>) => {
+      let calls = 0;
+      await setup(p => {
+        if ((p as { page: number }).page === 1) return of(page1);
+        return calls++ === 0 ? failure() : retry;
+      });
+      const el = await open('/bedingung/FV2610/UTILMDS/931');
+      find(el, 'button.mat-mdc-paginator-navigation-next').click();
+      await settle();
+      return el;
+    };
+
+    it('stays in the results area through a retry of the first load', async () => {
+      const second = new Subject<BedingungUsage>();
+      const third = new Subject<BedingungUsage>();
+      const answers = [failure(), second, third];
+      await setup(() => answers.shift()!);
+      const el = await open('/bedingung/FV2610/UTILMDS/931');
+      const button = () => find(el, '[data-testid=error] button');
+
+      button().focus();
+      button().click();
+      harness.detectChanges();
+      const target = find(el, '[data-testid=retry-focus]');
+      expect(document.activeElement).toBe(target);
+      expect(text(target)).toBe('Verwendung');
+
+      second.error({ status: 500, error: {} }); // fails again
+      await settle();
+      expect(button()).not.toBeNull();
+      expect(document.activeElement).toBe(target);
+
+      button().click();
+      third.next(page1);
+      await settle();
+      expect(find(el, '[data-testid=pruefi-block]')).not.toBeNull();
+      expect(document.activeElement).toBe(target);
+    });
+
+    it('moves there also when the click looks like one of the mouse', async () => {
+      const answers = [failure(), new Subject<BedingungUsage>()];
+      await setup(() => answers.shift()!);
+      const el = await open('/bedingung/FV2610/UTILMDS/931');
+      find(el, '[data-testid=error] button').dispatchEvent(
+        new MouseEvent('click', { bubbles: true, detail: 1 })
+      );
+      expect(document.activeElement?.getAttribute('data-testid')).toBe('retry-focus');
+    });
+
+    it('stays before the list while a page change is repeated and after its success', async () => {
+      const answer = new Subject<BedingungUsage>();
+      const el = await failedPageChange(answer);
+      find(el, '[data-testid=page-error] button').click();
+      harness.detectChanges();
+      const target = find(el, '[data-testid=page-retry-focus]');
+      expect(document.activeElement).toBe(target);
+      expect(text(target)).toBe('Prüfidentifikatoren');
+
+      answer.next(page2);
+      await settle();
+      expect(document.activeElement).toBe(target);
+    });
+
+    it('goes to the new button when the page change fails again', async () => {
+      const answer = new Subject<BedingungUsage>();
+      const el = await failedPageChange(answer);
+      find(el, '[data-testid=page-error] button').click();
+      harness.detectChanges();
+      expect(document.activeElement?.getAttribute('data-testid')).toBe('page-retry-focus');
+
+      answer.error({ status: 500, error: {} });
+      await settle();
+      expect(document.activeElement).toBe(find(el, '[data-testid=page-error] button'));
+    });
+
+    it.each(['the filter input', 'nothing'])(
+      'is not taken back when the reader has moved on to %s',
+      async where => {
+        const answer = new Subject<BedingungUsage>();
+        const el = await failedPageChange(answer);
+        find(el, '[data-testid=page-error] button').click();
+        const input = find(el, 'input[name=pruefi]');
+        input.focus();
+        if (where === 'nothing') input.blur();
+
+        answer.error({ status: 500, error: {} });
+        await settle();
+        expect(find(el, '[data-testid=page-error] button')).not.toBeNull();
+        expect(document.activeElement).toBe(where === 'nothing' ? document.body : input);
+      }
+    );
+
+    it('has a label that screen readers find only while it has the focus', async () => {
+      await setup(() => of(page1));
+      const el = await open('/bedingung/FV2610/UTILMDS/931');
+      for (const selector of ['[data-testid=retry-focus]', '[data-testid=page-retry-focus]']) {
+        const target = find(el, selector);
+        expect(target.getAttribute('aria-hidden')).toBe('true');
+        target.focus();
+        expect(target.hasAttribute('aria-hidden')).toBe(false);
+        target.blur();
+        expect(target.getAttribute('aria-hidden')).toBe('true');
+      }
+    });
+
+    // jsdom cannot scroll, see the AHB page.
+    it('has nothing focusable around the results', async () => {
+      await setup(() => of(page1));
+      const el = await open('/bedingung/FV2610/UTILMDS/931');
+      expect(find(el, '[data-testid=pruefi-block]').closest('[tabindex]')).toBeNull();
+    });
+  });
 });

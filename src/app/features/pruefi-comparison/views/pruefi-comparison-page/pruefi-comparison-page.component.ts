@@ -11,7 +11,7 @@ import {
 import { CommonModule } from '@angular/common';
 import { ActivatedRoute, Router } from '@angular/router';
 import { FormsModule } from '@angular/forms';
-import { Subject, of, combineLatest } from 'rxjs';
+import { Subject, Subscription, of, combineLatest } from 'rxjs';
 import { takeUntil, catchError, switchMap } from 'rxjs/operators';
 import { Title } from '@angular/platform-browser';
 import { MatProgressSpinnerModule } from '@angular/material/progress-spinner';
@@ -30,11 +30,13 @@ import {
 } from '../../../../core/api';
 import { resolveFormatVersionParam } from '../../../../shared/utils/resolve-format-version';
 import { DiffStats } from '../../../comparison/views/comparison-page/comparison-page.component';
+import { StickyFilterBarDirective } from '../../../../shared/directives/sticky-filter-bar.directive';
 
 @Component({
   selector: 'app-pruefi-comparison-page',
   standalone: true,
   imports: [
+    StickyFilterBarDirective,
     CommonModule,
     FormsModule,
     HeaderComponent,
@@ -154,6 +156,8 @@ export class PruefiComparisonPageComponent implements OnInit, OnDestroy {
       : null;
   });
 
+  readonly meta = computed(() => this.diffData()?.meta);
+
   isLoading = signal(false);
   errorOccurred = false;
   errorMessage = '';
@@ -183,6 +187,8 @@ export class PruefiComparisonPageComponent implements OnInit, OnDestroy {
   readonly currentLoadingMessage = computed(() => this.loadingMessages[this.currentMessageIndex()]);
 
   private destroy$ = new Subject<void>();
+  /** The running diff request; cancelled when the selection changes. */
+  private diffRequest?: Subscription;
 
   ngOnInit(): void {
     this.initBreakpointObserver();
@@ -222,6 +228,7 @@ export class PruefiComparisonPageComponent implements OnInit, OnDestroy {
   }
 
   private startMessageRotation(): void {
+    this.stopMessageRotation();
     this.currentMessageIndex.set(0);
     this.messageInterval = setInterval(() => {
       this.currentMessageIndex.update(i => (i + 1) % this.loadingMessages.length);
@@ -285,6 +292,7 @@ export class PruefiComparisonPageComponent implements OnInit, OnDestroy {
   }
 
   private loadDiff(): void {
+    this.diffRequest?.unsubscribe();
     this.errorOccurred = false;
     this.errorMessage = '';
     this.errorDetails.set(null);
@@ -295,7 +303,7 @@ export class PruefiComparisonPageComponent implements OnInit, OnDestroy {
     this.allConditionsExpanded.set(false);
     this.updateTitle();
 
-    this.ahbService
+    this.diffRequest = this.ahbService
       .getPruefiDiff({
         pruefiOld: this.pruefiOld(),
         pruefiNew: this.pruefiNew(),

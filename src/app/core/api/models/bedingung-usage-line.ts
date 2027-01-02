@@ -10,13 +10,13 @@ export interface BedingungUsageLine {
   segmentCode: string | null;
   segmentgroupKey: string | null;
 
-/**
- * Position of the line in the AHB
- */
+  /**
+   * Position of the line in the AHB
+   */
   sortPath: string;
 
-/**
- * All ways the line reaches the Bedingung; null is direct use, otherwise the package or UB key. Sorted, null first.
- */
+  /**
+   * All ways the line reaches the Bedingung; null is direct use, otherwise the package or UB key. Sorted, null first.
+   */
   via: Array<string | null>;
 }
