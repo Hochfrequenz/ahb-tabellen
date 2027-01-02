@@ -126,30 +126,36 @@
             <td
               class="px-6 py-4"
               [class.font-bold]="isSegmentGroup(i)"
-              [innerHTML]="line.segment_group_key | highlight: highlight()"></td>
+              [appHighlight]="line.segment_group_key"
+              [highlightTerm]="highlight()"></td>
             <td
               class="px-6 py-4"
               [class.font-bold]="isSegmentGroup(i)"
-              [innerHTML]="line.section_name | highlight: highlight()"></td>
+              [appHighlight]="line.section_name"
+              [highlightTerm]="highlight()"></td>
             <td
               class="px-6 py-4"
               [class.font-bold]="isSegmentGroup(i)"
-              [innerHTML]="line.segment_code | highlight: highlight()"></td>
-            <td class="px-6 py-4" [innerHTML]="line.data_element | highlight: highlight()"></td>
+              [appHighlight]="line.segment_code"
+              [highlightTerm]="highlight()"></td>
+            <td
+              class="px-6 py-4"
+              [appHighlight]="line.data_element"
+              [highlightTerm]="highlight()"></td>
             <td class="px-6 py-4">
               @if (generateEbdDeepLink(line.ebd_key); as ebdLink) {
                 <a
                   [href]="ebdLink"
                   target="_blank"
                   class="hover:underline font-bold text-hf-dunkel-blau flex flex-row gap-1 items-center">
-                  <span [innerHTML]="line.value_pool_entry | highlight: highlight()"></span>
+                  <span [appHighlight]="line.value_pool_entry" [highlightTerm]="highlight()"></span>
                   <app-icon-link />
                 </a>
               } @else {
-                <span [innerHTML]="line.value_pool_entry | highlight: highlight()"></span>
+                <span [appHighlight]="line.value_pool_entry" [highlightTerm]="highlight()"></span>
               }
             </td>
-            <td class="px-6 py-4" [innerHTML]="line.name | highlight: highlight()"></td>
+            <td class="px-6 py-4" [appHighlight]="line.name" [highlightTerm]="highlight()"></td>
             <td class="px-6 py-4">
               @if (line.ahb_expression.includes('[')) {
                 <a
@@ -178,10 +184,10 @@
                           rel="noopener"
                           [title]="'Verwendung von [' + part.key + '] anzeigen'"
                           class="font-bold text-hf-dunkel-blau hover:underline"
-                          ><span [innerHTML]="part.text | highlight: highlight()"></span
+                          ><span [appHighlight]="part.text" [highlightTerm]="highlight()"></span
                         ></a>
                       } @else {
-                        <span [innerHTML]="part.text | highlight: highlight()"></span>
+                        <span [appHighlight]="part.text" [highlightTerm]="highlight()"></span>
                       }
                     }
                   </div>
