@@ -1,3 +1,4 @@
+import { Database } from 'sqlite3';
 import AhbDiffRepository from './ahbDiff';
 import { AppDataSource } from '../infrastructure/database';
 import { AppError } from '../infrastructure/errors';
@@ -85,7 +86,91 @@ describe('AhbDiffRepository', () => {
     jest.clearAllMocks();
   });
 
+  // The other tests mock the answer of the query, so they can't notice a broken join: here the
+  // description queries run against a real (in-memory) database.
+  describe('join of the AHB document', () => {
+    let db: Database;
+    const run = <T>(sql: string, params: string[] = []) =>
+      new Promise<T[]>((resolve, reject) =>
+        db.all(sql, params, (error, rows) => (error ? reject(error) : resolve(rows as T[])))
+      );
+
+    beforeAll(done => {
+      db = new Database(':memory:');
+      db.exec(
+        `CREATE TABLE anwendungshandbuch (primary_key, versionsnummer, veroeffentlichungsdatum);
+         CREATE TABLE v_ahbtabellen
+           (format_version, pruefidentifikator, description, anwendungshandbuch_primary_key);
+         INSERT INTO anwendungshandbuch VALUES
+           ('a', '2.1', '2026-06-29'), ('b', '2.2', '2026-11-19'),
+           ('c', '3.0', '2026-03-02'), ('d', '3.1', '2026-04-01');
+         INSERT INTO v_ahbtabellen VALUES
+           ('FV2604', '55001', '', 'a'), ('FV2610', '55001', '', 'b'),
+           ('FV2604', '55002', '', 'c'), ('FV2610', '55002', '', 'd');`,
+        done
+      );
+    });
+    afterAll(done => {
+      db.close(done);
+    });
+
+    beforeEach(() => {
+      (AppDataSource.query as jest.Mock).mockImplementation((sql: string, params: string[]) =>
+        sql.includes('FROM v_ahbtabellen') ? run(sql, params) : Promise.resolve([createMockRow()])
+      );
+    });
+    afterEach(() => (AppDataSource.query as jest.Mock).mockReset());
+
+    it('takes each side of getDiff from its format version', async () => {
+      const { meta } = await repository.getDiff('55001', 'FV2610', 'FV2604');
+
+      expect(meta).toMatchObject({
+        versionsnummer_old: '2.1',
+        veroeffentlichungsdatum_old: '2026-06-29',
+        versionsnummer_new: '2.2',
+        veroeffentlichungsdatum_new: '2026-11-19',
+      });
+    });
+
+    it('takes each side of getPruefiDiff from its Pruefi in the format version', async () => {
+      const { meta } = await repository.getPruefiDiff('FV2610', '55002', '55001');
+
+      expect(meta).toMatchObject({
+        versionsnummer_old: '3.1',
+        veroeffentlichungsdatum_old: '2026-04-01',
+        versionsnummer_new: '2.2',
+        veroeffentlichungsdatum_new: '2026-11-19',
+      });
+    });
+  });
+
   describe('getDiff', () => {
+    it('sends the AHB version and publication date of both format versions', async () => {
+      (AppDataSource.query as jest.Mock)
+        .mockResolvedValueOnce([createMockRow()])
+        .mockResolvedValueOnce([
+          {
+            description: 'Desc A',
+            format_version: 'FV2610',
+            versionsnummer: '2.2',
+            veroeffentlichungsdatum: '2026-11-19',
+          },
+          {
+            description: 'Desc B',
+            format_version: 'FV2604',
+            versionsnummer: '2.1',
+            veroeffentlichungsdatum: null,
+          },
+        ]);
+
+      const { meta } = await repository.getDiff('55001', 'FV2610', 'FV2604');
+
+      expect(meta.versionsnummer_new).toBe('2.2');
+      expect(meta.veroeffentlichungsdatum_new).toBe('2026-11-19');
+      expect(meta.versionsnummer_old).toBe('2.1');
+      expect(meta.veroeffentlichungsdatum_old).toBeUndefined();
+    });
+
     it('should return diff result with transformed lines', async () => {
       const mockRawRows = [createMockRow()];
       const mockDescriptionRows = [
@@ -298,6 +383,27 @@ describe('AhbDiffRepository', () => {
       { description: 'Desc Old', pruefidentifikator: '13002' },
       { description: 'Desc New', pruefidentifikator: '13003' },
     ];
+
+    it('sends the AHB version and publication date of both Pruefis', async () => {
+      (AppDataSource.query as jest.Mock)
+        .mockResolvedValueOnce([
+          { ...mockExistenceRows[0], versionsnummer: '3.1f', veroeffentlichungsdatum: '' },
+          {
+            ...mockExistenceRows[1],
+            versionsnummer: '3.1g',
+            veroeffentlichungsdatum: '2026-03-02',
+          },
+        ])
+        .mockResolvedValueOnce([createMockRow()]);
+
+      // reversed order: the values must stay with their Pruefi
+      const { meta } = await repository.getPruefiDiff('FV2604', '13003', '13002');
+
+      expect(meta.versionsnummer_old).toBe('3.1g');
+      expect(meta.veroeffentlichungsdatum_old).toBe('2026-03-02');
+      expect(meta.versionsnummer_new).toBe('3.1f');
+      expect(meta.veroeffentlichungsdatum_new).toBeUndefined();
+    });
 
     it('returns diff result with transformed lines', async () => {
       const mockRawRows = [

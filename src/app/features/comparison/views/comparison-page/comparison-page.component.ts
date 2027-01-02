@@ -11,7 +11,7 @@ import {
 import { CommonModule } from '@angular/common';
 import { ActivatedRoute, Router } from '@angular/router';
 import { FormsModule } from '@angular/forms';
-import { Subject, of, combineLatest, forkJoin } from 'rxjs';
+import { Subject, Subscription, of, combineLatest, forkJoin } from 'rxjs';
 import { takeUntil, catchError, switchMap } from 'rxjs/operators';
 import { Title } from '@angular/platform-browser';
 import { MatProgressSpinnerModule } from '@angular/material/progress-spinner';
@@ -166,6 +166,8 @@ export class ComparisonPageComponent implements OnInit, OnDestroy {
       : null;
   });
 
+  readonly meta = computed(() => this.diffData()?.meta);
+
   isLoading = signal(false);
   errorOccurred = false;
   errorMessage = '';
@@ -195,6 +197,8 @@ export class ComparisonPageComponent implements OnInit, OnDestroy {
   readonly currentLoadingMessage = computed(() => this.loadingMessages[this.currentMessageIndex()]);
 
   private destroy$ = new Subject<void>();
+  /** The running diff request; cancelled when the selection changes. */
+  private diffRequest?: Subscription;
 
   ngOnInit(): void {
     this.loadFormatVersions();
@@ -240,6 +244,7 @@ export class ComparisonPageComponent implements OnInit, OnDestroy {
   }
 
   private startMessageRotation(): void {
+    this.stopMessageRotation();
     this.currentMessageIndex.set(0);
     this.messageInterval = setInterval(() => {
       this.currentMessageIndex.update(i => (i + 1) % this.loadingMessages.length);
@@ -318,6 +323,7 @@ export class ComparisonPageComponent implements OnInit, OnDestroy {
   }
 
   private loadDiff(): void {
+    this.diffRequest?.unsubscribe();
     this.errorOccurred = false;
     this.errorMessage = '';
     this.errorDetails.set(null);
@@ -328,7 +334,7 @@ export class ComparisonPageComponent implements OnInit, OnDestroy {
     this.allConditionsExpanded.set(false);
     this.updateTitle();
 
-    this.ahbService
+    this.diffRequest = this.ahbService
       .getAhbDiff({
         pruefi: this.pruefi(),
         'format-version-new': this.formatVersionNew(),

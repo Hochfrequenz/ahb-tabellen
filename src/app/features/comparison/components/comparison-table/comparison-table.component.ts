@@ -6,19 +6,28 @@ import {
   SimpleChanges,
   signal,
 } from '@angular/core';
+import { DatePipe } from '@angular/common';
 
 import { diffWords, Change } from 'diff';
-import { AhbDiffLine, AhbDiffSide } from '../../../../core/api';
+import { AhbDiff, AhbDiffLine, AhbDiffSide } from '../../../../core/api';
 import { IconLinkComponent } from '../../../../shared/components/icon-link/icon-link.component';
 import { TruncationObserverDirective } from '../../../../shared/directives/truncation-observer.directive';
 import { environment } from '../../../../environments/environment';
 import { getFormatFromPruefi } from '../../../../shared/utils/pruefi-format.utils';
 import { hasEbdData } from '../../../../shared/utils/ebd-format-versions';
 
+export type AhbDocumentMeta = Pick<
+  AhbDiff['meta'],
+  | 'versionsnummer_old'
+  | 'versionsnummer_new'
+  | 'veroeffentlichungsdatum_old'
+  | 'veroeffentlichungsdatum_new'
+>;
+
 @Component({
   selector: 'app-comparison-table',
   standalone: true,
-  imports: [IconLinkComponent, TruncationObserverDirective],
+  imports: [DatePipe, IconLinkComponent, TruncationObserverDirective],
   templateUrl: './comparison-table.component.html',
   changeDetection: ChangeDetectionStrategy.Eager,
   styleUrl: './comparison-table.component.scss',
@@ -33,6 +42,8 @@ export class ComparisonTableComponent implements OnChanges {
   @Input() pruefiOld = '';
   /** Pruefi shown on the new side (Pruefi-vs-Pruefi comparison). Falls back to `pruefi`. */
   @Input() pruefiNew = '';
+  /** AHB version and publication date of both sides, as the diff answer carries them. */
+  @Input() meta?: AhbDocumentMeta | null;
 
   /** id_paths of rows whose conditions are expanded (clamp removed). Single source of truth. */
   private readonly expandedRows = signal<ReadonlySet<string>>(new Set());

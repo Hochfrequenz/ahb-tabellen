@@ -38,8 +38,23 @@ export interface AhbDiffResult {
     format_version_old: string;
     description_new?: string;
     description_old?: string;
+    versionsnummer_new?: string;
+    versionsnummer_old?: string;
+    veroeffentlichungsdatum_new?: string;
+    veroeffentlichungsdatum_old?: string;
   };
 }
+
+/** What the description queries read about one side, see {@link AHB_DOCUMENT_JOIN}. */
+interface AhbDocumentRow {
+  description: string | null;
+  versionsnummer?: string | null;
+  veroeffentlichungsdatum?: string | null;
+}
+
+/** Adds the AHB document (version, publication date) to a query on `v_ahbtabellen v`. */
+const AHB_DOCUMENT_JOIN = `
+      LEFT JOIN anwendungshandbuch a ON a.primary_key = v.anwendungshandbuch_primary_key`;
 
 export interface AhbDiffStats {
   added: number;
@@ -57,6 +72,10 @@ export interface PruefiDiffResult {
     pruefidentifikator_new: string;
     description_new?: string;
     description_old?: string;
+    versionsnummer_new?: string;
+    versionsnummer_old?: string;
+    veroeffentlichungsdatum_new?: string;
+    veroeffentlichungsdatum_old?: string;
   };
 }
 
@@ -163,23 +182,19 @@ export default class AhbDiffRepository {
 
     // Fetch descriptions for both versions
     const descriptionQuery = `
-      SELECT DISTINCT description, format_version
-      FROM v_ahbtabellen
-      WHERE pruefidentifikator = ?
-        AND format_version IN (?, ?)
+      SELECT DISTINCT v.description, v.format_version, a.versionsnummer, a.veroeffentlichungsdatum
+      FROM v_ahbtabellen v${AHB_DOCUMENT_JOIN}
+      WHERE v.pruefidentifikator = ?
+        AND v.format_version IN (?, ?)
     `;
     const descQueryStart = performance.now();
-    const descriptionRows: { description: string | null; format_version: string }[] =
+    const descriptionRows: (AhbDocumentRow & { format_version: string })[] =
       await AppDataSource.query(descriptionQuery, [pruefi, formatVersionNew, formatVersionOld]);
     const descQueryMs = performance.now() - descQueryStart;
     console.log(`[AhbDiff] Description query: ${descQueryMs.toFixed(1)}ms, pruefi=${pruefi}`);
 
-    const descriptionNew = descriptionRows.find(
-      r => r.format_version === formatVersionNew
-    )?.description;
-    const descriptionOld = descriptionRows.find(
-      r => r.format_version === formatVersionOld
-    )?.description;
+    const newRow = descriptionRows.find(r => r.format_version === formatVersionNew);
+    const oldRow = descriptionRows.find(r => r.format_version === formatVersionOld);
 
     return {
       lines,
@@ -187,8 +202,12 @@ export default class AhbDiffRepository {
         pruefidentifikator: pruefi,
         format_version_new: formatVersionNew,
         format_version_old: formatVersionOld,
-        description_new: descriptionNew ?? undefined,
-        description_old: descriptionOld ?? undefined,
+        description_new: newRow?.description ?? undefined,
+        description_old: oldRow?.description ?? undefined,
+        versionsnummer_new: newRow?.versionsnummer || undefined,
+        versionsnummer_old: oldRow?.versionsnummer || undefined,
+        veroeffentlichungsdatum_new: newRow?.veroeffentlichungsdatum || undefined,
+        veroeffentlichungsdatum_old: oldRow?.veroeffentlichungsdatum || undefined,
       },
     };
   }
@@ -215,13 +234,13 @@ export default class AhbDiffRepository {
     // pairs for Pruefis that exist in both requested versions), so a missing Pruefi here would
     // otherwise silently produce a diff where every line looks "added"/"deleted" instead of 404.
     const descriptionQuery = `
-      SELECT DISTINCT description, pruefidentifikator
-      FROM v_ahbtabellen
-      WHERE format_version = ?
-        AND pruefidentifikator IN (?, ?)
+      SELECT DISTINCT v.description, v.pruefidentifikator, a.versionsnummer, a.veroeffentlichungsdatum
+      FROM v_ahbtabellen v${AHB_DOCUMENT_JOIN}
+      WHERE v.format_version = ?
+        AND v.pruefidentifikator IN (?, ?)
     `;
     const descQueryStart = performance.now();
-    const descriptionRows: { description: string | null; pruefidentifikator: string }[] =
+    const descriptionRows: (AhbDocumentRow & { pruefidentifikator: string })[] =
       await AppDataSource.query(descriptionQuery, [formatVersion, pruefiOld, pruefiNew]);
     const descQueryMs = performance.now() - descQueryStart;
     console.log(
@@ -316,6 +335,10 @@ export default class AhbDiffRepository {
         pruefidentifikator_new: pruefiNew,
         description_old: oldRow?.description ?? undefined,
         description_new: newRow?.description ?? undefined,
+        versionsnummer_old: oldRow.versionsnummer || undefined,
+        versionsnummer_new: newRow.versionsnummer || undefined,
+        veroeffentlichungsdatum_old: oldRow.veroeffentlichungsdatum || undefined,
+        veroeffentlichungsdatum_new: newRow.veroeffentlichungsdatum || undefined,
       },
     };
   }

@@ -24,11 +24,43 @@
     <thead class="sticky z-10" style="top: var(--comparison-filter-height)">
       <tr>
         <th colspan="7" class="px-2 py-2 text-center text-base uppercase bg-hf-grell-rose">
-          {{ headerLabelOld }}
+          <!-- version and date: same words and date format as on the AHB page -->
+          <div class="flex flex-wrap items-center justify-center gap-x-2">
+            <span>{{ headerLabelOld }}</span>&ngsp;
+            <span class="text-xs leading-4 font-normal normal-case">
+              @if (meta?.versionsnummer_old; as version) {
+                <span class="whitespace-nowrap">Version: {{ version }}</span>
+              }
+              @if (meta?.veroeffentlichungsdatum_old; as date) {
+                @if (meta?.versionsnummer_old) {
+                  ·
+                }
+                <span class="whitespace-nowrap"
+                  >Publikationsdatum: {{ date | date: 'dd.MM.yyyy' }}</span
+                >
+              }
+            </span>
+          </div>
         </th>
         <th class="w-4 bg-hf-pastell-rose"></th>
         <th colspan="7" class="px-2 py-2 text-center text-base uppercase bg-hf-grell-rose">
-          {{ headerLabelNew }}
+          <!-- version and date: same words and date format as on the AHB page -->
+          <div class="flex flex-wrap items-center justify-center gap-x-2">
+            <span>{{ headerLabelNew }}</span>&ngsp;
+            <span class="text-xs leading-4 font-normal normal-case">
+              @if (meta?.versionsnummer_new; as version) {
+                <span class="whitespace-nowrap">Version: {{ version }}</span>
+              }
+              @if (meta?.veroeffentlichungsdatum_new; as date) {
+                @if (meta?.versionsnummer_new) {
+                  ·
+                }
+                <span class="whitespace-nowrap"
+                  >Publikationsdatum: {{ date | date: 'dd.MM.yyyy' }}</span
+                >
+              }
+            </span>
+          </div>
         </th>
       </tr>
       <tr class="text-sm">
