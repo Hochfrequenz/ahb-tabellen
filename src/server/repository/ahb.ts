@@ -392,13 +392,16 @@ export default class AHBRepository {
 
     return { items, total, page, pageSize };
   }
-  // Retrieve a single AHB from either database (JSON) or generate XLSX on the fly
+  // Retrieve a single AHB from either database (JSON) or generate XLSX / CSV on the fly
   public async get(pruefi: string, formatVersion: string, type: FileType): Promise<Ahb | Buffer> {
     if (type === FileType.JSON) {
       return this.getCompleteAhbFromDatabase(pruefi, formatVersion);
     } else if (type === FileType.XLSX) {
       const ahb = await this.getCompleteAhbFromDatabase(pruefi, formatVersion);
       return this.xlsxGenerator.generateXlsx(ahb);
+    } else if (type === FileType.CSV) {
+      const ahb = await this.getCompleteAhbFromDatabase(pruefi, formatVersion);
+      return this.xlsxGenerator.generateCsv(ahb);
     } else {
       throw new Error('Unsupported file type');
     }
