@@ -1,4 +1,5 @@
-import AHBRepository from './ahb';
+import AHBRepository, { FileType } from './ahb';
+import { XlsxGeneratorService } from '../infrastructure/xlsx-generator.service';
 import { AppDataSource } from '../infrastructure/database';
 import { AhbLine } from '../entities/ahb-line.entity';
 import { SelectQueryBuilder } from 'typeorm';
@@ -600,5 +601,19 @@ describe('AHBRepository - Sender and Empfaenger Filters', () => {
     it('is left out with the MIG view off', () => {
       expect(new AHBRepository(false)['mapLine'](line)).not.toHaveProperty('id_path');
     });
+  });
+});
+
+describe('AHBRepository - get as CSV', () => {
+  it('generates the CSV from the complete AHB', async () => {
+    const repository = new AHBRepository();
+    const ahb = { meta: {}, lines: [] };
+    const buffer = Buffer.from('csv');
+    jest.spyOn(repository as never, 'getCompleteAhbFromDatabase').mockResolvedValue(ahb as never);
+    const generator = jest.mocked(XlsxGeneratorService).mock.instances.at(-1)!;
+    jest.mocked(generator.generateCsv).mockReturnValue(buffer);
+
+    await expect(repository.get('11001', 'FV2410', FileType.CSV)).resolves.toBe(buffer);
+    expect(generator.generateCsv).toHaveBeenCalledWith(ahb);
   });
 });
